@@ -1,0 +1,33 @@
+services:
+  robot-manager:
+    image: greenseer/robot-manager:latest
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+    container_name: robot-manager
+    ports:
+      - "8888:8080"
+    develop:
+      watch: 
+        # sync static content
+        - path: ./public
+          action: sync
+          target: /app/public
+        # sync backend binary
+        - path: ./bin/RobotManager
+          action: sync
+          target: /app/bin/RobotManager
+  agent-node:
+    image: greenseer/agent-node:latest
+    build:
+      context: .
+      dockerfile: ./agent/Dockerfile
+    container_name: agent-node
+    ports:
+      - "50051:50051"
+    develop:
+      watch:
+        # sync agent binary
+        - path: ./bin/AgentNode
+          action: sync
+          target: /app/bin/AgentNode

@@ -1,0 +1,22 @@
+{
+    "name": "Robot Management System",
+    "dockerComposeFile": "docker-compose.yml",
+    "service": "dev",
+    "workspaceFolder": "/workspace",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools-extension-pack",
+                "ms-vscode.cmake-tools",
+                "bradlc.vscode-tailwindcss",
+                "esbenp.prettier-vscode",
+                "zxh404.vscode-proto3"
+            ],
+            "settings": {
+                "cmake.configureOnOpen": false
+            }
+        }
+    },
+    "forwardPorts": [],
+    "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
+}

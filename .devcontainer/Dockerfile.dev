@@ -1,0 +1,26 @@
+FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04
+
+# 避免时区交互提示
+ENV DEBIAN_FRONTEND=noninteractive
+
+ADD third_party/grpc/grpc-dev.tar.gz /usr/local/
+ADD third_party/mongocxx/mongocxx-dev.tar.gz /usr/local/
+
+# 设置环境变量
+ENV CMAKE_PREFIX_PATH=/usr/local/grpc:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
+
+# 安装基础工具
+RUN apt-get update && apt-get install -y \
+    # crowdsec 依赖
+    libasio-dev \
+    # 安装 Node.js (用于前端开发)
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y nodejs \
+    # 清理缓存，减小镜像体积
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 设置工作目录
+WORKDIR /workspace
+
+USER vscode

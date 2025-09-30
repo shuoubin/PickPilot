@@ -1,0 +1,57 @@
+# This file controls the behavior of Trunk: https://docs.trunk.io/cli
+# To learn more about the format of this file, see https://docs.trunk.io/reference/trunk-yaml
+version: 0.1
+cli:
+  version: 1.20.1
+# Trunk provides extensibility via plugins. (https://docs.trunk.io/plugins)
+plugins:
+  sources:
+    - id: trunk
+      ref: v1.4.4
+      uri: https://github.com/trunk-io/plugins
+# Many linters and tools depend on runtimes - configure them here. (https://docs.trunk.io/runtimes)
+runtimes:
+  enabled:
+    - node@24.9.0
+# Tool management - trunk will download these tools but not use them in checks
+tools:
+  enabled:
+    - clang-tidy@16.0.3      # C++静态分析
+    - clang-format@16.0.3    # C++格式化
+    - eslint@8.56.0          # JavaScript/TypeScript检查
+    - stylelint@16.2.1       # CSS/SCSS检查
+# This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
+lint:
+  enabled:
+    - clang-tidy@16.0.3
+    - clang-format@16.0.3
+    - pragma-once           # C++头文件检查
+    - eslint@8.56.0         # JavaScript/TypeScript检查
+    - stylelint@16.2.1      # CSS检查
+    - prettier@3.2.5        # 前端代码格式化（支持HTML/CSS/JS等）
+    - osv-scanner@1.6.2     # 漏洞扫描
+    - taplo@0.8.1           # TOML文件检查
+    - git-diff-check
+    - markdownlint@0.39.0   # 文档检查
+    - shellcheck@0.10.0     # 脚本检查
+    - shfmt@3.6.0           # 脚本格式化
+    - trivy@0.49.1          # 安全扫描
+    - trufflehog@3.68.5     # 密钥泄露检查
+    - yamllint@1.35.1       # YAML文件检查
+  ignore:
+    - linters: [ALL]
+      paths:
+        - "**/third_party/**"  # 忽略第三方代码
+        - "**/node_modules/**" # 忽略前端依赖
+        - "**/dist/**"         # 忽略构建输出
+        - "**/build/**"        # 忽略编译输出
+        - "**/package-lock.json"
+        - "**/yarn.lock"
+actions:
+  disabled:
+    - git-lfs
+    - trunk-announce
+    - trunk-check-pre-push
+    - trunk-fmt-pre-commit
+  enabled:
+    - trunk-upgrade-available
