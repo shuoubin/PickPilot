@@ -11,6 +11,7 @@ ENV CMAKE_PREFIX_PATH=/usr/local/grpc:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
 
 # 安装基础工具
 RUN apt-get update && apt-get install -y \
+    git-lfs \
     # crowdsec 依赖
     libasio-dev \
     # 安装 Node.js (用于前端开发)
@@ -22,5 +23,3 @@ RUN apt-get update && apt-get install -y \
 
 # 设置工作目录
 WORKDIR /workspace
-
-USER vscode

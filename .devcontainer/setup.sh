@@ -15,4 +15,4 @@ fi
 echo "Installing Git LFS..."
 git lfs install
 
-./trunk install
+/workspace/trunk install
