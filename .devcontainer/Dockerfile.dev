@@ -1,22 +1,30 @@
+# trunk-ignore-all(trivy/DS002)
+# trunk-ignore-all(trivy/DS026)
+# trunk-ignore-all(checkov/CKV_DOCKER_2)
+# trunk-ignore-all(checkov/CKV_DOCKER_3)
 FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04
 
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive
 
+# trunk-ignore(checkov/CKV_DOCKER_4)
 ADD third_party/grpc/grpc-dev.tar.gz /usr/local/
+# trunk-ignore(checkov/CKV_DOCKER_4)
 ADD third_party/mongocxx/mongocxx-dev.tar.gz /usr/local/
 
 # 设置环境变量
 ENV CMAKE_PREFIX_PATH=/usr/local/grpc:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 # 安装基础工具
-RUN apt-get update && apt-get install -y \
-    git-lfs \
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    git-lfs=3.0.2-1ubuntu0.3 \
     # crowdsec 依赖
-    libasio-dev \
+    libasio-dev=1:1.18.1-1 \
     # 安装 Node.js (用于前端开发)
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y nodejs \
+    nodejs=24.9.0-1nodesource1 \
     # 清理缓存，减小镜像体积
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*

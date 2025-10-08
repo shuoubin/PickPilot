@@ -6,7 +6,7 @@ services:
       dockerfile: ./backend/Dockerfile
     container_name: robot-manager
     ports:
-      - "8888:8080"
+      - 8888:8080
     develop:
       watch:
         # sync static content
@@ -24,7 +24,7 @@ services:
       dockerfile: ./agent/Dockerfile
     container_name: agent-node
     ports:
-      - "50051:50051"
+      - 50051:50051
     develop:
       watch:
         # sync agent binary
