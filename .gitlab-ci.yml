@@ -33,6 +33,6 @@ build-and-check:
     - echo "Starting Trunk checks..."
     - echo "Removes outdated analysis results from the Trunk cache to ensure the cache reflects the latest state."
     - find $TRUNK_CACHE/repos -type d -name 'actions' -exec rm -rf {} + 2>/dev/null || true
-    - ./trunk check --ci
+    - HTTPS_PROXY=http://10.0.0.10:7890 HTTP_PROXY=http://10.0.0.10:7890 ./trunk check --ci
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
