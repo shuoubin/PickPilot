@@ -18,7 +18,7 @@ git lfs install
 # 安装 trunk Runtime
 echo "Installing trunk Runtime"
 if [[ -f "/workspace/trunk" ]] && [[ -d "/workspace/.trunk" ]]; then
-	/workspace/trunk install
+	https_proxy=http://10.0.0.12:7890 /workspace/trunk install
 else
 	echo "No trunk configuration found, skipping trunk setup"
 fi
