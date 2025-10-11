@@ -1,0 +1,29 @@
+{
+  "name": "Robot Management System",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  "containerUser": "vscode",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools-extension-pack",
+        "ms-vscode.cmake-tools",
+        "bradlc.vscode-tailwindcss",
+        "esbenp.prettier-vscode",
+        "trunk.io",
+        "zxh404.vscode-proto3"
+      ],
+      "settings": {
+        "cmake.configureOnOpen": false
+      }
+    }
+  },
+  "forwardPorts": [],
+  "remoteEnv": {
+    "TRUNK_CACHE": "/workspace/.trunk_cache",
+    "TRUNK_TELEMETRY": "off"
+  },
+  "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
+}

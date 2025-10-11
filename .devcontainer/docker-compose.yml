@@ -1,0 +1,9 @@
+services:
+  dev:
+    image: registry.jihulab.com/yincheng/greenseer/base:dev
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile.dev
+    volumes:
+      - ..:/workspace
+    command: sleep infinity

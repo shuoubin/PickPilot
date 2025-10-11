@@ -1,0 +1,41 @@
+# Only run the pipeline for push and merge requests
+# https://docs.gitlab.com/ee/ci/yaml/workflow.html#switch-between-branch-pipelines-and-merge-request-pipelines
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web" # we can also trigger on web UI
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+stages:
+  - build-and-check
+
+# run build and trunk check in pipeline
+build-and-check:
+  stage: build-and-check
+  tags:
+    - build
+  image: $CI_REGISTRY_IMAGE/base:dev
+  cache:
+    - key:
+        files:
+          - .trunk/trunk.yaml
+      paths:
+        - .trunk_cache
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+    TRUNK_CACHE: $CI_PROJECT_DIR/.trunk_cache
+    TRUNK_TELEMETRY: "OFF"
+  script:
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build -- -j$(nproc)
+    - echo "Starting Trunk checks..."
+    - echo "Removes outdated analysis results from the Trunk cache to ensure the cache reflects the latest state."
+    - find $TRUNK_CACHE/repos -type d -name 'actions' -exec rm -rf {} + 2>/dev/null || true
+    - find $TRUNK_CACHE -name "*trivy*" -type d -exec rm -rf {} + 2>/dev/null || true
+    - rm -rf $TRUNK_CACHE/plugins
+    - rm -rf $TRUNK_CACHE/repos/*/results/trivy
+    - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
