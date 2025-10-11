@@ -1,4 +1,4 @@
-FROM ubuntu:22.04 AS mongocxx-dev-build
+FROM registry.jihulab.com/yincheng/greenseer/base:ubuntu_22.04 AS mongocxx-dev
 
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive

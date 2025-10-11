@@ -2,4 +2,4 @@
 
 # buildx 构建器
 echo "Building mongocxx development image..."
-docker build -t base/mongocxx-dev:latest -f mongocxx-dev.Dockerfile .
+docker build -t registry.jihulab.com/yincheng/greenseer/base:mongocxx-dev -f mongocxx-dev.Dockerfile .

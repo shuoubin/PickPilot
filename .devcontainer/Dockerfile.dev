@@ -2,18 +2,20 @@
 # trunk-ignore-all(trivy/DS026)
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
-FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04
+FROM registry.jihulab.com/yincheng/greenseer/base:grpc-dev AS grpc-dev
+FROM registry.jihulab.com/yincheng/greenseer/base:mongocxx-dev AS mongocxx-dev
+FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04 AS dev
 
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive
 
-# trunk-ignore(checkov/CKV_DOCKER_4)
-ADD third_party/grpc/grpc-dev.tar.gz /usr/local/
-# trunk-ignore(checkov/CKV_DOCKER_4)
-ADD third_party/mongocxx/mongocxx-dev.tar.gz /usr/local/
+# 从已有的镜像中拷贝编译好的文件
+COPY --from=grpc-dev /usr/local/grpc/ /usr/local/grpc/
+COPY --from=mongocxx-dev /usr/local/mongocxx/ /usr/local/mongocxx/
 
 # 设置环境变量
 ENV CMAKE_PREFIX_PATH=/usr/local/grpc:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
+ENV LD_LIBRARY_PATH=/usr/local/mongocxx/lib:$LD_LIBRARY_PATH
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
