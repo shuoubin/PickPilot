@@ -34,6 +34,8 @@ build-and-check:
     - echo "Removes outdated analysis results from the Trunk cache to ensure the cache reflects the latest state."
     - find $TRUNK_CACHE/repos -type d -name 'actions' -exec rm -rf {} + 2>/dev/null || true
     - find $TRUNK_CACHE -name "*trivy*" -type d -exec rm -rf {} + 2>/dev/null || true
+    - rm -rf $TRUNK_CACHE/plugins
+    - rm -rf $TRUNK_CACHE/repos/*/results/trivy
     - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
