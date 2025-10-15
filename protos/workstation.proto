@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package greenseer;
+
+message WorkstationInfo {
+  string id = 1;
+  string name = 2;
+  optional string description = 4;
+  string serverId = 5;
+}
+
+message GetWorkstationResponse {
+  repeated WorkstationInfo workstations = 1;
+}
+
+message CreateWorkstationRequest {
+  string name = 1;
+  string description = 2;
+  string serverId = 3;
+}
+
+message CreateWorkstationResponse {
+  string id = 1;
+  optional string message = 2;
+}
+
+message DeleteWorkstationRequest {
+  string id = 1;
+}
+
+message DeleteWorkstationResponse {
+  optional string message = 1;
+}
