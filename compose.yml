@@ -6,7 +6,7 @@ services:
       dockerfile: ./backend/Dockerfile
     container_name: robot-manager
     ports:
-      - 8888:8080
+      - 8080:8080
     develop:
       watch:
         # sync static content
@@ -31,3 +31,5 @@ services:
         - path: ./bin/AgentNode
           action: sync
           target: /app/bin/AgentNode
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
