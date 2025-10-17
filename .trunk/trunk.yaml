@@ -18,6 +18,7 @@ runtimes:
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
 lint:
   enabled:
+    - trivy@0.67.2
     - checkov@3.2.474
     - hadolint@2.14.0
     - clang-tidy@16.0.3
@@ -32,9 +33,19 @@ lint:
     - markdownlint@0.45.0 # 文档检查
     - shellcheck@0.11.0 # 脚本检查
     - shfmt@3.6.0 # 脚本格式化
-    - trivy@0.67.0 # 安全扫描
     - trufflehog@3.90.8 # 密钥泄露检查
     - yamllint@1.37.1 # YAML文件检查
+  definitions:
+    - name: eslint
+      files: [typescript, javascript]
+      tools: [eslint]
+      commands:
+        - name: lint
+          output: eslint
+          run: eslint -c frontend/eslint.config.js --output-file ${tmpfile} --format json ${target}
+          error_codes: [2]
+          read_output_from: tmp_file
+          batch: true
   ignore:
     - linters: [ALL]
       paths:
