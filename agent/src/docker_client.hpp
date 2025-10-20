@@ -8,6 +8,22 @@
 
 namespace greenseer {
 
+ const size_t MB = 1048576U; // 单位为MB, 1MB=1,048,576B
+ const std::string kDockerHost = "unix:///var/run/docker.sock";
+ const std::string kDockerHostHttp = "http://localhost";
+
+ const std::string kDockerEndpointList = "/containers/json?all=true";
+ const std::string kDockerEndpointCreate = "/containers/create";
+
+ const std::string kDockerContainerStateCreated = "created";
+ const std::string kDockerContainerStateRestarting = "restarting";
+ const std::string kDockerContainerStateRunning = "running";
+ const std::string kDockerContainerStateRemoving = "removing";
+ const std::string kDockerContainerStatePaused = "paused";
+ const std::string kDockerContainerStateExited = "exited";
+ const std::string kDockerContainerStateDead = "dead";
+ const std::string kDockerContainerStateUnspecified = "unspecified";
+
 class DockerClient {
  private:
   CURL *curl_;
@@ -17,7 +33,7 @@ class DockerClient {
                      const std::string &postData, std::string *response);
 
  public:
-  DockerClient(std::string host = "unix:///var/run/docker.sock");
+  DockerClient(std::string host = kDockerHost);
 
   ~DockerClient();
 

@@ -42,7 +42,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   if (docker_host_.find("unix://") == 0) {
     std::string const socketPath = docker_host_.substr(7);
     curl_easy_setopt(curl_, CURLOPT_UNIX_SOCKET_PATH, socketPath.c_str());
-    url = "http://localhost" + endpoint;
+    url = kDockerHostHttp + endpoint;
   } else {
     url = docker_host_ + endpoint;
   }
@@ -81,7 +81,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   if (res == CURLE_OK) {
     curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &httpStatusCode);
   } else {
-    std::cerr << curl_easy_strerror(res);
+    LOG(ERROR) << curl_easy_strerror(res);
   }
 
   // 清理
@@ -115,25 +115,25 @@ DockerClient::~DockerClient() {
 }
 
 ContainerState ConvertStringToContainerState(const std::string &status) {
-  if (status == "created") {
+  if (status == kDockerContainerStateCreated) {
     return CONTAINER_STATE_CREATED;
   }
-  if (status == "restarting") {
+  if (status == kDockerContainerStateRestarting) {
     return CONTAINER_STATE_RESTARTING;
   }
-  if (status == "running") {
+  if (status == kDockerContainerStateRunning) {
     return CONTAINER_STATE_RUNNING;
   }
-  if (status == "removing") {
+  if (status == kDockerContainerStateRemoving) {
     return CONTAINER_STATE_REMOVING;
   }
-  if (status == "paused") {
+  if (status == kDockerContainerStatePaused) {
     return CONTAINER_STATE_PAUSED;
   }
-  if (status == "exited") {
+  if (status == kDockerContainerStateExited) {
     return CONTAINER_STATE_EXITED;
   }
-  if (status == "dead") {
+  if (status == kDockerContainerStateDead) {
     return CONTAINER_STATE_DEAD;
   }
   return CONTAINER_STATE_UNSPECIFIED;
@@ -141,18 +141,18 @@ ContainerState ConvertStringToContainerState(const std::string &status) {
 
 // 获取容器列表
 void DockerClient::ListContainerState(ListContainerStateResult &result) {
-  std::string const endpoint = "/containers/json?all=true";
+  const std::string& endpoint = kDockerEndpointList;
 
   std::string response;
-  int const httpStatusCode = PerformRequest(endpoint, "GET", "", &response);
+  const int httpStatusCode = PerformRequest(endpoint, "GET", "", &response);
   result.set_code(httpStatusCode);
-  crow::json::rvalue const data = crow::json::load(response);
+  const crow::json::rvalue data = crow::json::load(response);
   auto *resp = result.mutable_response();
-  if (httpStatusCode == 200) {
+  if (httpStatusCode == crow::status::OK) {
     for (const auto &item : data) {
       auto *container = resp->add_containers();
       container->set_id(item["Id"].s());
-      auto names = item["Names"];
+      const auto &names = item["Names"];
       if (names.size() > 0) {
         container->set_name(names[0].s());
       }
@@ -166,7 +166,7 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
 // 创建容器
 void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
                                    CreateContainerResult &result) {
-  std::string endpoint = "/containers/create";
+  std::string endpoint = kDockerEndpointCreate;
 
   // 添加name查询参数
   if (!containerInfo.name().empty()) {
@@ -186,7 +186,7 @@ void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
   }
   postData["HostConfig"] = crow::json::wvalue::object();
   auto &hostConfig = postData["HostConfig"];
-  auto cpus = containerInfo.cpus();
+  const auto &cpus = containerInfo.cpus();
   if (!cpus.empty()) {
     std::string cpus_str;
     for (size_t i = 0; i < cpus.size(); ++i) {
@@ -203,16 +203,16 @@ void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
         containerInfo.volumes().begin(), containerInfo.volumes().end());
   }
   hostConfig["Memory"] =
-      containerInfo.memory() * 1048576U;  // 单位为MB, 1MB=1,048,576B
-  std::string const data_str = postData.dump();
+      containerInfo.memory() * MB;
+  const std::string data_str = postData.dump();
   std::string response;
-  int const httpStatusCode =
+  const int httpStatusCode =
       PerformRequest(endpoint, "POST", data_str, &response);
 
   result.set_code(httpStatusCode);
-  crow::json::rvalue const data = crow::json::load(response);
+  const crow::json::rvalue data = crow::json::load(response);
   auto *resp = result.mutable_response();
-  if (httpStatusCode == 201) {
+  if (httpStatusCode == crow::status::CREATED) {
     resp->set_id(data["Id"].s());
   } else {
     resp->set_message(data["message"].s());
@@ -222,16 +222,16 @@ void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
 // 启动容器
 void DockerClient::StartContainer(const StartContainerRequest &containerInfo,
                                   StartContainerResult &result) {
-  std::string const endpoint =
+  const std::string endpoint =
       "/containers/" + UrlEncode(containerInfo.id()) + "/start";
 
   std::string response;
-  int const httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
+  const int httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
 
   result.set_code(httpStatusCode);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != 204 && httpStatusCode != 304) {
-    crow::json::rvalue const data = crow::json::load(response);
+  if (httpStatusCode != crow::status::NO_CONTENT && httpStatusCode != crow::status::NOT_MODIFIED) {
+    const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
 }
@@ -239,16 +239,16 @@ void DockerClient::StartContainer(const StartContainerRequest &containerInfo,
 // 停止容器
 void DockerClient::StopContainer(const StopContainerRequest &containerInfo,
                                  StopContainerResult &result) {
-  std::string const endpoint =
+  const std::string endpoint =
       "/containers/" + UrlEncode(containerInfo.id()) + "/stop";
 
   std::string response;
-  int const httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
+  const int httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
 
   result.set_code(httpStatusCode);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != 204 && httpStatusCode != 304) {
-    crow::json::rvalue const data = crow::json::load(response);
+  if (httpStatusCode != crow::status::NO_CONTENT && httpStatusCode != crow::status::NOT_MODIFIED) {
+    const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
 }
@@ -256,17 +256,17 @@ void DockerClient::StopContainer(const StopContainerRequest &containerInfo,
 // 删除容器
 void DockerClient::DeleteContainer(const DeleteContainerRequest &containerInfo,
                                    DeleteContainerResult &result) {
-  std::string const endpoint = "/containers/" + UrlEncode(containerInfo.id());
+  const std::string endpoint = "/containers/" + UrlEncode(containerInfo.id());
 
   std::string response;
-  int const httpStatusCode = PerformRequest(endpoint, "DELETE", "", &response);
+  const int httpStatusCode = PerformRequest(endpoint, "DELETE", "", &response);
 
   result.set_code(httpStatusCode);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != 204) {
-    crow::json::rvalue const data = crow::json::load(response);
+  if (httpStatusCode != crow::status::NO_CONTENT) {
+    const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
 }
 
-}  // namespace greenseer
+} // namespace greenseer
