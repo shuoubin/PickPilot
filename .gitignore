@@ -2,6 +2,7 @@
 bin/
 build/
 public/
+.cache/
 
 # Created by https://www.toptal.com/developers/gitignore/api/c++,cmake,osx,linux,python
 # Edit at https://www.toptal.com/developers/gitignore?templates=c++,cmake,osx,linux,python
