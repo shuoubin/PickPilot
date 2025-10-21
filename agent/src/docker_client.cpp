@@ -6,15 +6,7 @@
 
 namespace greenseer {
 
-// Struct to encapsulate path parameters
-struct PathParams {
-  std::vector<std::pair<std::string, std::string>> params;
-};
-
-// Struct to encapsulate query parameters
-struct QueryParams {
-  std::vector<std::pair<std::string, std::string>> params;
-};
+using UrlParams = std::vector<std::pair<std::string, std::string>>;
 
 // 回调函数，用于处理HTTP响应
 size_t WriteCallback(void *contents, size_t size, size_t nmemb,
@@ -41,29 +33,14 @@ std::string UrlEncode(const std::string &value) {
   return value;
 }
 
-std::string UrlFormat(
-    const std::string &url,
-    const PathParams &path_params,
-    const QueryParams &query_params) {
+std::string UrlFormat(const std::string &url, const UrlParams &url_params) {
   std::string result = url;
-  for (const auto &[key, value] : path_params.params) {
+  for (const auto &[key, value] : url_params) {
     const std::string key_str = "{" + key + "}";
     result = result.replace(result.find(key_str), key_str.length(),
                             UrlEncode(value));
   }
-  if (query_params.params.empty()) {
-    return result;
-  }
-
-  std::string query_string;
-  for (const auto &[key, value] : query_params.params) {
-    if (!query_string.empty()) {
-      query_string += "&";
-    }
-    query_string += key + "=" + UrlEncode(value);
-  }
-
-  return result + "?" + query_string;
+  return result;
 }
 
 int DockerClient::PerformRequest(const std::string &endpoint,
@@ -75,7 +52,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   // 构建URL
   std::string url;
   if (docker_host_.find("unix://") == 0) {
-    std::string const socketPath = docker_host_.substr(7);
+    const std::string socketPath = docker_host_.substr(7);
     curl_easy_setopt(curl_, CURLOPT_UNIX_SOCKET_PATH, socketPath.c_str());
     url = kDockerHostHttp + endpoint;
   } else {
@@ -109,7 +86,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   curl_easy_setopt(curl_, CURLOPT_HTTPHEADER, headers);
 
   // 执行请求
-  CURLcode const res = curl_easy_perform(curl_);
+  const CURLcode res = curl_easy_perform(curl_);
 
   // 获取状态码
   int http_status_code = 500;
@@ -177,10 +154,9 @@ ContainerState ConvertStringToContainerState(const std::string &status) {
 
 // 获取容器列表
 void DockerClient::ListContainerState(ListContainerStateResult &result) {
-  const std::string &endpoint = kDockerEndpointList;
-
   std::string response;
-  const int http_status_code = PerformRequest(endpoint, "GET", "", &response);
+  const int http_status_code =
+      PerformRequest(kDockerEndpointList, "GET", "", &response);
   result.set_code(http_status_code);
   const crow::json::rvalue data = crow::json::load(response);
   auto *resp = result.mutable_response();
@@ -202,8 +178,8 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
 // 创建容器
 void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
                                    CreateContainerResult &result) {
-  std::string const endpoint =
-      UrlFormat(kDockerEndpointCreate, PathParams{}, QueryParams{{{"name", container_info.name()}}});
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointCreate, {{"name", container_info.name()}});
 
   // 设置POST数据
   crow::json::wvalue post_data;
@@ -254,7 +230,7 @@ void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
 void DockerClient::StartContainer(const StartContainerRequest &container_info,
                                   StartContainerResult &result) {
   const std::string endpoint =
-      UrlFormat(kDockerEndpointStart, PathParams{{{"id", container_info.id()}}}, QueryParams{});
+      UrlFormat(kDockerEndpointStart, {{"id", container_info.id()}});
 
   std::string response;
   const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
@@ -272,7 +248,7 @@ void DockerClient::StartContainer(const StartContainerRequest &container_info,
 void DockerClient::StopContainer(const StopContainerRequest &container_info,
                                  StopContainerResult &result) {
   const std::string endpoint =
-      UrlFormat(kDockerEndpointStop, PathParams{{{"id", container_info.id()}}}, QueryParams{});
+      UrlFormat(kDockerEndpointStop, {{"id", container_info.id()}});
 
   std::string response;
   const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
@@ -290,7 +266,7 @@ void DockerClient::StopContainer(const StopContainerRequest &container_info,
 void DockerClient::DeleteContainer(const DeleteContainerRequest &container_info,
                                    DeleteContainerResult &result) {
   const std::string endpoint =
-      UrlFormat(kDockerEndpointDelete, PathParams{{{"id", container_info.id()}}}, QueryParams{});
+      UrlFormat(kDockerEndpointDelete, {{"id", container_info.id()}});
 
   std::string response;
   const int http_status_code =
