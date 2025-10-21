@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package greenseer;
+
+import "google/protobuf/empty.proto";
+import "server.proto";
+import "container.proto";
+
+message HealthCheckReponse {
+  ServerState status = 1;
+}
+
+message ListContainerStateResponse {
+  message Item {
+    string id = 1;
+    string name = 2;
+    ContainerState status = 3;
+  }
+  repeated Item containers = 1;
+  optional string message = 2;
+}
+
+message ListContainerStateResult {
+  int32 code = 1;
+  ListContainerStateResponse response = 2;
+}
+
+message CreateContainerResult {
+  int32 code = 1;
+  CreateContainerResponse response = 2;
+}
+
+message StartContainerResult {
+  int32 code = 1;
+  StartContainerResponse response = 2;
+}
+
+message StopContainerResult {
+  int32 code = 1;
+  StopContainerResponse response = 2;
+}
+
+message DeleteContainerResult {
+  int32 code = 1;
+  DeleteContainerResponse response = 2;
+}
+
+service Agent {
+  rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckReponse) {}
+  rpc ListContainerState(google.protobuf.Empty)
+      returns (ListContainerStateResult) {}
+  rpc CreateContainer(CreateContainerRequest) returns (CreateContainerResult) {}
+  rpc StartContainer(StartContainerRequest) returns (StartContainerResult) {}
+  rpc StopContainer(StopContainerRequest) returns (StopContainerResult) {}
+  rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
+}

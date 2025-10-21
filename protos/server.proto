@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package greenseer;
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_ONLINE = 1;
+  SERVER_STATE_OFFLINE = 2;
+}
+
+message ServerInfo {
+  string id = 1;
+  string name = 2;
+  string ip = 3;
+  int32 port = 4;
+  optional string description = 5;
+  ServerState status = 6;
+}
+
+message GetServerResponse {
+  repeated ServerInfo servers = 1;
+}
+
+message CreateServerRequest {
+  string name = 1;
+  string ip = 2;
+  int32 port = 3;
+  optional string description = 4;
+}
+
+message CreateServerResponse {
+  optional string id = 1;
+  optional string message = 2;
+}
+
+message DeleteServerRequest {
+  string id = 1;
+}
+
+message DeleteServerResponse {
+  optional string message = 1;
+}

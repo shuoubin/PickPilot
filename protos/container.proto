@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package greenseer;
+
+enum ContainerState {
+  CONTAINER_STATE_UNSPECIFIED = 0;
+  CONTAINER_STATE_CREATED = 1;
+  CONTAINER_STATE_RESTARTING = 2;
+  CONTAINER_STATE_RUNNING = 3;
+  CONTAINER_STATE_REMOVING = 4;
+  CONTAINER_STATE_PAUSED = 5;
+  CONTAINER_STATE_EXITED = 6;
+  CONTAINER_STATE_DEAD = 7;
+}
+
+message ContainerInfo {
+  string _id = 1;
+  string id = 2;
+  string name = 3;
+  string image = 4;
+  ContainerState status = 5;
+  string workstationId = 6;
+}
+
+message GetContainerResponse {
+  repeated ContainerInfo containers = 1;
+}
+
+message CreateContainerRequest {
+  string name = 1;
+  string image = 2;
+  repeated string cmd = 3;
+  repeated string env = 4;
+  repeated string volumes = 5;
+  repeated string cpus = 6;
+  int32 memory = 7;
+  string workstationId = 8;
+}
+
+message CreateContainerResponse {
+  string id = 1;
+  optional string message = 2;
+}
+
+message StartContainerRequest {
+  string id = 1;
+  string workstationId = 2;
+}
+
+message StartContainerResponse {
+  optional string message = 1;
+}
+
+message StopContainerRequest {
+  string id = 1;
+  string workstationId = 2;
+}
+
+message StopContainerResponse {
+  optional string message = 1;
+}
+
+message DeleteContainerRequest {
+  string id = 1;
+  string workstationId = 2;
+}
+
+message DeleteContainerResponse {
+  optional string message = 1;
+}
