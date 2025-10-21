@@ -52,8 +52,8 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   // 构建URL
   std::string url;
   if (docker_host_.find("unix://") == 0) {
-    const std::string socketPath = docker_host_.substr(7);
-    curl_easy_setopt(curl_, CURLOPT_UNIX_SOCKET_PATH, socketPath.c_str());
+    const std::string socket_path = docker_host_.substr(7);
+    curl_easy_setopt(curl_, CURLOPT_UNIX_SOCKET_PATH, socket_path.c_str());
     url = kDockerHostHttp + endpoint;
   } else {
     url = docker_host_ + endpoint;
