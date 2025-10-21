@@ -8,12 +8,17 @@
 
 namespace greenseer {
 
- const size_t MB = 1048576U; // 单位为MB, 1MB=1,048,576B
+ const size_t kKB = 1024U; // 单位为KB, 1KB=1,024B
+ const size_t kMB = kKB * kKB; // 单位为MB, 1MB=1,024*1,024B
+
  const std::string kDockerHost = "unix:///var/run/docker.sock";
  const std::string kDockerHostHttp = "http://localhost";
 
  const std::string kDockerEndpointList = "/containers/json?all=true";
- const std::string kDockerEndpointCreate = "/containers/create";
+ const std::string kDockerEndpointCreate = "/containers/create?name={name}";
+ const std::string kDockerEndpointStart = "/containers/{id}/start";
+ const std::string kDockerEndpointStop = "/containers/{id}/stop";
+ const std::string kDockerEndpointDelete = "/containers/{id}";
 
  const std::string kDockerContainerStateCreated = "created";
  const std::string kDockerContainerStateRestarting = "restarting";
@@ -30,7 +35,7 @@ class DockerClient {
   std::string docker_host_;
 
   int PerformRequest(const std::string &endpoint, const std::string &method,
-                     const std::string &postData, std::string *response);
+                     const std::string &post_data, std::string *response);
 
  public:
   DockerClient(std::string host = kDockerHost);
@@ -41,19 +46,19 @@ class DockerClient {
   void ListContainerState(ListContainerStateResult &result);
 
   // 创建容器
-  void CreateContainer(const CreateContainerRequest &containerInfo,
+  void CreateContainer(const CreateContainerRequest &container_info,
                        CreateContainerResult &result);
 
   // 启动容器
-  void StartContainer(const StartContainerRequest &containerInfo,
+  void StartContainer(const StartContainerRequest &container_info,
                       StartContainerResult &result);
 
   // 停止容器
-  void StopContainer(const StopContainerRequest &containerInfo,
+  void StopContainer(const StopContainerRequest &container_info,
                      StopContainerResult &result);
 
   // 删除容器
-  void DeleteContainer(const DeleteContainerRequest &containerInfo,
+  void DeleteContainer(const DeleteContainerRequest &container_info,
                        DeleteContainerResult &result);
 };
 

@@ -9,9 +9,9 @@ namespace greenseer {
 // 回调函数，用于处理HTTP响应
 size_t WriteCallback(void *contents, size_t size, size_t nmemb,
                      std::string *response) {
-  const size_t totalSize = size * nmemb;
-  response->append(static_cast<char *>(contents), totalSize);
-  return totalSize;
+  const size_t total_size = size * nmemb;
+  response->append(static_cast<char *>(contents), total_size);
+  return total_size;
 }
 
 // URL编码函数
@@ -31,11 +31,37 @@ std::string UrlEncode(const std::string &value) {
   return value;
 }
 
+// UrlGenerate
+std::string UrlGenerate(
+    const std::string &url,
+    const std::vector<std::pair<std::string, std::string>> &path_params,
+    const std::vector<std::pair<std::string, std::string>> &query_params) {
+  std::string result = url;
+  for (const auto &[key, value] : path_params) {
+    const std::string key_str = "{" + key + "}";
+    result = result.replace(result.find(key_str), key_str.length(),
+                            UrlEncode(value));
+  }
+  if (query_params.empty()) {
+    return result;
+  }
+
+  std::string query_string = "";
+  for (const auto &[key, value] : query_params) {
+    if (!query_string.empty()) {
+      query_string += "&";
+    }
+    query_string += key + "=" + UrlEncode(value);
+  }
+
+  return result + "?" + query_string;
+}
+
 int DockerClient::PerformRequest(const std::string &endpoint,
                                  const std::string &method,
-                                 const std::string &postData,
+                                 const std::string &post_data,
                                  std::string *response) {
-  std::string responseData;
+  std::string response_data;
 
   // 构建URL
   std::string url;
@@ -49,26 +75,26 @@ int DockerClient::PerformRequest(const std::string &endpoint,
 
   curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
-  curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &responseData);
+  curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response_data);
 
   // 设置HTTP方法
   if (method == "POST") {
     curl_easy_setopt(curl_, CURLOPT_POST, 1L);
-    if (!postData.empty()) {
-      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, postData.c_str());
+    if (!post_data.empty()) {
+      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
     } else {
       curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, "");
     }
   } else if (method != "GET") {
     curl_easy_setopt(curl_, CURLOPT_CUSTOMREQUEST, method.c_str());
-    if (!postData.empty() && method != "DELETE") {
-      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, postData.c_str());
+    if (!post_data.empty() && method != "DELETE") {
+      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
     }
   }
 
   // 设置HTTP头
   struct curl_slist *headers = nullptr;
-  if ((method == "POST" || method == "PUT") && !postData.empty()) {
+  if ((method == "POST" || method == "PUT") && !post_data.empty()) {
     headers = curl_slist_append(headers, "Content-Type: application/json");
   }
   curl_easy_setopt(curl_, CURLOPT_HTTPHEADER, headers);
@@ -77,9 +103,9 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   CURLcode const res = curl_easy_perform(curl_);
 
   // 获取状态码
-  int httpStatusCode = 500;
+  int http_status_code = 500;
   if (res == CURLE_OK) {
-    curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &httpStatusCode);
+    curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &http_status_code);
   } else {
     LOG(ERROR) << curl_easy_strerror(res);
   }
@@ -91,18 +117,19 @@ int DockerClient::PerformRequest(const std::string &endpoint,
 
   // 返回响应数据
   if (response != nullptr) {
-    *response = responseData;
+    *response = response_data;
   }
 
   LOG(INFO) << "endpoint:" << endpoint;
   LOG(INFO) << "method:" << method;
-  LOG(INFO) << "postData:" << postData;
-  LOG(INFO) << "httpStatusCode:" << httpStatusCode;
-  LOG(INFO) << "responseData:"
-            << (responseData.length() > 20 ? responseData.substr(0, 20) + "..."
-                                           : responseData);
+  LOG(INFO) << "post_data:" << post_data;
+  LOG(INFO) << "http_status_code:" << http_status_code;
+  LOG(INFO) << "response_data:"
+            << (response_data.length() > 20
+                    ? response_data.substr(0, 20) + "..."
+                    : response_data);
 
-  return httpStatusCode;
+  return http_status_code;
 }
 
 DockerClient::DockerClient(std::string host)
@@ -141,14 +168,14 @@ ContainerState ConvertStringToContainerState(const std::string &status) {
 
 // 获取容器列表
 void DockerClient::ListContainerState(ListContainerStateResult &result) {
-  const std::string& endpoint = kDockerEndpointList;
+  const std::string &endpoint = kDockerEndpointList;
 
   std::string response;
-  const int httpStatusCode = PerformRequest(endpoint, "GET", "", &response);
-  result.set_code(httpStatusCode);
+  const int http_status_code = PerformRequest(endpoint, "GET", "", &response);
+  result.set_code(http_status_code);
   const crow::json::rvalue data = crow::json::load(response);
   auto *resp = result.mutable_response();
-  if (httpStatusCode == crow::status::OK) {
+  if (http_status_code == crow::status::OK) {
     for (const auto &item : data) {
       auto *container = resp->add_containers();
       container->set_id(item["Id"].s());
@@ -164,29 +191,25 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
 }
 
 // 创建容器
-void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
+void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
                                    CreateContainerResult &result) {
-  std::string endpoint = kDockerEndpointCreate;
-
-  // 添加name查询参数
-  if (!containerInfo.name().empty()) {
-    endpoint += "?name=" + UrlEncode(containerInfo.name());
-  }
+  std::string endpoint =
+      UrlGenerate(kDockerEndpointCreate, {}, {{"name", container_info.name()}});
 
   // 设置POST数据
-  crow::json::wvalue postData;
-  postData["Image"] = containerInfo.image();
-  if (!containerInfo.cmd().empty()) {
-    postData["Cmd"] = std::vector<std::string>(containerInfo.cmd().begin(),
-                                               containerInfo.cmd().end());
+  crow::json::wvalue post_data;
+  post_data["Image"] = container_info.image();
+  if (!container_info.cmd().empty()) {
+    post_data["Cmd"] = std::vector<std::string>(container_info.cmd().begin(),
+                                                container_info.cmd().end());
   }
-  if (!containerInfo.env().empty()) {
-    postData["Env"] = std::vector<std::string>(containerInfo.env().begin(),
-                                               containerInfo.env().end());
+  if (!container_info.env().empty()) {
+    post_data["Env"] = std::vector<std::string>(container_info.env().begin(),
+                                                container_info.env().end());
   }
-  postData["HostConfig"] = crow::json::wvalue::object();
-  auto &hostConfig = postData["HostConfig"];
-  const auto &cpus = containerInfo.cpus();
+  post_data["HostConfig"] = crow::json::wvalue::object();
+  auto &host_config = post_data["HostConfig"];
+  const auto &cpus = container_info.cpus();
   if (!cpus.empty()) {
     std::string cpus_str;
     for (size_t i = 0; i < cpus.size(); ++i) {
@@ -195,24 +218,23 @@ void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
       }
       cpus_str += cpus.at(static_cast<int>(i));
     }
-    hostConfig["CpusetCpus"] = cpus_str;
-    hostConfig["CpusetMems"] = cpus_str;
+    host_config["CpusetCpus"] = cpus_str;
+    host_config["CpusetMems"] = cpus_str;
   }
-  if (!containerInfo.volumes().empty()) {
-    hostConfig["Binds"] = std::vector<std::string>(
-        containerInfo.volumes().begin(), containerInfo.volumes().end());
+  if (!container_info.volumes().empty()) {
+    host_config["Binds"] = std::vector<std::string>(
+        container_info.volumes().begin(), container_info.volumes().end());
   }
-  hostConfig["Memory"] =
-      containerInfo.memory() * MB;
-  const std::string data_str = postData.dump();
+  host_config["Memory"] = container_info.memory() * kMB;
+  const std::string data_str = post_data.dump();
   std::string response;
-  const int httpStatusCode =
+  const int http_status_code =
       PerformRequest(endpoint, "POST", data_str, &response);
 
-  result.set_code(httpStatusCode);
+  result.set_code(http_status_code);
   const crow::json::rvalue data = crow::json::load(response);
   auto *resp = result.mutable_response();
-  if (httpStatusCode == crow::status::CREATED) {
+  if (http_status_code == crow::status::CREATED) {
     resp->set_id(data["Id"].s());
   } else {
     resp->set_message(data["message"].s());
@@ -220,50 +242,54 @@ void DockerClient::CreateContainer(const CreateContainerRequest &containerInfo,
 }
 
 // 启动容器
-void DockerClient::StartContainer(const StartContainerRequest &containerInfo,
+void DockerClient::StartContainer(const StartContainerRequest &container_info,
                                   StartContainerResult &result) {
   const std::string endpoint =
-      "/containers/" + UrlEncode(containerInfo.id()) + "/start";
+      UrlGenerate(kDockerEndpointStart, {{"id", container_info.id()}}, {});
 
   std::string response;
-  const int httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
+  const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
 
-  result.set_code(httpStatusCode);
+  result.set_code(http_status_code);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != crow::status::NO_CONTENT && httpStatusCode != crow::status::NOT_MODIFIED) {
+  if (http_status_code != crow::status::NO_CONTENT &&
+      http_status_code != crow::status::NOT_MODIFIED) {
     const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
 }
 
 // 停止容器
-void DockerClient::StopContainer(const StopContainerRequest &containerInfo,
+void DockerClient::StopContainer(const StopContainerRequest &container_info,
                                  StopContainerResult &result) {
   const std::string endpoint =
-      "/containers/" + UrlEncode(containerInfo.id()) + "/stop";
+      UrlGenerate(kDockerEndpointStop, {{"id", container_info.id()}}, {});
 
   std::string response;
-  const int httpStatusCode = PerformRequest(endpoint, "POST", "", &response);
+  const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
 
-  result.set_code(httpStatusCode);
+  result.set_code(http_status_code);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != crow::status::NO_CONTENT && httpStatusCode != crow::status::NOT_MODIFIED) {
+  if (http_status_code != crow::status::NO_CONTENT &&
+      http_status_code != crow::status::NOT_MODIFIED) {
     const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
 }
 
 // 删除容器
-void DockerClient::DeleteContainer(const DeleteContainerRequest &containerInfo,
+void DockerClient::DeleteContainer(const DeleteContainerRequest &container_info,
                                    DeleteContainerResult &result) {
-  const std::string endpoint = "/containers/" + UrlEncode(containerInfo.id());
+  const std::string endpoint =
+      UrlGenerate(kDockerEndpointDelete, {{"id", container_info.id()}}, {});
 
   std::string response;
-  const int httpStatusCode = PerformRequest(endpoint, "DELETE", "", &response);
+  const int http_status_code =
+      PerformRequest(endpoint, "DELETE", "", &response);
 
-  result.set_code(httpStatusCode);
+  result.set_code(http_status_code);
   auto *resp = result.mutable_response();
-  if (httpStatusCode != crow::status::NO_CONTENT) {
+  if (http_status_code != crow::status::NO_CONTENT) {
     const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
