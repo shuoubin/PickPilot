@@ -35,6 +35,11 @@ CheckOptions:
     value: _
   - key: readability-identifier-naming.StructCase
     value: CamelCase
+  - key: readability-identifier-naming.VariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case
+
   # Set naming conventions for your style below (there are dozens of naming settings possible):
   # See https://clang.llvm.org/extra/clang-tidy/checks/readability/identifier-naming.html
 
