@@ -1,0 +1,184 @@
+interface Server {
+  name: string;
+  ip: string;
+  port: number;
+  description?: string;
+}
+
+// API 函数
+export const createServer = async (server: Server) => {
+  const response = await fetch("/api/server", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(server),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+export const deleteServer = async (server: { id: string }) => {
+  const response = await fetch("/api/server/delete", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(server),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+interface Workstation {
+  name: string;
+  description: string;
+  serverName: string;
+}
+
+export const createWorkstation = async (workstation: Workstation) => {
+  const response = await fetch("/api/workstation", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(workstation),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+export const deleteWorkstation = async (workstation: { id: string }) => {
+  const response = await fetch("/api/workstation/delete", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(workstation),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+interface Container {
+  name: string;
+  image: string;
+  cmd: string[];
+  env: string[];
+  volumes: string[];
+  cpus: string[];
+  memory: number;
+  workstationId: string;
+}
+export const createContainer = async (container: Container) => {
+  const response = await fetch("/api/container", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(container),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+export const startContainer = async (container: {
+  id: string;
+  workstationId: string;
+}) => {
+  const response = await fetch("/api/container/start", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(container),
+  });
+
+  if (!response.ok && response.status != 304) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+export const stopContainer = async (container: {
+  id: string;
+  workstationId: string;
+}) => {
+  const response = await fetch("/api/container/stop", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(container),
+  });
+  console.log(response.status);
+  if (!response.ok && response.status != 304) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
+export const deleteContainer = async (container: {
+  id: string;
+  workstationId: string;
+}) => {
+  const response = await fetch("/api/container/delete", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(container),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
