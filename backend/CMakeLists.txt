@@ -1,9 +1,32 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(RobotManager
-    ./src/main.cpp
+    src/main.cpp
+    src/helper/agent_node_manager.cpp
 )
 
 target_include_directories(RobotManager PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/third_party/crow
+    ${CMAKE_BINARY_DIR}
+    ${Protobuf_INCLUDE_DIRS}
+    ${LIBMONGOCXX_INCLUDE_DIRS}
+)
+
+target_link_directories(RobotManager PRIVATE
+    ${LIBMONGOCXX_LIBRARY_DIRS}
+)
+
+target_link_libraries(RobotManager PRIVATE
+    proto_common
+    ${Protobuf_LIBRARIES}
+    ${LIBMONGOCXX_LIBRARIES}
+    absl::flags
+    absl::flags_parse
+    absl::log
+    absl::log_initialize
+)
+
+target_compile_options(RobotManager PRIVATE
+    ${LIBMONGOCXX_CFLAGS_OTHER}
 )
