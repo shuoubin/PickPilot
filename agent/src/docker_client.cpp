@@ -6,7 +6,57 @@
 
 namespace greenseer {
 
-using UrlParams = std::vector<std::pair<std::string, std::string>>;
+// 静态成员定义
+thread_local std::unique_ptr<ThreadLocalCurlHandle>
+    ThreadLocalCurlHandle::instance_;
+std::mutex DockerClient::instance_mutex_;
+std::unique_ptr<DockerClient> DockerClient::instance_;
+
+// ThreadLocalCurlHandle 实现
+ThreadLocalCurlHandle::ThreadLocalCurlHandle() : curl_(curl_easy_init()) {
+  if (curl_ != nullptr) {
+    // 启用连接复用
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPALIVE, 1L);
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPIDLE, 120L);
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPINTVL, 60L);
+
+    // 设置超时
+    curl_easy_setopt(curl_, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 10L);
+
+    // 禁用SSL验证（用于本地Docker socket）
+    curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYHOST, 0L);
+  }
+}
+
+ThreadLocalCurlHandle::~ThreadLocalCurlHandle() {
+  if (curl_ != nullptr) {
+    curl_easy_cleanup(curl_);
+  }
+}
+
+void ThreadLocalCurlHandle::Reset() {
+  if (curl_ != nullptr) {
+    curl_easy_reset(curl_);
+    // 重新设置默认选项
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPALIVE, 1L);
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPIDLE, 120L);
+    curl_easy_setopt(curl_, CURLOPT_TCP_KEEPINTVL, 60L);
+    curl_easy_setopt(curl_, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYHOST, 0L);
+  }
+}
+
+// 获取线程本地CURL句柄
+ThreadLocalCurlHandle &ThreadLocalCurlHandle::GetInstance() {
+  if (!instance_) {
+    instance_ = std::make_unique<ThreadLocalCurlHandle>();
+  }
+  return *instance_;
+}
 
 // 回调函数，用于处理HTTP响应
 size_t WriteCallback(void *contents, size_t size, size_t nmemb,
@@ -33,6 +83,10 @@ std::string UrlEncode(const std::string &value) {
   return value;
 }
 
+// URL参数类型
+using UrlParams = std::vector<std::pair<std::string, std::string>>;
+
+// URL格式化函数
 std::string UrlFormat(const std::string &url, const UrlParams &url_params) {
   std::string result = url;
   for (const auto &[key, value] : url_params) {
@@ -49,32 +103,44 @@ int DockerClient::PerformRequest(const std::string &endpoint,
                                  std::string *response) {
   std::string response_data;
 
+  // 获取线程本地的CURL句柄
+  auto &curl_handle = ThreadLocalCurlHandle::GetInstance();
+  CURL *curl = curl_handle.GetHandle();
+
+  if (curl == nullptr) {
+    LOG(ERROR) << "Failed to get CURL handle";
+    return 500;
+  }
+
+  // 重置CURL句柄状态
+  curl_handle.Reset();
+
   // 构建URL
   std::string url;
   if (docker_host_.find("unix://") == 0) {
     const std::string socket_path = docker_host_.substr(7);
-    curl_easy_setopt(curl_, CURLOPT_UNIX_SOCKET_PATH, socket_path.c_str());
+    curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, socket_path.c_str());
     url = kDockerHostHttp + endpoint;
   } else {
     url = docker_host_ + endpoint;
   }
 
-  curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
-  curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, WriteCallback);
-  curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response_data);
+  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_data);
 
   // 设置HTTP方法
   if (method == "POST") {
-    curl_easy_setopt(curl_, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
     if (!post_data.empty()) {
-      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
+      curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_data.c_str());
     } else {
-      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, "");
+      curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
     }
   } else if (method != "GET") {
-    curl_easy_setopt(curl_, CURLOPT_CUSTOMREQUEST, method.c_str());
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
     if (!post_data.empty() && method != "DELETE") {
-      curl_easy_setopt(curl_, CURLOPT_POSTFIELDS, post_data.c_str());
+      curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_data.c_str());
     }
   }
 
@@ -83,15 +149,15 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   if ((method == "POST" || method == "PUT") && !post_data.empty()) {
     headers = curl_slist_append(headers, "Content-Type: application/json");
   }
-  curl_easy_setopt(curl_, CURLOPT_HTTPHEADER, headers);
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 
   // 执行请求
-  const CURLcode res = curl_easy_perform(curl_);
+  const CURLcode res = curl_easy_perform(curl);
 
   // 获取状态码
   int http_status_code = 500;
   if (res == CURLE_OK) {
-    curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &http_status_code);
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status_code);
   } else {
     LOG(ERROR) << curl_easy_strerror(res);
   }
@@ -118,13 +184,25 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   return http_status_code;
 }
 
-DockerClient::DockerClient(std::string host)
-    : curl_(curl_easy_init()), docker_host_(std::move(host)) {}
+DockerClient::DockerClient(std::string host) : docker_host_(std::move(host)) {}
 
-DockerClient::~DockerClient() {
-  if (curl_ != nullptr) {
-    curl_easy_cleanup(curl_);
+// 获取单例实例
+DockerClient &DockerClient::GetInstance(std::string host) {
+  // 双重检查锁
+  if (!instance_) {
+    const std::lock_guard<std::mutex> lock(instance_mutex_);
+    if (!instance_) {
+      // 确保CURL全局状态只初始化一次
+      static bool curl_initialized = false;
+      if (!curl_initialized) {
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        curl_initialized = true;
+      }
+      instance_ =
+          std::unique_ptr<DockerClient>(new DockerClient(std::move(host)));
+    }
   }
+  return *instance_;
 }
 
 ContainerState ConvertStringToContainerState(const std::string &status) {
