@@ -1,10 +1,9 @@
 #pragma once
+#include "container.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
-
 #include "server.pb.h"
 #include "workstation.pb.h"
-#include "container.pb.h"
 
 namespace greenseer {
 
@@ -33,23 +32,30 @@ const std::string kKeyContainerMemory = "memory";
 const std::string kKeyContainerWorkstationId = "workstation_id";
 
 class MongodbHelper {
-public:
+ public:
   MongodbHelper(const std::string &uri) : pool_(mongocxx::uri(uri)){};
   virtual ~MongodbHelper() = default;
 
   bool ListServers(GetServerResponse &response);
-  bool CreateServer(const CreateServerRequest &request, CreateServerResponse &response);
-  bool DeleteServer(const DeleteServerRequest &request, DeleteServerResponse &response);
+  bool CreateServer(const CreateServerRequest &request,
+                    CreateServerResponse &response);
+  bool DeleteServer(const DeleteServerRequest &request,
+                    DeleteServerResponse &response);
 
   bool ListWorkstations(GetWorkstationResponse &response);
-  bool CreateWorkstation(const CreateWorkstationRequest &request, CreateWorkstationResponse &response);
-  bool DeleteWorkstation(const DeleteWorkstationRequest &request, DeleteWorkstationResponse &response);
+  bool CreateWorkstation(const CreateWorkstationRequest &request,
+                         CreateWorkstationResponse &response);
+  bool DeleteWorkstation(const DeleteWorkstationRequest &request,
+                         DeleteWorkstationResponse &response);
 
   bool ListContainers(GetContainerResponse &response);
-  bool CreateContainer(const CreateContainerRequest &request, CreateContainerResponse &response,const std::string& container_id);
-  bool DeleteContainer(const DeleteContainerRequest &request, DeleteContainerResponse &response);
+  bool CreateContainer(const CreateContainerRequest &request,
+                       CreateContainerResponse &response,
+                       const std::string &container_id);
+  bool DeleteContainer(const DeleteContainerRequest &request,
+                       DeleteContainerResponse &response);
 
-private:
+ private:
   mongocxx::pool pool_;
 };
-} // namespace greenseer
+}  // namespace greenseer

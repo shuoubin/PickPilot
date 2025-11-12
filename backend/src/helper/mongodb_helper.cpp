@@ -11,7 +11,6 @@ namespace greenseer {
 // 将protobuf的repeated string转换为bson的array
 bsoncxx::builder::basic::array ConvertToBson(
     const google::protobuf::RepeatedPtrField<::std::string> &message) {
-
   auto array_builder = array{};
   for (const auto &ele : message) {
     array_builder.append(ele);
@@ -155,7 +154,8 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
     auto cl_workstation_info = db_greenseer[kClWorkstationInfo];
     const auto &workstation_id = request.id();
     auto to_delete = make_document(kvp(kKeyId, bsoncxx::oid(workstation_id)));
-    auto deleted_doc = cl_workstation_info.find_one_and_delete(to_delete.view());
+    auto deleted_doc =
+        cl_workstation_info.find_one_and_delete(to_delete.view());
     if (!deleted_doc) {
       response.set_message("工作站不存在");
       return false;
@@ -247,4 +247,4 @@ bool MongodbHelper::DeleteContainer(const DeleteContainerRequest &request,
     return false;
   }
 }
-} // namespace greenseer
+}  // namespace greenseer

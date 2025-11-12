@@ -36,13 +36,13 @@ void RunServer(uint16_t port) {
 
   // grpc keepalive 配置
   builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS,
-                             10 * 60 * 1000); // 10 min
+                             10 * 60 * 1000);  // 10 min
   builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS,
-                             20 * 1000); // 20 sec
+                             20 * 1000);  // 20 sec
   builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
   builder.AddChannelArgument(
       GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS,
-      10 * 1000); // 10 sec
+      10 * 1000);  // 10 sec
 
   server = builder.BuildAndStart();
 
@@ -52,7 +52,6 @@ void RunServer(uint16_t port) {
 }
 
 int main(int argc, char **argv) {
-
   absl::ParseCommandLine(argc, argv);
   absl::InitializeLog();
   absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);

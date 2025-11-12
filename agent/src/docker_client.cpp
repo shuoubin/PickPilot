@@ -358,4 +358,4 @@ void DockerClient::DeleteContainer(const DeleteContainerRequest &container_info,
   }
 }
 
-} // namespace greenseer
+}  // namespace greenseer

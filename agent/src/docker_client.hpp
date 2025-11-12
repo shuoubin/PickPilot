@@ -11,8 +11,8 @@
 
 namespace greenseer {
 
-const size_t kKB = 1024U;     // 单位为KB, 1KB=1,024B
-const size_t kMB = kKB * kKB; // 单位为MB, 1MB=1,024*1,024B
+const size_t kKB = 1024U;      // 单位为KB, 1KB=1,024B
+const size_t kMB = kKB * kKB;  // 单位为MB, 1MB=1,024*1,024B
 
 const std::string kDockerHost = "unix:///var/run/docker.sock";
 const std::string kDockerHostHttp = "http://localhost";
@@ -34,7 +34,7 @@ const std::string kDockerContainerStateUnspecified = "unspecified";
 
 // 线程本地CURL句柄管理器
 class ThreadLocalCurlHandle {
-public:
+ public:
   ThreadLocalCurlHandle();
   ~ThreadLocalCurlHandle();
 
@@ -42,19 +42,19 @@ public:
   void Reset();
 
   // 禁用拷贝构造和赋值（虽然实际使用中不会发生）
-  ThreadLocalCurlHandle(const ThreadLocalCurlHandle&) = delete;
-  ThreadLocalCurlHandle& operator=(const ThreadLocalCurlHandle&) = delete;
+  ThreadLocalCurlHandle(const ThreadLocalCurlHandle &) = delete;
+  ThreadLocalCurlHandle &operator=(const ThreadLocalCurlHandle &) = delete;
 
-private:
+ private:
   CURL *curl_;
   static thread_local std::unique_ptr<ThreadLocalCurlHandle> instance_;
 
-public:
+ public:
   static ThreadLocalCurlHandle &GetInstance();
 };
 
 class DockerClient {
-private:
+ private:
   std::string docker_host_;
   static std::mutex instance_mutex_;
   static std::unique_ptr<DockerClient> instance_;
@@ -69,7 +69,7 @@ private:
   int PerformRequest(const std::string &endpoint, const std::string &method,
                      const std::string &post_data, std::string *response);
 
-public:
+ public:
   // 析构函数
   ~DockerClient() = default;
 
@@ -96,4 +96,4 @@ public:
                        DeleteContainerResult &result);
 };
 
-} // namespace greenseer
+}  // namespace greenseer
