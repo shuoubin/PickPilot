@@ -1,8 +1,7 @@
 #include "agent_node_manager.hpp"
 
-#include "agent.pb.h"
-
 #include "absl/log/log.h"
+#include "agent.pb.h"
 
 namespace greenseer {
 /**
@@ -10,8 +9,8 @@ namespace greenseer {
  * 设置GRPC通道参数，保持连接时间20秒，超时时间10秒，允许无连接调用
  */
 AgentNodeManager::AgentNodeManager() {
-  args_.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20 * 1000);    // 20 sec
-  args_.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10 * 1000); // 10 sec
+  args_.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20 * 1000);     // 20 sec
+  args_.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10 * 1000);  // 10 sec
   args_.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
 }
 AgentNodeManager::~AgentNodeManager() { Stop(); }
@@ -55,8 +54,8 @@ ServerState AgentNodeManager::GetAgentNodeStatus(const std::string &server_id) {
  * @brief 获取容器状态
  * 获取容器状态，如果容器不存在，则返回未指定状态
  */
-ContainerState
-AgentNodeManager::GetContainerStatus(const std::string &container_id) {
+ContainerState AgentNodeManager::GetContainerStatus(
+    const std::string &container_id) {
   const std::lock_guard lg_container(*mt_container_);
   auto it_container_status =
       container_id_to_container_status_.find(container_id);
@@ -125,7 +124,8 @@ void AgentNodeManager::RefeshStatus() {
     grpc::ClientContext health_check_context;
     HealthCheckReponse response;
     auto status = agent_node.HealthCheck(
-        &health_check_context, google::protobuf::Empty::default_instance(), &response);
+        &health_check_context, google::protobuf::Empty::default_instance(),
+        &response);
     agent_node_info->status =
         status.ok() ? response.status() : ServerState::SERVER_STATE_OFFLINE;
     if (agent_node_info->status != ServerState::SERVER_STATE_ONLINE) {
@@ -137,9 +137,11 @@ void AgentNodeManager::RefeshStatus() {
     grpc::ClientContext list_container_context;
     ListContainerStateResult result;
     status = agent_node.ListContainerState(
-        &list_container_context, google::protobuf::Empty::default_instance(), &result);
+        &list_container_context, google::protobuf::Empty::default_instance(),
+        &result);
     if (!status.ok()) {
-      LOG(ERROR) << "获取容器状态失败: " << status.error_message() << " server_id: " << server_id;
+      LOG(ERROR) << "获取容器状态失败: " << status.error_message()
+                 << " server_id: " << server_id;
       continue;
     }
 
@@ -180,4 +182,4 @@ void AgentNodeManager::Stop() {
   th_poll_server_status->join();
 }
 
-} // namespace greenseer
+}  // namespace greenseer

@@ -5,8 +5,8 @@
 #include <thread>
 #include <unordered_map>
 
-#include "grpcpp/grpcpp.h"
 #include "agent.grpc.pb.h"
+#include "grpcpp/grpcpp.h"
 
 namespace greenseer {
 struct GrpcChannelInfo {
@@ -18,13 +18,13 @@ struct GrpcChannelInfo {
 };
 
 class AgentNodeManager {
-public:
+ public:
   AgentNodeManager();
   virtual ~AgentNodeManager();
 
   // 添加代理节点
-  void AddAgentNode(const std::string &server_id,
-                      const std::string &server_ip, int server_port);
+  void AddAgentNode(const std::string &server_id, const std::string &server_ip,
+                    int server_port);
   // 获取代理节点状态
   ServerState GetAgentNodeStatus(const std::string &server_id);
   // 删除代理节点
@@ -39,8 +39,8 @@ public:
   void RemoveWorkstation(const std::string &workstation_id);
 
   // 获取代理节点 by 工作站ID
-  std::shared_ptr<Agent::Stub>
-  GetAgentNodeByWorkstationId(const std::string &workstation_id);
+  std::shared_ptr<Agent::Stub> GetAgentNodeByWorkstationId(
+      const std::string &workstation_id);
 
   // 刷新状态
   void RefeshStatus();
@@ -50,7 +50,7 @@ public:
   // 停止
   void Stop();
 
-private:
+ private:
   // 代理节点ID -> 代理节点信息
   std::unordered_map<std::string, std::shared_ptr<GrpcChannelInfo>>
       server_id_to_agent_node_;
@@ -75,4 +75,4 @@ private:
   void StatusCheckLoop();
 };
 
-} // namespace greenseer
+}  // namespace greenseer
