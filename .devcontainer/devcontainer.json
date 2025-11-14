@@ -25,5 +25,6 @@
     "TRUNK_CACHE": "/workspace/.trunk_cache",
     "TRUNK_TELEMETRY": "off"
   },
+  "mounts": ["source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind"],
   "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
 }
