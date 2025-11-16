@@ -111,7 +111,7 @@ void AgentNodeManager::RemoveAgentNode(const std::string &server_id) {
  * 遍历代理节点，获取代理节点状态，如果代理节点状态为在线，则获取容器状态，
  * 将容器状态保存到容器ID到容器状态的映射中
  */
-void AgentNodeManager::RefeshStatus() {
+void AgentNodeManager::RefreshStatus() {
   // 获取代理节点信息备份，并解锁
   std::unique_lock<std::mutex> lg_server(*mt_server_);
   auto tmp_map = server_id_to_agent_node_;
@@ -160,7 +160,7 @@ void AgentNodeManager::RefeshStatus() {
  */
 void AgentNodeManager::StatusCheckLoop() {
   while (running_.load()) {
-    RefeshStatus();
+    RefreshStatus();
     std::this_thread::sleep_for(std::chrono::seconds(5));
   }
 }
