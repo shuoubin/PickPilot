@@ -43,7 +43,7 @@ class AgentNodeManager {
       const std::string &workstation_id);
 
   // 刷新状态
-  void RefeshStatus();
+  void RefreshStatus();
 
   // 启动
   void Start();
