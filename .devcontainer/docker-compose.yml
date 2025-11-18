@@ -1,5 +1,9 @@
+# Docker Compose 项目名称通过 .env 文件中的 COMPOSE_PROJECT_NAME 设置
+# 每个用户会有独立的项目名称，确保完全隔离
 services:
   dev:
+    # 使用用户名和 UID 的组合确保不同用户使用不同的容器
+    container_name: greenseer-dev-${USER:-user}-${UID:-1000}
     image: registry.jihulab.com/yincheng/greenseer/base:dev
     build:
       context: ..

@@ -26,5 +26,6 @@
     "TRUNK_TELEMETRY": "off"
   },
   "mounts": ["source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind"],
+  "initializeCommand": "bash -c 'USER=${USER} UID=${UID} bash ${localWorkspaceFolder}/.devcontainer/init-compose-project.sh'",
   "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
 }
