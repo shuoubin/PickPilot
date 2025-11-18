@@ -85,3 +85,6 @@ node_modules/
 # image file
 *.png
 *.jpg
+
+# DevContainer environment files (user-specific)
+.devcontainer/.env
