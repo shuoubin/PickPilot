@@ -36,11 +36,6 @@ const std::string kKeyContainerVolumes = "volumes";
 const std::string kKeyContainerCpus = "cpus";
 const std::string kKeyContainerMemory = "memory";
 
-const std::string kConfigMutableFile =
-    "configs/workstation-parameter-mutable.json";
-const std::string kConfigImmutableFile =
-    "configs/workstation-parameter-immutable.json";
-
 class MongodbHelper {
  public:
   MongodbHelper(const std::string &uri) : pool_(mongocxx::uri(uri)){};

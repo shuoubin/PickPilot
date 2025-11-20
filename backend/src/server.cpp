@@ -42,7 +42,10 @@ void Server::InitAgentNodes() {
   }
 }
 
-void Server::RegisterRouter() { RegisterServerAPI(); }
+void Server::RegisterRouter() {
+  RegisterServerAPI();
+  RegisterWorkstationAPI();
+}
 
 void Server::Start() {
   if (running_.exchange(true)) {
