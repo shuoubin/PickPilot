@@ -45,6 +45,7 @@ void Server::InitAgentNodes() {
 void Server::RegisterRouter() {
   RegisterServerAPI();
   RegisterWorkstationAPI();
+  RegisterContainerAPI();
 }
 
 void Server::Start() {

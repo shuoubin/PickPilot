@@ -21,6 +21,8 @@
 
 namespace greenseer {
 
+constexpr int kGrpcTimeout = 10;
+
 class Server {
  public:
   Server(const std::string &mongodb_uri, int port = 8080);
@@ -42,13 +44,6 @@ class Server {
   void InitAgentNodes();
   void RegisterRouter();
 
-  // Workstation API
-  void RegisterWorkstationAPI();
-  crow::status ListWorkstationHandler(GetWorkstationResponse &res);
-  crow::status CreateWorkstationHandler(const CreateWorkstationRequest &req,
-                                        CreateWorkstationResponse &res);
-  crow::status DeleteWorkstationHandler(const DeleteWorkstationRequest &req,
-                                        DeleteWorkstationResponse &res);
   // Server API
   void RegisterServerAPI();
   crow::status ListServerHandler(GetServerResponse &res);
@@ -56,6 +51,26 @@ class Server {
                                    CreateServerResponse &res);
   crow::status DeleteServerHandler(const DeleteServerRequest &req,
                                    DeleteServerResponse &res);
+
+  // Workstation API
+  void RegisterWorkstationAPI();
+  crow::status ListWorkstationHandler(GetWorkstationResponse &res);
+  crow::status CreateWorkstationHandler(const CreateWorkstationRequest &req,
+                                        CreateWorkstationResponse &res);
+  crow::status DeleteWorkstationHandler(const DeleteWorkstationRequest &req,
+                                        DeleteWorkstationResponse &res);
+
+  // Container API
+  void RegisterContainerAPI();
+  crow::status ListContainerHandler(GetContainerResponse &res);
+  crow::status CreateContainerHandler(const CreateContainerRequest &req,
+                                      CreateContainerResponse &res);
+  crow::status StartContainerHandler(const StartContainerRequest &req,
+                                     StartContainerResponse &res);
+  crow::status StopContainerHandler(const StopContainerRequest &req,
+                                    StopContainerResponse &res);
+  crow::status DeleteContainerHandler(const DeleteContainerRequest &req,
+                                      DeleteContainerResponse &res);
 
   template <typename Request, typename Response>
   crow::response PostHandler(

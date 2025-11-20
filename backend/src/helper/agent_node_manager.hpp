@@ -32,6 +32,9 @@ class AgentNodeManager {
 
   // 获取容器状态
   ContainerState GetContainerStatus(const std::string &container_id);
+  // 删除容器
+  void RemoveContainerStatus(const std::string &container_id);
+
   // 添加工作站
   void AddWorkstation(const std::string &workstation_id,
                       const std::string &server_id);
