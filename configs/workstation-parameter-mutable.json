@@ -1,0 +1,636 @@
+{
+  "params": [
+    {
+      "node_name": "control-node",
+      "param_key": "control_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "robot_semi_control"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "robot_semi_control.grab_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "static"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "robot_semi_control.robot_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9999"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "robot_semi_control.plc_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9998"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "robot_semi_control.robot_cmd_suffix",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "\\r\\n"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "robot_semi_control.robot_response_suffix",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "\\n"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "enable_weight",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "receive_weight_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "19998"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "send_weight_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9996"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "handler_list",
+      "can_modify": true,
+      "description": "",
+      "param_type": 3,
+      "param_value": "[\"grab_handler\", \"check_handler\"]"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.max_depth",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "-1.0"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.model_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "yolo"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.model_path",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "models/yolo_11x_20250916_main_2d.pt"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.confidence",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.75"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.use_tracking",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.use_polygon_mask",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.pixel_mask_polygon_points",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[275.0, 200.0, 1330.0, 200.0, 1270.0, 800.0, 340.0, 800.0]"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.labels",
+      "can_modify": true,
+      "description": "",
+      "param_type": 3,
+      "param_value": "[\"bag\", \"box\", \"mail\", \"unknown\", \"robot\", \"bubble_bag\"]"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.max_depth",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "-1.0"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.model_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "yolo"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.model_path",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "models/yolo_11m_20251009_part.pt"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.confidence",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.8"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.use_tracking",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.use_polygon_mask",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.labels",
+      "can_modify": true,
+      "description": "",
+      "param_type": 3,
+      "param_value": "[\"bag\", \"box\", \"mail\", \"unknown\", \"robot\"]"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "sensor_device_list",
+      "can_modify": true,
+      "description": "",
+      "param_type": 3,
+      "param_value": "[\"hik_rgbd_1\", \"irayple_rgb_1\"]"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.camera_ip",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "10.0.0.102"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.image_width",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "1408"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.image_height",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "1024"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_auto_exposure",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_auto_white_balance",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_exposure_time",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "6000.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_analog_gain",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "4.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_gamma",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.5"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_exposure_time_depth",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "30000.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_analog_gain_depth",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "20.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.config_gamma_depth",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.8"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.trigger_mode",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "hardware_trigger"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.camera_ip",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "10.0.0.103"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.image_width",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "2048"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.image_height",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "1536"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.config_auto_exposure",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.config_auto_white_balance",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.config_exposure_time",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "6000.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.config_analog_gain",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "1.0"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.config_gamma",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.5"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.trigger_mode",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "hardware_trigger"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "working_mode",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "latest"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "calibration_file",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "./calibration-file-{workstation_id}.yaml"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "effective_pixel_x_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[200.0, 1100.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "effective_pixel_y_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[100.0, 800.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "depth_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[600.0, 1300.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "detect_x_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[250.0, 1050.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "aspect_ratio_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[0.1, 10.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "side_length_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[65.0, 500.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "max_angle",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "35.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "max_angle_offset",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "10.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "tool_size",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[180.0, 200.0, 260.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "grabber_size",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "65.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "grabber_speed",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "500.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "conveyor_belt_speed",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "0.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "steel_baffle_x_pixel_threshold",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "400.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "tool_start_point",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[137.0, 436.0, 794.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "pipline_height",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "70.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "pose_x_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[420.0, 850.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "pose_y_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[-800.0, 100.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "pose_z_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[70.0, 500.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "enable_package_choose",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "package_choose_count",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "2"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "plane_fitting_method",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "polygon_fitting"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "ready_check_polygon_points",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[10.0, 705.0, 700.0, 25.0, 1160.0, 25.0, 1700.0, 775.0, 888.0, 1500.0]"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "fenbaotai_size_threshold",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "420.0"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "ws_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "18081"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "picture_storage.drop_policy",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "drop_oldest"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "backend_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "18082"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "calibration_file",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "./calibration-file-{workstation_id}.yaml"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "point_min",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[500.0, -400.0, 300.0]"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "point_max",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[700.0, -200.0, 500.0]"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "z_angle",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "55.0"
+    }
+  ]
+}

@@ -4,6 +4,8 @@ add_executable(RobotManager
     src/main.cpp
     src/helper/agent_node_manager.cpp
     src/helper/mongodb_helper.cpp
+    src/util/timestamp.cpp
+    src/util/json.cpp
 )
 
 target_include_directories(RobotManager PRIVATE
