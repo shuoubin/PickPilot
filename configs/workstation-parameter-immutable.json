@@ -1,0 +1,452 @@
+{
+  "params": [
+    {
+      "node_name": "control-node",
+      "param_key": "move_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/move"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "position_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/position"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "grab_planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/grab/planning/result"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "check_planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/check/planning/result"
+    },
+    {
+      "node_name": "control-node",
+      "param_key": "record_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/record"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "grab_handler.pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgbd"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgb"
+    },
+    {
+      "node_name": "segmentation_node",
+      "param_key": "check_handler.pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgb"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "hik_rgbd_1.image_publisher_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "sensor_node",
+      "param_key": "irayple_rgb_1.image_publisher_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgb"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "sensor_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "perception_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgbd"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "planning_result_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/grab/planning/result"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "planning_visualize_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/planning/visualize/rgbd"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "check_perception_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgb"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "check_planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/check/planning/result"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "sensor_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "perception_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgbd"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/planning/visualize/rgbd"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "check_sensor_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgb"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "check_perception_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/perception/rgb"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "record_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/record"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "calibration_service.camera_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "hik_rgbd_1"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "calibration_service.camera_image_sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "calibration_service.camera_trigger_pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/rgbd/trigger"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "calibration_service.calibrate_trigger_pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/calibrate/trigger"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "calibration_service.calibration_status_sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/calibration/status"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "ros2_nodes",
+      "can_modify": false,
+      "description": "",
+      "param_type": 3,
+      "param_value": "[\"sensor_node\", \"segmentation_node\", \"planning_node\", \"control_node\", \"visualization_node\", \"hand_eye_calibration_node\"]"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "sensor_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_sensor.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "sensor_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "相机节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "sensor_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "segmentation_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_segmentation.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "segmentation_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "分割节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "segmentation_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "planning_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_planning.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "planning_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "规划节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "planning_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "control_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_control.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "control_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "控制节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "control_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "visualization_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_visualization.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "visualization_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "可视化节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "visualization_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "true"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "hand_eye_calibration_node.launch_file",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "local_calibration.py"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "hand_eye_calibration_node.display_name",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "手眼标定节点"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "hand_eye_calibration_node.is_display",
+      "can_modify": false,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "camera_trigger_pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/rgbd/trigger"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "camera_image_sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/sensor/rgbd"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "robot_trigger_pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/move"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "robot_pose_sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/position"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "calibrate_trigger_sub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/calibrate/trigger"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "calibration_status_pub_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/calibration/status"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "board_width",
+      "can_modify": false,
+      "description": "",
+      "param_type": 2,
+      "param_value": "8"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "board_height",
+      "can_modify": false,
+      "description": "",
+      "param_type": 2,
+      "param_value": "11"
+    },
+    {
+      "node_name": "hand_eye_calibration_node",
+      "param_key": "board_cell_size",
+      "can_modify": false,
+      "description": "",
+      "param_type": 1,
+      "param_value": "20.0"
+    }
+  ]
+}

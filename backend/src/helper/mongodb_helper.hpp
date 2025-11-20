@@ -1,8 +1,11 @@
 #pragma once
+#include <string_view>
+
 #include "container.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
 #include "server.pb.h"
+#include "util/parameter.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -12,6 +15,9 @@ const std::string kDbNecessi = "necessi";
 const std::string kClServerInfo = "server_info";
 const std::string kClWorkstationInfo = "workstation_info";
 const std::string kClContainerInfo = "container_info";
+const std::string kClWorkstationParameter = "param_manager";
+
+const std::string kKeyWorkstationId = "workstation_id";
 
 const std::string kKeyId = "_id";
 const std::string kKeyName = "name";
@@ -29,7 +35,11 @@ const std::string kKeyContainerEnv = "env";
 const std::string kKeyContainerVolumes = "volumes";
 const std::string kKeyContainerCpus = "cpus";
 const std::string kKeyContainerMemory = "memory";
-const std::string kKeyContainerWorkstationId = "workstation_id";
+
+const std::string kConfigMutableFile =
+    "configs/workstation-parameter-mutable.json";
+const std::string kConfigImmutableFile =
+    "configs/workstation-parameter-immutable.json";
 
 class MongodbHelper {
  public:
@@ -54,6 +64,10 @@ class MongodbHelper {
                        const std::string &container_id);
   bool DeleteContainer(const DeleteContainerRequest &request,
                        DeleteContainerResponse &response);
+
+  bool DeleteWorkstationParameter(const std::string &workstation_id);
+  bool UpsertWorkstationParameter(const std::string &workstation_id,
+                                  const std::vector<Parameter> &parameters);
 
  private:
   mongocxx::pool pool_;
