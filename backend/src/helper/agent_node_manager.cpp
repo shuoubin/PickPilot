@@ -65,6 +65,11 @@ ContainerState AgentNodeManager::GetContainerStatus(
   return it_container_status->second;
 }
 
+void AgentNodeManager::RemoveContainerStatus(const std::string &container_id) {
+  const std::lock_guard lg_container(*mt_container_);
+  container_id_to_container_status_.erase(container_id);
+}
+
 /**
  * @brief 添加工作站
  * 添加工作站到工作站ID到代理节点ID的映射中
