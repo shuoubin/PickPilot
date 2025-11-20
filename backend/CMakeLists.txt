@@ -2,6 +2,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(RobotManager
     src/main.cpp
+    src/server.cpp
     src/helper/agent_node_manager.cpp
     src/helper/mongodb_helper.cpp
     src/util/timestamp.cpp
