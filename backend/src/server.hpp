@@ -1,0 +1,91 @@
+#pragma once
+// 静态文件目录
+#define CROW_STATIC_DIRECTORY "./public/"
+#define CROW_STATIC_ENDPOINT "/public/<path>"
+
+#include <atomic>
+#include <memory>
+#include <unordered_map>
+
+#include "bsoncxx/builder/basic/document.hpp"
+#include "bsoncxx/json.hpp"
+#include "container.pb.h"
+#include "crow.h"
+#include "google/protobuf/util/json_util.h"
+#include "grpcpp/grpcpp.h"
+#include "helper/agent_node_manager.hpp"
+#include "helper/mongodb_helper.hpp"
+#include "mongocxx/pool.hpp"
+#include "server.pb.h"
+#include "workstation.pb.h"
+
+namespace greenseer {
+
+class Server {
+ public:
+  Server(const std::string &mongodb_uri, int port = 8080);
+  virtual ~Server();
+  void Start();
+  void Stop();
+
+ private:
+  std::atomic<bool> running_{false};
+  std::unique_ptr<crow::SimpleApp> app_ = std::make_unique<crow::SimpleApp>();
+  std::unique_ptr<MongodbHelper> mongodb_helper_;
+  std::unique_ptr<AgentNodeManager> agent_node_manager_ =
+      std::make_unique<AgentNodeManager>();
+
+  google::protobuf::util::JsonPrintOptions json_print_options_;
+
+  crow::response ResponseMessage(const google::protobuf::Message &message,
+                                 int status_code = crow::status::OK);
+  void InitAgentNodes();
+  void RegisterRouter();
+
+  template <typename Request, typename Response>
+  crow::response PostHandler(
+      const crow::request &req,
+      const std::function<crow::status(const Request &, Response &)> &handler);
+
+  template <typename Response>
+  crow::response GetHandler(
+      const std::function<crow::status(Response &)> &handler);
+};
+
+/**
+ * @brief Post Handler
+ * 将请求的http请求体转换为protobuf消息，并调用handler处理
+ * @param req Request
+ * @param handler Handler
+ * @return crow::response
+ */
+template <typename Request, typename Response>
+crow::response Server::PostHandler(
+    const crow::request &req,
+    const std::function<crow::status(const Request &, Response &)> &handler) {
+  using google::protobuf::util::JsonStringToMessage;
+  Request request;
+  Response response;
+  if (!JsonStringToMessage(req.body, &request).ok()) {
+    return crow::response(crow::status::BAD_REQUEST);
+  }
+
+  crow::status status_code = handler(request, response);
+  return ResponseMessage(response, status_code);
+}
+
+/**
+ * @brief Get Handler
+ * 调用handler处理，并返回响应
+ * @param handler Handler
+ * @return crow::response
+ */
+template <typename Response>
+crow::response Server::GetHandler(
+    const std::function<crow::status(Response &)> &handler) {
+  Response response;
+  crow::status status_code = handler(response);
+  return ResponseMessage(response, status_code);
+}
+
+}  // namespace greenseer
