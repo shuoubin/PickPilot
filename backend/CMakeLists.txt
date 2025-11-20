@@ -5,6 +5,7 @@ add_executable(RobotManager
     src/server.cpp
     src/helper/agent_node_manager.cpp
     src/helper/mongodb_helper.cpp
+    src/api/server_api.cpp
     src/util/timestamp.cpp
     src/util/json.cpp
 )

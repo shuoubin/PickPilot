@@ -42,6 +42,14 @@ class Server {
   void InitAgentNodes();
   void RegisterRouter();
 
+  // Server API
+  void RegisterServerAPI();
+  crow::status ListServerHandler(GetServerResponse &res);
+  crow::status CreateServerHandler(const CreateServerRequest &req,
+                                   CreateServerResponse &res);
+  crow::status DeleteServerHandler(const DeleteServerRequest &req,
+                                   DeleteServerResponse &res);
+
   template <typename Request, typename Response>
   crow::response PostHandler(
       const crow::request &req,
