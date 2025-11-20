@@ -42,6 +42,13 @@ class Server {
   void InitAgentNodes();
   void RegisterRouter();
 
+  // Workstation API
+  void RegisterWorkstationAPI();
+  crow::status ListWorkstationHandler(GetWorkstationResponse &res);
+  crow::status CreateWorkstationHandler(const CreateWorkstationRequest &req,
+                                        CreateWorkstationResponse &res);
+  crow::status DeleteWorkstationHandler(const DeleteWorkstationRequest &req,
+                                        DeleteWorkstationResponse &res);
   // Server API
   void RegisterServerAPI();
   crow::status ListServerHandler(GetServerResponse &res);
