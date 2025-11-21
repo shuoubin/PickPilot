@@ -14,6 +14,7 @@ WORKDIR /app
 COPY --from=dev /usr/local/mongocxx/lib /usr/local/mongocxx/lib
 COPY bin/RobotManager ./bin/RobotManager
 COPY public ./public
+COPY configs ./configs
 
 # 设置环境变量
 ENV LD_LIBRARY_PATH=/usr/local/mongocxx/lib:$LD_LIBRARY_PATH
