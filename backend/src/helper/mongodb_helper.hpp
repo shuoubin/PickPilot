@@ -10,32 +10,6 @@
 
 namespace greenseer {
 
-const std::string kDbGreenseer = "greenseer";
-const std::string kDbNecessi = "necessi";
-const std::string kClServerInfo = "server_info";
-const std::string kClWorkstationInfo = "workstation_info";
-const std::string kClContainerInfo = "container_info";
-const std::string kClWorkstationParameter = "param_manager";
-
-const std::string kKeyWorkstationId = "workstation_id";
-
-const std::string kKeyId = "_id";
-const std::string kKeyName = "name";
-const std::string kKeyIp = "ip";
-const std::string kKeyPort = "port";
-const std::string kKeyDescription = "description";
-
-const std::string kWorkstationServerId = "server_id";
-
-const std::string kKeyContainerId = "id";
-const std::string kKeyContainerName = "name";
-const std::string kKeyContainerImage = "image";
-const std::string kKeyContainerCmd = "cmd";
-const std::string kKeyContainerEnv = "env";
-const std::string kKeyContainerVolumes = "volumes";
-const std::string kKeyContainerCpus = "cpus";
-const std::string kKeyContainerMemory = "memory";
-
 class MongodbHelper {
  public:
   MongodbHelper(const std::string &uri) : pool_(mongocxx::uri(uri)){};

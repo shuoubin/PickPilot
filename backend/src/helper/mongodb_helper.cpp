@@ -17,6 +17,32 @@ using bsoncxx::builder::basic::make_document;
 
 namespace greenseer {
 
+const std::string k_db_greenseer = "greenseer";
+const std::string k_db_necessi = "necessi";
+const std::string k_cl_server_info = "server_info";
+const std::string k_cl_workstation_info = "workstation_info";
+const std::string k_cl_container_info = "container_info";
+const std::string k_cl_workstation_parameter = "param_manager";
+
+const std::string k_key_workstation_id = "workstation_id";
+
+const std::string k_key_id = "_id";
+const std::string k_key_name = "name";
+const std::string k_key_ip = "ip";
+const std::string k_key_port = "port";
+const std::string k_key_description = "description";
+
+const std::string k_workstation_server_id = "server_id";
+
+const std::string k_key_container_id = "id";
+const std::string k_key_container_name = "name";
+const std::string k_key_container_image = "image";
+const std::string k_key_container_cmd = "cmd";
+const std::string k_key_container_env = "env";
+const std::string k_key_container_volumes = "volumes";
+const std::string k_key_container_cpus = "cpus";
+const std::string k_key_container_memory = "memory";
+
 const std::string k_key_node_name = "node_name";
 const std::string k_key_param_key = "param_key";
 const std::string k_key_param_type = "param_type";
@@ -38,17 +64,17 @@ bsoncxx::builder::basic::array ConvertToBson(
 bool MongodbHelper::ListServers(GetServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_server_info = db_greenseer[k_cl_server_info];
 
     auto cursor = cl_server_info.find({});
     for (const auto &doc : cursor) {
       auto *server = response.add_servers();
-      server->set_id(doc[kKeyId].get_oid().value.to_string());
-      server->set_name(doc[kKeyName].get_string());
-      server->set_ip(doc[kKeyIp].get_string());
-      server->set_port(doc[kKeyPort].get_int32());
-      auto it_dscp = doc.find(kKeyDescription);
+      server->set_id(doc[k_key_id].get_oid().value.to_string());
+      server->set_name(doc[k_key_name].get_string());
+      server->set_ip(doc[k_key_ip].get_string());
+      server->set_port(doc[k_key_port].get_int32());
+      auto it_dscp = doc.find(k_key_description);
       if (it_dscp != doc.end()) {
         server->set_description(it_dscp->get_string());
       }
@@ -65,12 +91,12 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
                                  CreateServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_server_info = db_greenseer[k_cl_server_info];
 
-    auto to_insert =
-        make_document(kvp(kKeyName, request.name()), kvp(kKeyIp, request.ip()),
-                      kvp(kKeyPort, request.port()));
+    auto to_insert = make_document(kvp(k_key_name, request.name()),
+                                   kvp(k_key_ip, request.ip()),
+                                   kvp(k_key_port, request.port()));
     auto result = cl_server_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新服务器失败");
@@ -90,12 +116,12 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
                                  DeleteServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_server_info = db_greenseer[k_cl_server_info];
     const auto &to_delete_id = request.id();
 
     auto deleted_doc = cl_server_info.find_one_and_delete(
-        make_document(kvp(kKeyId, bsoncxx::oid(to_delete_id))).view());
+        make_document(kvp(k_key_id, bsoncxx::oid(to_delete_id))).view());
     if (!deleted_doc) {
       response.set_message("服务器不存在");
       LOG(ERROR) << "服务器不存在:" << request.DebugString();
@@ -112,19 +138,19 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
 bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_workstation_info = db_greenseer[kClWorkstationInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
     auto cursor = cl_workstation_info.find({});
     for (const auto &doc : cursor) {
       auto *workstation = response.add_workstations();
-      workstation->set_id(doc[kKeyId].get_oid().value.to_string());
-      workstation->set_name(doc[kKeyName].get_string());
-      auto it_dscp = doc.find(kKeyDescription);
+      workstation->set_id(doc[k_key_id].get_oid().value.to_string());
+      workstation->set_name(doc[k_key_name].get_string());
+      auto it_dscp = doc.find(k_key_description);
       if (it_dscp != doc.end()) {
         workstation->set_description(it_dscp->get_string());
       }
-      workstation->set_serverid(doc[kWorkstationServerId].get_string());
+      workstation->set_serverid(doc[k_workstation_server_id].get_string());
     }
     return true;
   } catch (const std::exception &e) {
@@ -138,13 +164,13 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
                                       CreateWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_workstation_info = db_greenseer[kClWorkstationInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
     auto to_insert =
-        make_document(kvp(kKeyName, request.name()),
-                      kvp(kKeyDescription, request.description()),
-                      kvp(kWorkstationServerId, request.serverid()));
+        make_document(kvp(k_key_name, request.name()),
+                      kvp(k_key_description, request.description()),
+                      kvp(k_workstation_server_id, request.serverid()));
 
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
@@ -165,10 +191,10 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
                                       DeleteWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_workstation_info = db_greenseer[kClWorkstationInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
     const auto &workstation_id = request.id();
-    auto to_delete = make_document(kvp(kKeyId, bsoncxx::oid(workstation_id)));
+    auto to_delete = make_document(kvp(k_key_id, bsoncxx::oid(workstation_id)));
     auto deleted_doc =
         cl_workstation_info.find_one_and_delete(to_delete.view());
     if (!deleted_doc) {
@@ -186,18 +212,18 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
 bool MongodbHelper::ListContainers(GetContainerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_container_info = db_greenseer[kClContainerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_container_info = db_greenseer[k_cl_container_info];
 
     auto cursor = cl_container_info.find({});
     for (const auto &doc : cursor) {
       auto *container = response.add_containers();
-      const std::string container_id{doc[kKeyContainerId].get_string()};
-      container->set__id(doc[kKeyId].get_oid().value.to_string());
+      const std::string container_id{doc[k_key_container_id].get_string()};
+      container->set__id(doc[k_key_id].get_oid().value.to_string());
       container->set_id(container_id);
-      container->set_name(doc[kKeyContainerName].get_string());
-      container->set_image(doc[kKeyContainerImage].get_string());
-      container->set_workstationid(doc[kKeyWorkstationId].get_string());
+      container->set_name(doc[k_key_container_name].get_string());
+      container->set_image(doc[k_key_container_image].get_string());
+      container->set_workstationid(doc[k_key_workstation_id].get_string());
     }
     return true;
   } catch (const std::exception &e) {
@@ -212,19 +238,19 @@ bool MongodbHelper::CreateContainer(const CreateContainerRequest &request,
                                     const std::string &container_id) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_container_info = db_greenseer[kClContainerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_container_info = db_greenseer[k_cl_container_info];
 
     auto to_insert = make_document(
-        kvp(kKeyContainerId, container_id),
-        kvp(kKeyContainerName, request.name()),
-        kvp(kKeyContainerImage, request.image()),
-        kvp(kKeyContainerCmd, ConvertToBson(request.cmd())),
-        kvp(kKeyContainerEnv, ConvertToBson(request.env())),
-        kvp(kKeyContainerVolumes, ConvertToBson(request.volumes())),
-        kvp(kKeyContainerCpus, ConvertToBson(request.cpus())),
-        kvp(kKeyContainerMemory, request.memory()),
-        kvp(kKeyWorkstationId, request.workstationid()));
+        kvp(k_key_container_id, container_id),
+        kvp(k_key_container_name, request.name()),
+        kvp(k_key_container_image, request.image()),
+        kvp(k_key_container_cmd, ConvertToBson(request.cmd())),
+        kvp(k_key_container_env, ConvertToBson(request.env())),
+        kvp(k_key_container_volumes, ConvertToBson(request.volumes())),
+        kvp(k_key_container_cpus, ConvertToBson(request.cpus())),
+        kvp(k_key_container_memory, request.memory()),
+        kvp(k_key_workstation_id, request.workstationid()));
     auto result = cl_container_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新容器失败");
@@ -244,10 +270,10 @@ bool MongodbHelper::DeleteContainer(const DeleteContainerRequest &request,
                                     DeleteContainerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_container_info = db_greenseer[kClContainerInfo];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_container_info = db_greenseer[k_cl_container_info];
     const auto &container_id = request.id();
-    auto to_delete = make_document(kvp(kKeyContainerId, container_id));
+    auto to_delete = make_document(kvp(k_key_container_id, container_id));
     auto deleted_doc = cl_container_info.find_one_and_delete(to_delete.view());
     if (!deleted_doc) {
       response.set_message("容器不存在");
@@ -265,11 +291,11 @@ bool MongodbHelper::DeleteWorkstationParameter(
     const std::string &workstation_id) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_workstation_parameter = db_greenseer[kClWorkstationParameter];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_workstation_parameter = db_greenseer[k_cl_workstation_parameter];
 
     auto result = cl_workstation_parameter.delete_many(
-        make_document(kvp(kKeyWorkstationId, workstation_id)).view());
+        make_document(kvp(k_key_workstation_id, workstation_id)).view());
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
@@ -282,8 +308,8 @@ bool MongodbHelper::UpsertWorkstationParameter(
     const std::vector<Parameter> &parameters) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_workstation_parameter = db_greenseer[kClWorkstationParameter];
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_workstation_parameter = db_greenseer[k_cl_workstation_parameter];
 
     // 获取当前时间字符串
     const std::string last_update_str = GetCurrentTimeString();
@@ -293,13 +319,13 @@ bool MongodbHelper::UpsertWorkstationParameter(
     for (const auto &param : parameters) {
       // 构建查询条件：workstation_id、node_name和param_key
       document filter{};
-      filter.append(kvp(kKeyWorkstationId, workstation_id));
+      filter.append(kvp(k_key_workstation_id, workstation_id));
       filter.append(kvp(k_key_node_name, param.node_name));
       filter.append(kvp(k_key_param_key, param.param_key));
 
       // 构建更新文档，使用$set操作符
       document update_doc{};
-      update_doc.append(kvp(kKeyWorkstationId, workstation_id));
+      update_doc.append(kvp(k_key_workstation_id, workstation_id));
       update_doc.append(kvp(k_key_node_name, param.node_name));
       update_doc.append(kvp(k_key_param_key, param.param_key));
       update_doc.append(
