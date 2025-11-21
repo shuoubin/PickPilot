@@ -1,44 +1,12 @@
 {
   "params": [
     {
-      "node_name": "control-node",
-      "param_key": "move_topic",
+      "node_name": "segmentation_node",
+      "param_key": "handler_list",
       "can_modify": false,
       "description": "",
-      "param_type": 0,
-      "param_value": "/move"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "position_topic",
-      "can_modify": false,
-      "description": "",
-      "param_type": 0,
-      "param_value": "/position"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "grab_planning_topic",
-      "can_modify": false,
-      "description": "",
-      "param_type": 0,
-      "param_value": "/grab/planning/result"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "check_planning_topic",
-      "can_modify": false,
-      "description": "",
-      "param_type": 0,
-      "param_value": "/check/planning/result"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "record_topic",
-      "can_modify": false,
-      "description": "",
-      "param_type": 0,
-      "param_value": "/record"
+      "param_type": 3,
+      "param_value": "[\"grab_handler\", \"check_handler\"]"
     },
     {
       "node_name": "segmentation_node",
@@ -71,6 +39,46 @@
       "description": "",
       "param_type": 0,
       "param_value": "/perception/rgb"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "move_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/move"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "position_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/position"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "grab_planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/grab/planning/result"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "check_planning_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/check/planning/result"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "record_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/record"
     },
     {
       "node_name": "sensor_node",
