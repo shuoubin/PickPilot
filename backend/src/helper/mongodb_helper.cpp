@@ -22,7 +22,7 @@ const std::string k_db_necessi = "necessi";
 const std::string k_cl_server_info = "server_info";
 const std::string k_cl_workstation_info = "workstation_info";
 const std::string k_cl_container_info = "container_info";
-const std::string k_cl_workstation_parameter = "param_manager";
+const std::string k_cl_workstation_parameter = "params_manager";
 
 const std::string k_key_workstation_id = "workstation_id";
 
@@ -291,7 +291,7 @@ bool MongodbHelper::DeleteWorkstationParameter(
     const std::string &workstation_id) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[k_db_greenseer];
+    auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_parameter = db_greenseer[k_cl_workstation_parameter];
 
     auto result = cl_workstation_parameter.delete_many(
@@ -308,7 +308,7 @@ bool MongodbHelper::UpsertWorkstationParameter(
     const std::vector<Parameter> &parameters) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[k_db_greenseer];
+    auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_parameter = db_greenseer[k_cl_workstation_parameter];
 
     // 获取当前时间字符串
@@ -333,7 +333,7 @@ bool MongodbHelper::UpsertWorkstationParameter(
       update_doc.append(kvp(k_key_param_value, param.param_value));
       update_doc.append(kvp(k_key_can_modify, param.can_modify));
       update_doc.append(kvp(k_key_last_update, last_update_str));
-      update_doc.append(kvp(kKeyDescription, param.description));
+      update_doc.append(kvp(k_key_description, param.description));
 
       document update{};
       update.append(kvp("$set", update_doc.extract()));
