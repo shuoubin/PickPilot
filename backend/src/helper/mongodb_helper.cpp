@@ -307,6 +307,7 @@ bool MongodbHelper::UpsertWorkstationParameter(
       update_doc.append(kvp(k_key_param_value, param.param_value));
       update_doc.append(kvp(k_key_can_modify, param.can_modify));
       update_doc.append(kvp(k_key_last_update, last_update_str));
+      update_doc.append(kvp(kKeyDescription, param.description));
 
       document update{};
       update.append(kvp("$set", update_doc.extract()));
