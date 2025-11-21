@@ -1,86 +1,6 @@
 {
   "params": [
     {
-      "node_name": "control-node",
-      "param_key": "control_type",
-      "can_modify": true,
-      "description": "",
-      "param_type": 0,
-      "param_value": "robot_semi_control"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "robot_semi_control.grab_type",
-      "can_modify": true,
-      "description": "",
-      "param_type": 0,
-      "param_value": "static"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "robot_semi_control.robot_server_port",
-      "can_modify": true,
-      "description": "",
-      "param_type": 2,
-      "param_value": "9999"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "robot_semi_control.plc_server_port",
-      "can_modify": true,
-      "description": "",
-      "param_type": 2,
-      "param_value": "9998"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "robot_semi_control.robot_cmd_suffix",
-      "can_modify": true,
-      "description": "",
-      "param_type": 0,
-      "param_value": "\\r\\n"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "robot_semi_control.robot_response_suffix",
-      "can_modify": true,
-      "description": "",
-      "param_type": 0,
-      "param_value": "\\n"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "enable_weight",
-      "can_modify": true,
-      "description": "",
-      "param_type": 5,
-      "param_value": "false"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "receive_weight_server_port",
-      "can_modify": true,
-      "description": "",
-      "param_type": 2,
-      "param_value": "19998"
-    },
-    {
-      "node_name": "control-node",
-      "param_key": "send_weight_server_port",
-      "can_modify": true,
-      "description": "",
-      "param_type": 2,
-      "param_value": "9996"
-    },
-    {
-      "node_name": "segmentation_node",
-      "param_key": "handler_list",
-      "can_modify": true,
-      "description": "",
-      "param_type": 3,
-      "param_value": "[\"grab_handler\", \"check_handler\"]"
-    },
-    {
       "node_name": "segmentation_node",
       "param_key": "grab_handler.max_depth",
       "can_modify": true,
@@ -199,6 +119,78 @@
       "description": "",
       "param_type": 3,
       "param_value": "[\"bag\", \"box\", \"mail\", \"unknown\", \"robot\"]"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "control_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "robot_semi_control"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "robot_semi_control.grab_type",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "static"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "robot_semi_control.robot_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9999"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "robot_semi_control.plc_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9998"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "robot_semi_control.robot_cmd_suffix",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "\\r\\n"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "robot_semi_control.robot_response_suffix",
+      "can_modify": true,
+      "description": "",
+      "param_type": 0,
+      "param_value": "\\r"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "enable_weight",
+      "can_modify": true,
+      "description": "",
+      "param_type": 5,
+      "param_value": "false"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "receive_weight_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "19998"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "send_weight_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9996"
     },
     {
       "node_name": "sensor_node",
@@ -559,6 +551,22 @@
       "description": "",
       "param_type": 0,
       "param_value": "polygon_fitting"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "fenbaotai_angle",
+      "can_modify": true,
+      "description": "",
+      "param_type": 1,
+      "param_value": "90.0"
+    },
+    {
+      "node_name": "planning_node",
+      "param_key": "grabber_angle_range",
+      "can_modify": true,
+      "description": "",
+      "param_type": 4,
+      "param_value": "[-180.0, 0.0]"
     },
     {
       "node_name": "planning_node",
