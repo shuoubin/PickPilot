@@ -138,7 +138,7 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
 bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[k_db_greenseer];
+    auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
     auto cursor = cl_workstation_info.find({});
@@ -164,7 +164,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
                                       CreateWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[k_db_greenseer];
+    auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
     auto to_insert =
@@ -191,7 +191,7 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
                                       DeleteWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[k_db_greenseer];
+    auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
     const auto &workstation_id = request.id();
     auto to_delete = make_document(kvp(k_key_id, bsoncxx::oid(workstation_id)));
