@@ -25,10 +25,50 @@ bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
   return result;
 }
 
+const std::string k_watchdog_node = "watchdog_node";
+const std::string k_visualization_node = "visualization_node";
+const std::string k_control_node = "control_node";
+const std::string k_backend_port = "backend_port";
+const std::string k_ws_port = "ws_port";
+const std::string k_robot_server_port = "robot_semi_control.robot_server_port";
+const std::string k_plc_server_port = "robot_semi_control.plc_server_port";
+const std::string k_receive_weight_server_port = "receive_weight_server_port";
+const std::string k_send_weight_server_port = "send_weight_server_port";
+
 void ProcessWorkstationParameter(
     std::vector<Parameter> &parameters,
-    const std::vector<std::pair<std::string, std::string>> &parameter_format) {
+    const std::vector<std::pair<std::string, std::string>> &parameter_format,
+    const CreateWorkstationRequest &req) {
   for (auto &parameter : parameters) {
+    if (parameter.node_name == k_watchdog_node) {
+      if (parameter.param_key == k_backend_port) {
+        parameter.param_value = std::to_string(req.watchdog_port());
+        continue;
+      }
+    } else if (parameter.node_name == k_visualization_node) {
+      if (parameter.param_key == k_ws_port) {
+        parameter.param_value = std::to_string(req.visualization_port());
+        continue;
+      }
+    } else if (parameter.node_name == k_control_node) {
+      if (parameter.param_key == k_plc_server_port) {
+        parameter.param_value = std::to_string(req.control_plc_server_port());
+        continue;
+      }
+      if (parameter.param_key == k_robot_server_port) {
+        parameter.param_value = std::to_string(req.control_robot_server_port());
+        continue;
+      }
+      if (parameter.param_key == k_receive_weight_server_port) {
+        parameter.param_value =
+            std::to_string(req.receive_weight_server_port());
+        continue;
+      }
+      if (parameter.param_key == k_send_weight_server_port) {
+        parameter.param_value = std::to_string(req.send_weight_server_port());
+        continue;
+      }
+    }
     for (const auto &[key, value] : parameter_format) {
       std::string const key_str = "{" + key + "}";
       size_t pos = 0;
@@ -61,7 +101,8 @@ crow::status Server::CreateWorkstationHandler(
   if (!LoadWorkstationParameterConfig(parameters)) {
     LOG(ERROR) << "加载工作站参数配置失败: " << workstation_id;
   }
-  ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}});
+  ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}},
+                              req);
   if (!mongodb_helper_->UpsertWorkstationParameter(workstation_id,
                                                    parameters)) {
     LOG(ERROR) << "初始化工作站参数失败: " << workstation_id;

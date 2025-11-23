@@ -11,6 +11,7 @@ import {
   Row,
   Select,
   Space,
+  InputNumber,
 } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createWorkstation } from "../api/MonitorAPI";
@@ -87,7 +88,11 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
         }}
         extra={
           <Space>
-            <Button onClick={handleSubmit} type="primary">
+            <Button
+              onClick={handleSubmit}
+              type="primary"
+              loading={mutation.isPending}
+            >
               确定
             </Button>
           </Space>
@@ -117,6 +122,96 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
                 <Input
                   style={{ width: "100%" }}
                   placeholder="请输入工作站名称"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={10}>
+              <Form.Item
+                name="watchdog_port"
+                label="Watchdog端口"
+                rules={[{ required: true, message: "请输入Watchdog端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入Watchdog端口"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                name="visualization_port"
+                label="可视化端口"
+                rules={[{ required: true, message: "请输入可视化端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入可视化端口"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={10}>
+              <Form.Item
+                name="control_robot_server_port"
+                label="机器人控制端口"
+                rules={[{ required: true, message: "请输入机器人控制端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入机器人控制端口"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                name="control_plc_server_port"
+                label="PLC控制端口"
+                rules={[{ required: true, message: "请输入PLC控制端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入PLC控制端口"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={10}>
+              <Form.Item
+                name="receive_weight_server_port"
+                label="接收重量端口"
+                rules={[{ required: true, message: "请输入接收重量端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入接收重量端口"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                name="send_weight_server_port"
+                label="发送重量端口"
+                rules={[{ required: true, message: "请输入发送重量端口" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入发送重量端口"
                 />
               </Form.Item>
             </Col>
