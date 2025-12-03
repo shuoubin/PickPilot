@@ -81,6 +81,14 @@
       "param_value": "/record"
     },
     {
+      "node_name": "control_node",
+      "param_key": "behavior_log_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/behavior/log"
+    },
+    {
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.image_publisher_topic",
       "can_modify": false,
@@ -191,6 +199,14 @@
       "description": "",
       "param_type": 0,
       "param_value": "/record"
+    },
+    {
+      "node_name": "visualization_node",
+      "param_key": "behavior_log_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/behavior/log"
     },
     {
       "node_name": "watchdog_node",

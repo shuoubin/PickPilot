@@ -26,6 +26,13 @@ message GetContainerResponse {
   repeated ContainerInfo containers = 1;
 }
 
+enum NetworkMode {
+  NETWORK_MODE_UNSPECIFIED = 0;
+  NETWORK_MODE_BRIDGE = 1;
+  NETWORK_MODE_HOST = 2;
+  NETWORK_MODE_NONE = 3;
+}
+
 message CreateContainerRequest {
   string name = 1;
   string image = 2;
@@ -35,6 +42,9 @@ message CreateContainerRequest {
   repeated string cpus = 6;
   int32 memory = 7;
   string workstationId = 8;
+  NetworkMode network = 9;
+  string runtime = 10;
+  string gpus = 11;
 }
 
 message CreateContainerResponse {

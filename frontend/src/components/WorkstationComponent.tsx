@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { Alert, Skeleton, Table } from "antd";
+import { Alert, message, Skeleton, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
@@ -26,8 +26,6 @@ const WorkstationComponent: React.FC<WorkstationComponentProps> = ({
   data,
   serverOptions,
 }) => {
-  console.log("render workstation component");
-
   if (isPending) {
     return <Skeleton active />;
   }
@@ -53,7 +51,6 @@ const WorkstationComponent: React.FC<WorkstationComponentProps> = ({
       workstation.serverName = serverIdToName.get(workstation.serverId)!;
     }
   });
-  console.log(workstations);
 
   return (
     <>
@@ -73,8 +70,8 @@ const WorkstationLists = ({
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: deleteWorkstation,
-    onSuccess: (data) => {
-      console.log("删除工作站成功:", data);
+    onSuccess: () => {
+      message.success("删除工作站成功");
     },
     onError: (error) => {
       console.error("删除工作站失败:", error);

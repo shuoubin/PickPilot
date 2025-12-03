@@ -150,7 +150,6 @@ export const stopContainer = async (container: {
     },
     body: JSON.stringify(container),
   });
-  console.log(response.status);
   if (!response.ok && response.status != 304) {
     const message: string = (
       await (response.json() as Promise<{ message: string }>)

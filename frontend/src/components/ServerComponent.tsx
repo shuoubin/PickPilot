@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { Alert, Badge, Skeleton, Table } from "antd";
+import { Alert, Badge, message, Skeleton, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import type { ServerInfo } from "../types/server";
 import { ConvertToServerStatus, ServerStatus } from "../types/server";
@@ -20,8 +20,6 @@ const ServerComponent: React.FC<ServerComponentProps> = ({
   error,
   data,
 }) => {
-  console.log("render server component");
-
   if (isPending) {
     return <Skeleton active />;
   }
@@ -48,8 +46,8 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: deleteServer,
-    onSuccess: (data) => {
-      console.log("删除服务器成功:", data);
+    onSuccess: () => {
+      message.success("删除服务器成功");
     },
     onError: (error) => {
       console.error("删除服务器失败:", error);

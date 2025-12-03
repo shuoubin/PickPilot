@@ -3,13 +3,11 @@ import React from "react";
 import type { PopconfirmProps } from "antd";
 import { Button, message, Popconfirm } from "antd";
 
-const defaultConfirm: PopconfirmProps["onConfirm"] = (e) => {
-  console.log(e);
+const defaultConfirm: PopconfirmProps["onConfirm"] = () => {
   message.success("Click on Yes");
 };
 
-const defaultCancel: PopconfirmProps["onCancel"] = (e) => {
-  console.log(e);
+const defaultCancel: PopconfirmProps["onCancel"] = () => {
   message.error("Click on No");
 };
 

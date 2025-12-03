@@ -22,7 +22,7 @@
       "can_modify": true,
       "description": "",
       "param_type": 0,
-      "param_value": "models/yolo_11x_20250916_main_2d.pt"
+      "param_value": "models/yolo_11x_20251116_main.pt"
     },
     {
       "node_name": "segmentation_node",
@@ -86,7 +86,7 @@
       "can_modify": true,
       "description": "",
       "param_type": 0,
-      "param_value": "models/yolo_11m_20251009_part.pt"
+      "param_value": "models/yolo_11m_20251029_part.pt"
     },
     {
       "node_name": "segmentation_node",
@@ -382,7 +382,7 @@
       "can_modify": true,
       "description": "",
       "param_type": 0,
-      "param_value": "./calibration-file-{workstation_id}.yaml"
+      "param_value": "./configs/calibration-file-{workstation_id}.yaml"
     },
     {
       "node_name": "planning_node",
@@ -614,7 +614,7 @@
       "can_modify": true,
       "description": "",
       "param_type": 0,
-      "param_value": "./calibration-file-{workstation_id}.yaml"
+      "param_value": "./configs/calibration-file-{workstation_id}.yaml"
     },
     {
       "node_name": "hand_eye_calibration_node",
