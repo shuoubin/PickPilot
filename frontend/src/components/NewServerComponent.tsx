@@ -11,6 +11,7 @@ import {
   InputNumber,
   Row,
   Space,
+  message,
 } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createServer } from "../api/MonitorAPI";
@@ -21,8 +22,8 @@ const NewServerComponent: React.FC = () => {
   const [form] = Form.useForm();
   const mutation = useMutation({
     mutationFn: createServer,
-    onSuccess: (data) => {
-      console.log("创建服务器成功:", data);
+    onSuccess: () => {
+      message.success("创建服务器成功");
     },
     onError: (error) => {
       console.error("创建服务器失败:", error);
@@ -42,10 +43,7 @@ const NewServerComponent: React.FC = () => {
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
-      console.log("提交数据", values);
       mutation.mutate(values);
-      // form.resetFields();
-      // onClose();
     } catch (error) {
       console.error("验证失败" + error);
     }
@@ -53,7 +51,12 @@ const NewServerComponent: React.FC = () => {
 
   return (
     <>
-      <Button type="primary" onClick={showDrawer} icon={<PlusOutlined />}>
+      <Button
+        type="primary"
+        onClick={showDrawer}
+        icon={<PlusOutlined />}
+        loading={mutation.isPending}
+      >
         添加
       </Button>
       <Drawer

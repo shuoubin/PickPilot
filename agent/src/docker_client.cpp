@@ -253,6 +253,17 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
   }
 }
 
+std::string NetworkEnumModeToString(NetworkMode network) {
+  switch (network) {
+    case NETWORK_MODE_BRIDGE:
+      return "bridge";
+    case NETWORK_MODE_HOST:
+      return "host";
+    case NETWORK_MODE_NONE:
+    default:
+      return "none";
+  }
+}
 // 创建容器
 void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
                                    CreateContainerResult &result) {
@@ -282,13 +293,31 @@ void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
       cpus_str += cpus.at(static_cast<int>(i));
     }
     host_config["CpusetCpus"] = cpus_str;
-    host_config["CpusetMems"] = cpus_str;
   }
   if (!container_info.volumes().empty()) {
     host_config["Binds"] = std::vector<std::string>(
         container_info.volumes().begin(), container_info.volumes().end());
   }
   host_config["Memory"] = container_info.memory() * kMB;
+  host_config["NetworkMode"] =
+      NetworkEnumModeToString(container_info.network());
+  if (!container_info.runtime().empty()) {
+    host_config["Runtime"] = container_info.runtime();
+  }
+  // 设置NVIDIA GPU支持
+  if (!container_info.runtime().empty() &&
+      container_info.runtime() == "nvidia" && !container_info.gpus().empty() &&
+      container_info.gpus() == "all") {
+    // 当runtime为"nvidia"且gpus为"all"时，设置DeviceRequests以使用所有GPU
+    crow::json::wvalue device_request;
+    device_request["Driver"] = "";
+    device_request["Count"] = -1;
+    device_request["Capabilities"] =
+        std::vector<std::vector<std::string>>{{"gpu"}};
+    host_config["DeviceRequests"] =
+        std::vector<crow::json::wvalue>{device_request};
+  }
+
   const std::string data_str = post_data.dump();
   std::string response;
   const int http_status_code =

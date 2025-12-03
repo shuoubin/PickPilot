@@ -37,7 +37,6 @@ const CollapseComponent: React.FC = () => {
   } = useQuery({
     queryKey: ["workstationData"],
     queryFn: () => fetch("/api/workstations").then((res) => res.json()),
-    // refetchInterval: 5000
   });
 
   const {
@@ -55,7 +54,6 @@ const CollapseComponent: React.FC = () => {
     (serverData.servers as ServerInfo[]).forEach((value) => {
       serverOptions.push({ id: value.id, name: value.name });
     });
-    console.log(serverOptions);
   }
 
   const workstationOptions: ServerOption[] = [];
@@ -63,7 +61,6 @@ const CollapseComponent: React.FC = () => {
     (workstationData.workstations as WorkstationInfo[]).forEach((value) => {
       workstationOptions.push({ id: value.id, name: value.name });
     });
-    console.log(workstationOptions);
   }
 
   return (

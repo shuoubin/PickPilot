@@ -1,6 +1,15 @@
 "use client";
 import React from "react";
-import { Alert, Badge, Button, Dropdown, Skeleton, Space, Table } from "antd";
+import {
+  Alert,
+  Badge,
+  Button,
+  Dropdown,
+  message,
+  Skeleton,
+  Space,
+  Table,
+} from "antd";
 import type { TableColumnsType } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import type { ContainerInfo } from "../types/container";
@@ -59,7 +68,6 @@ const ContainerComponent: React.FC<ContainerComponentProps> = ({
       )!;
     }
   });
-  console.log(containers);
   return (
     <>
       <ContainerLists containers={containers} />
@@ -74,8 +82,8 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
   const queryClient = useQueryClient();
   const startContainerMutation = useMutation({
     mutationFn: startContainer,
-    onSuccess: (data) => {
-      console.log("启动容器成功:", data);
+    onSuccess: () => {
+      message.success("启动容器成功");
     },
     onError: (error) => {
       console.error("启动容器失败:", error);
@@ -86,8 +94,8 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
 
   const stopContainerMutation = useMutation({
     mutationFn: stopContainer,
-    onSuccess: (data) => {
-      console.log("停止容器成功:", data);
+    onSuccess: () => {
+      message.success("停止容器成功");
     },
     onError: (error) => {
       console.error("停止容器失败:", error);
@@ -98,8 +106,8 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
 
   const deleteContainerMutation = useMutation({
     mutationFn: deleteContainer,
-    onSuccess: (data) => {
-      console.log("删除容器成功:", data);
+    onSuccess: () => {
+      message.success("删除容器成功");
     },
     onError: (error) => {
       console.error("删除容器失败:", error);
