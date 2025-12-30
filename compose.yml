@@ -7,6 +7,10 @@ services:
     container_name: robot-manager
     ports:
       - 8080:8080
+    entrypoint:
+      - /app/bin/RobotManager
+      - --port=8080
+      - --mongodb_uri=mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0
     develop:
       watch:
         # sync static content
@@ -26,6 +30,9 @@ services:
     container_name: agent-node
     ports:
       - 50051:50051
+    entrypoint:
+      - /app/bin/AgentNode
+      - --port=50051
     develop:
       watch:
         # sync agent binary
