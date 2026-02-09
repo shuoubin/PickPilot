@@ -208,6 +208,36 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
   }
 }
 
+int64_t MongodbHelper::CountWorkstationsByServerId(
+    const std::string &server_id) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_necessi];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
+
+    return cl_workstation_info.count_documents(
+        make_document(kvp(k_workstation_server_id, server_id)).view());
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return -1;
+  }
+}
+
+int64_t MongodbHelper::CountContainersByWorkstationId(
+    const std::string &workstation_id) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_container_info = db_greenseer[k_cl_container_info];
+
+    return cl_container_info.count_documents(
+        make_document(kvp(k_key_workstation_id, workstation_id)).view());
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return -1;
+  }
+}
+
 // 查询容器列表
 bool MongodbHelper::ListContainers(GetContainerResponse &response) {
   try {
