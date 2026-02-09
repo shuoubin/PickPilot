@@ -236,7 +236,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
           <Row gutter={16}>
             <Col span={23}>
               <Form.Item
-                name="serverId"
+                name="server_id"
                 label="服务器"
                 rules={[{ required: true, message: "请选择服务器" }]}
               >

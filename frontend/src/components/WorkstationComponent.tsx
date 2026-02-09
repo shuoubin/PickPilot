@@ -42,13 +42,13 @@ const WorkstationComponent: React.FC<WorkstationComponentProps> = ({
 
   const workstations: WorkstationDisplayInfo[] =
     data.workstations as WorkstationDisplayInfo[];
-  const serverIdToName = new Map<string, string>();
+  const server_idToName = new Map<string, string>();
   serverOptions.forEach((server) => {
-    serverIdToName.set(server.id, server.name);
+    server_idToName.set(server.id, server.name);
   });
   workstations.forEach((workstation) => {
-    if (serverIdToName.has(workstation.serverId)) {
-      workstation.serverName = serverIdToName.get(workstation.serverId)!;
+    if (server_idToName.has(workstation.server_id)) {
+      workstation.serverName = server_idToName.get(workstation.server_id)!;
     }
   });
 

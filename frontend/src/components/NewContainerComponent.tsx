@@ -64,7 +64,7 @@ const NewContainerComponent: React.FC<NewContainerComponentProps> = ({
         volumes: values.mounts,
         cpus: values.cpus,
         memory: values.memory || 0,
-        workstationId: values.workstationId,
+        workstation_id: values.workstation_id,
         network: values.network,
         runtime: values.runtime,
         gpus: values.gpus,
@@ -256,7 +256,7 @@ const NewContainerComponent: React.FC<NewContainerComponentProps> = ({
           <Row gutter={16}>
             <Col span={23}>
               <Form.Item
-                name="workstationId"
+                name="workstation_id"
                 label="工作站"
                 rules={[{ required: true, message: "请选择工作站" }]}
               >

@@ -94,7 +94,7 @@ crow::status Server::CreateWorkstationHandler(
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
-  agent_node_manager_->AddWorkstation(workstation_id, req.serverid());
+  agent_node_manager_->AddWorkstation(workstation_id, req.server_id());
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
