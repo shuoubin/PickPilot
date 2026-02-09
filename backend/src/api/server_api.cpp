@@ -23,6 +23,10 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
 
 crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
                                          DeleteServerResponse &res) {
+  if (mongodb_helper_->CountWorkstationsByServerId(req.id()) > 0) {
+    res.set_message("服务器下有工位，不允许删除");
+    return crow::status::CONFLICT;
+  }
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }

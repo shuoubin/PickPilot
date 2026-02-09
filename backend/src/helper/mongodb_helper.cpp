@@ -150,7 +150,7 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
       if (it_dscp != doc.end()) {
         workstation->set_description(it_dscp->get_string());
       }
-      workstation->set_serverid(doc[k_workstation_server_id].get_string());
+      workstation->set_server_id(doc[k_workstation_server_id].get_string());
     }
     return true;
   } catch (const std::exception &e) {
@@ -170,7 +170,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     auto to_insert =
         make_document(kvp(k_key_name, request.name()),
                       kvp(k_key_description, request.description()),
-                      kvp(k_workstation_server_id, request.serverid()));
+                      kvp(k_workstation_server_id, request.server_id()));
 
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
@@ -208,6 +208,36 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
   }
 }
 
+int64_t MongodbHelper::CountWorkstationsByServerId(
+    const std::string &server_id) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_necessi];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
+
+    return cl_workstation_info.count_documents(
+        make_document(kvp(k_workstation_server_id, server_id)).view());
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return -1;
+  }
+}
+
+int64_t MongodbHelper::CountContainersByWorkstationId(
+    const std::string &workstation_id) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_container_info = db_greenseer[k_cl_container_info];
+
+    return cl_container_info.count_documents(
+        make_document(kvp(k_key_workstation_id, workstation_id)).view());
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return -1;
+  }
+}
+
 // 查询容器列表
 bool MongodbHelper::ListContainers(GetContainerResponse &response) {
   try {
@@ -223,7 +253,7 @@ bool MongodbHelper::ListContainers(GetContainerResponse &response) {
       container->set_id(container_id);
       container->set_name(doc[k_key_container_name].get_string());
       container->set_image(doc[k_key_container_image].get_string());
-      container->set_workstationid(doc[k_key_workstation_id].get_string());
+      container->set_workstation_id(doc[k_key_workstation_id].get_string());
     }
     return true;
   } catch (const std::exception &e) {
@@ -250,7 +280,7 @@ bool MongodbHelper::CreateContainer(const CreateContainerRequest &request,
         kvp(k_key_container_volumes, ConvertToBson(request.volumes())),
         kvp(k_key_container_cpus, ConvertToBson(request.cpus())),
         kvp(k_key_container_memory, request.memory()),
-        kvp(k_key_workstation_id, request.workstationid()));
+        kvp(k_key_workstation_id, request.workstation_id()));
     auto result = cl_container_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新容器失败");

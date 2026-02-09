@@ -51,6 +51,7 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
     },
     onError: (error) => {
       console.error("删除服务器失败:", error);
+      message.error("删除服务器失败: " + error.message);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["serverData"] }),

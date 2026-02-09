@@ -2,7 +2,7 @@ export interface WorkstationInfo {
   id: string;
   name: string;
   description: string;
-  serverId: string;
+  server_id: string;
   watchdog_port: number;
   visualization_port: number;
   control_robot_server_port: number;

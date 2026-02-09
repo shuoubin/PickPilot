@@ -94,7 +94,7 @@ crow::status Server::CreateWorkstationHandler(
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
-  agent_node_manager_->AddWorkstation(workstation_id, req.serverid());
+  agent_node_manager_->AddWorkstation(workstation_id, req.server_id());
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
@@ -112,6 +112,10 @@ crow::status Server::CreateWorkstationHandler(
 
 crow::status Server::DeleteWorkstationHandler(
     const DeleteWorkstationRequest &req, DeleteWorkstationResponse &res) {
+  if (mongodb_helper_->CountContainersByWorkstationId(req.id()) > 0) {
+    res.set_message("工位下有容器，不允许删除");
+    return crow::status::CONFLICT;
+  }
   if (!mongodb_helper_->DeleteWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }

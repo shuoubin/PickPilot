@@ -19,7 +19,7 @@ message ContainerInfo {
   string name = 3;
   string image = 4;
   ContainerState status = 5;
-  string workstationId = 6;
+  string workstation_id = 6;
 }
 
 message GetContainerResponse {
@@ -41,7 +41,7 @@ message CreateContainerRequest {
   repeated string volumes = 5;
   repeated string cpus = 6;
   int32 memory = 7;
-  string workstationId = 8;
+  string workstation_id = 8;
   NetworkMode network = 9;
   string runtime = 10;
   string gpus = 11;
@@ -54,7 +54,7 @@ message CreateContainerResponse {
 
 message StartContainerRequest {
   string id = 1;
-  string workstationId = 2;
+  string workstation_id = 2;
 }
 
 message StartContainerResponse {
@@ -63,7 +63,7 @@ message StartContainerResponse {
 
 message StopContainerRequest {
   string id = 1;
-  string workstationId = 2;
+  string workstation_id = 2;
 }
 
 message StopContainerResponse {
@@ -72,7 +72,7 @@ message StopContainerResponse {
 
 message DeleteContainerRequest {
   string id = 1;
-  string workstationId = 2;
+  string workstation_id = 2;
 }
 
 message DeleteContainerResponse {

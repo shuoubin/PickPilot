@@ -27,6 +27,9 @@ class MongodbHelper {
   bool DeleteWorkstation(const DeleteWorkstationRequest &request,
                          DeleteWorkstationResponse &response);
 
+  int64_t CountWorkstationsByServerId(const std::string &server_id);
+  int64_t CountContainersByWorkstationId(const std::string &workstation_id);
+
   bool ListContainers(GetContainerResponse &response);
   bool CreateContainer(const CreateContainerRequest &request,
                        CreateContainerResponse &response,

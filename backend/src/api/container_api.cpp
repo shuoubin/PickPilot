@@ -30,7 +30,7 @@ crow::status Server::ListContainerHandler(GetContainerResponse &res) {
 crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
                                             CreateContainerResponse &res) {
   auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstationid());
+      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
 
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
@@ -59,7 +59,7 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
     // 尝试删除已创建的容器
     DeleteContainerRequest rollback_req;
     rollback_req.set_id(res.id());
-    rollback_req.set_workstationid(req.workstationid());
+    rollback_req.set_workstation_id(req.workstation_id());
     DeleteContainerResult rollback_result;
     auto rollback_context = CreateGrpcClientContext();
     agent_client->DeleteContainer(rollback_context.get(), rollback_req,
@@ -75,7 +75,7 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
 crow::status Server::StartContainerHandler(const StartContainerRequest &req,
                                            StartContainerResponse &res) {
   auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstationid());
+      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
     return crow::status::NOT_FOUND;
@@ -100,7 +100,7 @@ crow::status Server::StartContainerHandler(const StartContainerRequest &req,
 crow::status Server::StopContainerHandler(const StopContainerRequest &req,
                                           StopContainerResponse &res) {
   auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstationid());
+      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
     return crow::status::NOT_FOUND;
@@ -124,7 +124,7 @@ crow::status Server::StopContainerHandler(const StopContainerRequest &req,
 crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
                                             DeleteContainerResponse &res) {
   auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstationid());
+      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
 
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
