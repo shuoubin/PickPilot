@@ -8,9 +8,19 @@ services:
     ports:
       - 8080:8080
     entrypoint:
-      - /app/bin/RobotManager
-      - --port=8080
-      - --mongodb_uri=mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0
+      - /bin/bash
+      - -c
+      - |
+        echo "Waiting for MongoDB..."
+        until bash -c "echo > /dev/tcp/10.0.0.10/27017" 2>/dev/null; do
+          echo "MongoDB not ready, retrying in 3s..."
+          sleep 3
+        done
+        echo "MongoDB is ready!"
+        exec /app/bin/RobotManager --port=8080 --mongodb_uri=mongodb://10.0.0.10:27017/?replicaSet=rs0
+    environment:
+      - NECESSI_HOST_PATH=/data/necessi
+      - NECESSI_CONTAINER_PATH=/workspaces/necessi
     develop:
       watch:
         # sync static content
@@ -21,6 +31,7 @@ services:
         - path: ./bin/RobotManager
           action: sync
           target: /app/bin/RobotManager
+    restart: always
 
   agent-node:
     image: registry.jihulab.com/yincheng/greenseer/agent-node:latest
@@ -41,3 +52,4 @@ services:
           target: /app/bin/AgentNode
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
