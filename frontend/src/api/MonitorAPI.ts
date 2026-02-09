@@ -96,7 +96,7 @@ interface Container {
   volumes: string[];
   cpus: string[];
   memory: number;
-  workstationId: string;
+  workstation_id: string;
 }
 export const createContainer = async (container: Container) => {
   const response = await fetch("/api/container", {
@@ -119,7 +119,7 @@ export const createContainer = async (container: Container) => {
 
 export const startContainer = async (container: {
   id: string;
-  workstationId: string;
+  workstation_id: string;
 }) => {
   const response = await fetch("/api/container/start", {
     method: "POST",
@@ -141,7 +141,7 @@ export const startContainer = async (container: {
 
 export const stopContainer = async (container: {
   id: string;
-  workstationId: string;
+  workstation_id: string;
 }) => {
   const response = await fetch("/api/container/stop", {
     method: "POST",
@@ -162,7 +162,7 @@ export const stopContainer = async (container: {
 
 export const deleteContainer = async (container: {
   id: string;
-  workstationId: string;
+  workstation_id: string;
 }) => {
   const response = await fetch("/api/container/delete", {
     method: "POST",

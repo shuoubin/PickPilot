@@ -57,14 +57,14 @@ const ContainerComponent: React.FC<ContainerComponentProps> = ({
 
   const containers: ContainerDisplayInfo[] =
     data.containers as ContainerDisplayInfo[];
-  const workstationIdToName = new Map<string, string>();
+  const workstation_idToName = new Map<string, string>();
   workstationOptions.forEach((workstation) => {
-    workstationIdToName.set(workstation.id, workstation.name);
+    workstation_idToName.set(workstation.id, workstation.name);
   });
   containers.forEach((container) => {
-    if (workstationIdToName.has(container.workstationId)) {
-      container.workstationName = workstationIdToName.get(
-        container.workstationId,
+    if (workstation_idToName.has(container.workstation_id)) {
+      container.workstationName = workstation_idToName.get(
+        container.workstation_id,
       )!;
     }
   });
@@ -126,7 +126,7 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
             onClick={() => {
               startContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           >
@@ -141,7 +141,7 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
             onClick={() => {
               stopContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           >
@@ -156,7 +156,7 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
             confirm={() => {
               deleteContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           ></DeleteConfirmComponent>

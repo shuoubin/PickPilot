@@ -44,5 +44,5 @@ export interface ContainerInfo {
   name: string;
   image: string;
   status: ContainerStatus;
-  workstationId: string;
+  workstation_id: string;
 }
