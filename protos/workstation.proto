@@ -6,7 +6,7 @@ message WorkstationInfo {
   string id = 1;
   string name = 2;
   optional string description = 3;
-  string serverId = 4;
+  string server_id = 4;
 }
 
 message GetWorkstationResponse {
@@ -16,7 +16,7 @@ message GetWorkstationResponse {
 message CreateWorkstationRequest {
   string name = 1;
   string description = 2;
-  string serverId = 3;
+  string server_id = 3;
   int32 watchdog_port = 4;
   int32 visualization_port = 5;
   int32 control_robot_server_port = 6;

@@ -40,6 +40,11 @@ message StopContainerResult {
   StopContainerResponse response = 2;
 }
 
+message RestartContainerResult {
+  int32 code = 1;
+  RestartContainerResponse response = 2;
+}
+
 message DeleteContainerResult {
   int32 code = 1;
   DeleteContainerResponse response = 2;
@@ -52,5 +57,7 @@ service Agent {
   rpc CreateContainer(CreateContainerRequest) returns (CreateContainerResult) {}
   rpc StartContainer(StartContainerRequest) returns (StartContainerResult) {}
   rpc StopContainer(StopContainerRequest) returns (StopContainerResult) {}
+  rpc RestartContainer(RestartContainerRequest)
+      returns (RestartContainerResult) {}
   rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
 }

@@ -369,6 +369,24 @@ void DockerClient::StopContainer(const StopContainerRequest &container_info,
   }
 }
 
+// 重启容器
+void DockerClient::RestartContainer(
+    const RestartContainerRequest &container_info,
+    RestartContainerResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointRestart, {{"id", container_info.id()}});
+
+  std::string response;
+  const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
+
+  result.set_code(http_status_code);
+  auto *resp = result.mutable_response();
+  if (http_status_code != crow::status::NO_CONTENT) {
+    const crow::json::rvalue data = crow::json::load(response);
+    resp->set_message(data["message"].s());
+  }
+}
+
 // 删除容器
 void DockerClient::DeleteContainer(const DeleteContainerRequest &container_info,
                                    DeleteContainerResult &result) {

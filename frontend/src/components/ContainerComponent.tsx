@@ -19,6 +19,7 @@ import NewContainerComponent from "./NewContainerComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
+  restartContainer,
   startContainer,
   stopContainer,
 } from "../api/MonitorAPI";
@@ -57,14 +58,14 @@ const ContainerComponent: React.FC<ContainerComponentProps> = ({
 
   const containers: ContainerDisplayInfo[] =
     data.containers as ContainerDisplayInfo[];
-  const workstationIdToName = new Map<string, string>();
+  const workstation_idToName = new Map<string, string>();
   workstationOptions.forEach((workstation) => {
-    workstationIdToName.set(workstation.id, workstation.name);
+    workstation_idToName.set(workstation.id, workstation.name);
   });
   containers.forEach((container) => {
-    if (workstationIdToName.has(container.workstationId)) {
-      container.workstationName = workstationIdToName.get(
-        container.workstationId,
+    if (workstation_idToName.has(container.workstation_id)) {
+      container.workstationName = workstation_idToName.get(
+        container.workstation_id,
       )!;
     }
   });
@@ -104,6 +105,18 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
       queryClient.invalidateQueries({ queryKey: ["containerData"] }),
   });
 
+  const restartContainerMutation = useMutation({
+    mutationFn: restartContainer,
+    onSuccess: () => {
+      message.success("重启容器成功");
+    },
+    onError: (error) => {
+      console.error("重启容器失败:", error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
+
   const deleteContainerMutation = useMutation({
     mutationFn: deleteContainer,
     onSuccess: () => {
@@ -126,7 +139,7 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
             onClick={() => {
               startContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           >
@@ -141,7 +154,7 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
             onClick={() => {
               stopContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           >
@@ -152,11 +165,26 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
       {
         key: "3",
         label: (
+          <Button
+            onClick={() => {
+              restartContainerMutation.mutate({
+                id: value.id,
+                workstation_id: value.workstation_id,
+              });
+            }}
+          >
+            重启
+          </Button>
+        ),
+      },
+      {
+        key: "4",
+        label: (
           <DeleteConfirmComponent
             confirm={() => {
               deleteContainerMutation.mutate({
                 id: value.id,
-                workstationId: value.workstationId,
+                workstation_id: value.workstation_id,
               });
             }}
           ></DeleteConfirmComponent>

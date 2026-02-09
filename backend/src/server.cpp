@@ -37,7 +37,7 @@ void Server::InitAgentNodes() {
   if (mongodb_helper_->ListWorkstations(workstations_response)) {
     for (const auto &workstation : workstations_response.workstations()) {
       agent_node_manager_->AddWorkstation(workstation.id(),
-                                          workstation.serverid());
+                                          workstation.server_id());
     }
   }
 }
