@@ -160,6 +160,28 @@ export const stopContainer = async (container: {
   return response;
 };
 
+export const restartContainer = async (container: {
+  id: string;
+  workstation_id: string;
+}) => {
+  const response = await fetch("/api/container/restart", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(container),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
 export const deleteContainer = async (container: {
   id: string;
   workstation_id: string;

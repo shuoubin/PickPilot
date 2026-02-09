@@ -20,7 +20,8 @@ const std::string kDockerHostHttp = "http://localhost";
 const std::string kDockerEndpointList = "/containers/json?all=true";
 const std::string kDockerEndpointCreate = "/containers/create?name={name}";
 const std::string kDockerEndpointStart = "/containers/{id}/start";
-const std::string kDockerEndpointStop = "/containers/{id}/stop";
+const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
+const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
 const std::string kDockerEndpointDelete = "/containers/{id}";
 
 const std::string kDockerContainerStateCreated = "created";
@@ -90,6 +91,10 @@ class DockerClient {
   // 停止容器
   void StopContainer(const StopContainerRequest &container_info,
                      StopContainerResult &result);
+
+  // 重启容器
+  void RestartContainer(const RestartContainerRequest &container_info,
+                        RestartContainerResult &result);
 
   // 删除容器
   void DeleteContainer(const DeleteContainerRequest &container_info,

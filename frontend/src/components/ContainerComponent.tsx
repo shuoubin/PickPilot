@@ -19,6 +19,7 @@ import NewContainerComponent from "./NewContainerComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
+  restartContainer,
   startContainer,
   stopContainer,
 } from "../api/MonitorAPI";
@@ -104,6 +105,18 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
       queryClient.invalidateQueries({ queryKey: ["containerData"] }),
   });
 
+  const restartContainerMutation = useMutation({
+    mutationFn: restartContainer,
+    onSuccess: () => {
+      message.success("重启容器成功");
+    },
+    onError: (error) => {
+      console.error("重启容器失败:", error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
+
   const deleteContainerMutation = useMutation({
     mutationFn: deleteContainer,
     onSuccess: () => {
@@ -151,6 +164,21 @@ const ContainerLists = ({ containers }: { containers: ContainerInfo[] }) => {
       },
       {
         key: "3",
+        label: (
+          <Button
+            onClick={() => {
+              restartContainerMutation.mutate({
+                id: value.id,
+                workstation_id: value.workstation_id,
+              });
+            }}
+          >
+            重启
+          </Button>
+        ),
+      },
+      {
+        key: "4",
         label: (
           <DeleteConfirmComponent
             confirm={() => {

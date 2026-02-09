@@ -32,6 +32,11 @@ class AgentServiceImpl final : public Agent::CallbackService {
       grpc::CallbackServerContext *context, const StopContainerRequest *request,
       StopContainerResult *result) override;
 
+  virtual grpc::ServerUnaryReactor *RestartContainer(
+      grpc::CallbackServerContext *context,
+      const RestartContainerRequest *request,
+      RestartContainerResult *result) override;
+
   virtual grpc::ServerUnaryReactor *DeleteContainer(
       grpc::CallbackServerContext *context,
       const DeleteContainerRequest *request,

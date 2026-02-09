@@ -70,6 +70,15 @@ message StopContainerResponse {
   optional string message = 1;
 }
 
+message RestartContainerRequest {
+  string id = 1;
+  string workstation_id = 2;
+}
+
+message RestartContainerResponse {
+  optional string message = 1;
+}
+
 message DeleteContainerRequest {
   string id = 1;
   string workstation_id = 2;

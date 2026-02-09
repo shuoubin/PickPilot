@@ -69,6 +69,8 @@ class Server {
                                      StartContainerResponse &res);
   crow::status StopContainerHandler(const StopContainerRequest &req,
                                     StopContainerResponse &res);
+  crow::status RestartContainerHandler(const RestartContainerRequest &req,
+                                       RestartContainerResponse &res);
   crow::status DeleteContainerHandler(const DeleteContainerRequest &req,
                                       DeleteContainerResponse &res);
 

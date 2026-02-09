@@ -60,6 +60,17 @@ ServerUnaryReactor *AgentServiceImpl::StopContainer(
   return reactor;
 }
 
+ServerUnaryReactor *AgentServiceImpl::RestartContainer(
+    CallbackServerContext *context, const RestartContainerRequest *request,
+    RestartContainerResult *result) {
+  auto &docker_client = DockerClient::GetInstance();
+  docker_client.RestartContainer(*request, *result);
+
+  ServerUnaryReactor *reactor = context->DefaultReactor();
+  reactor->Finish(Status::OK);
+  return reactor;
+}
+
 ServerUnaryReactor *AgentServiceImpl::DeleteContainer(
     CallbackServerContext *context, const DeleteContainerRequest *request,
     DeleteContainerResult *result) {
