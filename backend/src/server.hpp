@@ -59,6 +59,8 @@ class Server {
                                         CreateWorkstationResponse &res);
   crow::status DeleteWorkstationHandler(const DeleteWorkstationRequest &req,
                                         DeleteWorkstationResponse &res);
+  crow::status UpdateNecessiHandler(const UpdateNecessiRequest &req,
+                                    UpdateNecessiResponse &res);
 
   // Container API
   void RegisterContainerAPI();

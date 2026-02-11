@@ -17,12 +17,8 @@ import {
 } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createWorkstation } from "../api/MonitorAPI";
-import type { ServerOption } from "../types/option";
 import type { CreateWorkstationRequest } from "../types/workstation";
-
-interface NewWorkstationComponentProps {
-  serverOptions: ServerOption[];
-}
+import { useMonitor } from "../context/MonitorContext";
 
 interface NewWorkstationFormValues {
   name: string;
@@ -39,9 +35,8 @@ interface NewWorkstationFormValues {
   config_json?: string;
 }
 
-const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
-  serverOptions,
-}) => {
+const NewWorkstationComponent: React.FC = () => {
+  const { serverOptions, servers } = useMonitor();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
@@ -80,10 +75,13 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
   const handleSubmit = async () => {
     try {
       const values: NewWorkstationFormValues = await form.validateFields();
+      const selectedServer = servers.find((s) => s.id === values.server_id);
+      const serverIp = selectedServer?.ip ?? "";
       const req: CreateWorkstationRequest = {
         name: values.name,
         description: values.description,
         server_id: values.server_id,
+        app_link: `http://${serverIp}:${values.app_port}`,
         envs: [
           `ROS_DOMAIN_ID=${values.ros_domain_id}`,
           `APP_PORT=${values.app_port}`,

@@ -86,6 +86,28 @@ export const deleteWorkstation = async (workstation: { id: string }) => {
   return response;
 };
 
+export const updateNecessi = async (data: {
+  workstation_id: string;
+  version: string;
+}) => {
+  const response = await fetch("/api/workstation/update", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const message: string = (
+      await (response.json() as Promise<{ message: string }>)
+    ).message;
+    throw new Error(message);
+  }
+
+  return response;
+};
+
 interface Container {
   name: string;
   image: string;

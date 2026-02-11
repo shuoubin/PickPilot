@@ -29,7 +29,7 @@ message CreateServerRequest {
 }
 
 message CreateServerResponse {
-  optional string id = 1;
+  string id = 1;
   optional string message = 2;
 }
 

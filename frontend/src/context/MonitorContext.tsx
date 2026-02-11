@@ -1,29 +1,34 @@
 import React, { createContext } from "react";
 import type { ServerInfo } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
+import type { ContainerInfo } from "../types/container";
+import type { ServerOption, WorkstationOption } from "../types/option";
 
-export interface MonitorData {
-  servers?: ServerInfo[];
-  workstations?: WorkstationInfo[];
+export interface MonitorContextValue {
+  // 服务器数据
+  servers: ServerInfo[];
+  isServerPending: boolean;
+  serverError: Error | null;
+  serverOptions: ServerOption[];
+
+  // 工位数据
+  workstations: WorkstationInfo[];
+  isWorkstationPending: boolean;
+  workstationError: Error | null;
+  workstationOptions: WorkstationOption[];
+
+  // 容器数据
+  containers: ContainerInfo[];
+  isContainerPending: boolean;
+  containerError: Error | null;
 }
 
-export interface MonitorAction {
-  type: "UPDATE_SERVERS" | "UPDATE_WORKSTATIONS";
-  servers?: ServerInfo[];
-  workstations?: WorkstationInfo[];
-}
+export const MonitorContext = createContext<MonitorContextValue | null>(null);
 
-export const initialMonitorData: MonitorData = {
-  servers: [],
-  workstations: [],
+export const useMonitor = () => {
+  const context = React.useContext(MonitorContext);
+  if (context == null) {
+    throw new Error("useMonitor must be used within a MonitorProvider");
+  }
+  return context;
 };
-
-export const MonitorContext = createContext<MonitorData>(initialMonitorData);
-
-export const MonitorDispatchContext = createContext<
-  React.ActionDispatch<[action: MonitorAction]>
->(() => {
-  throw new Error(
-    "MonitorDispatchContext must be used within a MonitorDispatchProvider",
-  );
-});

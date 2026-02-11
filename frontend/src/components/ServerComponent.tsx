@@ -8,18 +8,15 @@ import NewServerComponent from "./NewServerComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteServer } from "../api/MonitorAPI";
+import { useMonitor } from "../context/MonitorContext";
 
-interface ServerComponentProps {
-  isPending: boolean;
-  error: Error | null;
-  data: { servers: ServerInfo[] };
-}
-
-const ServerComponent: React.FC<ServerComponentProps> = ({
-  isPending,
-  error,
-  data,
-}) => {
+const ServerComponent: React.FC = () => {
+  const {
+    servers,
+    isServerPending: isPending,
+    serverError: error,
+  } = useMonitor();
+  const data = { servers };
   if (isPending) {
     return <Skeleton active />;
   }
@@ -50,7 +47,6 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
       message.success("删除服务器成功");
     },
     onError: (error) => {
-      console.error("删除服务器失败:", error);
       message.error("删除服务器失败: " + error.message);
     },
     onSettled: () =>
