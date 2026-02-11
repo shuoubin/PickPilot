@@ -3,6 +3,7 @@ export interface WorkstationInfo {
   name: string;
   description: string;
   server_id: string;
+  app_link: string;
 }
 
 export interface Param {
@@ -16,6 +17,7 @@ export interface CreateWorkstationRequest {
   name: string;
   description: string;
   server_id: string;
+  app_link: string;
   params: Param[];
   envs: string[];
   config_json?: string;

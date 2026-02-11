@@ -16,15 +16,11 @@ import {
 } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContainer } from "../api/MonitorAPI";
-import type { WorkstationOption } from "../types/option";
 import { NetworkMode } from "../types/container";
+import { useMonitor } from "../context/MonitorContext";
 
-interface NewContainerComponentProps {
-  workstationOptions: WorkstationOption[];
-}
-const NewContainerComponent: React.FC<NewContainerComponentProps> = ({
-  workstationOptions,
-}) => {
+const NewContainerComponent: React.FC = () => {
+  const { workstationOptions } = useMonitor();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();

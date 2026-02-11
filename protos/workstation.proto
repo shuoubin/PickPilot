@@ -5,8 +5,10 @@ package greenseer;
 message WorkstationInfo {
   string id = 1;
   string name = 2;
-  optional string description = 3;
-  string server_id = 4;
+  string server_id = 3;
+  string app_link = 4;
+  repeated string envs = 5;
+  optional string description = 6;
 }
 
 message GetWorkstationResponse {
@@ -21,11 +23,12 @@ message Param {
 }
 message CreateWorkstationRequest {
   string name = 1;
-  string description = 2;
-  string server_id = 3;
+  string server_id = 2;
+  string app_link = 3;
   repeated string envs = 4;
   repeated Param params = 5;
-  optional string config_json = 6;
+  optional string description = 6;
+  optional string config_json = 7;
 }
 
 message CreateWorkstationResponse {
@@ -39,4 +42,14 @@ message DeleteWorkstationRequest {
 
 message DeleteWorkstationResponse {
   optional string message = 1;
+}
+
+message UpdateNecessiRequest {
+  string workstation_id = 1;
+  string version = 2;
+}
+
+message UpdateNecessiResponse {
+  string container_id = 1;
+  optional string message = 2;
 }

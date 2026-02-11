@@ -5,10 +5,6 @@ import { Collapse, theme } from "antd";
 import ServerComponent from "./ServerComponent";
 import WorkstationComponent from "./WorkstationComponent";
 import ContainerComponent from "./ContainerComponent";
-import { useQuery } from "@tanstack/react-query";
-import type { ServerInfo } from "../types/server";
-import type { ServerOption } from "../types/option";
-import type { WorkstationInfo } from "../types/workstation";
 
 const CollapseComponent: React.FC = () => {
   const { token } = theme.useToken();
@@ -19,49 +15,6 @@ const CollapseComponent: React.FC = () => {
     borderRadius: token.borderRadiusLG,
     border: "none",
   };
-
-  const {
-    isPending: isServerPending,
-    error: serverError,
-    data: serverData,
-  } = useQuery({
-    queryKey: ["serverData"],
-    queryFn: () => fetch("/api/servers").then((res) => res.json()),
-    refetchInterval: 5000,
-  });
-
-  const {
-    isPending: isWorkstationPending,
-    error: workstationError,
-    data: workstationData,
-  } = useQuery({
-    queryKey: ["workstationData"],
-    queryFn: () => fetch("/api/workstations").then((res) => res.json()),
-  });
-
-  const {
-    isPending: isContainerPending,
-    error: containerError,
-    data: containerData,
-  } = useQuery({
-    queryKey: ["containerData"],
-    queryFn: () => fetch("/api/containers").then((res) => res.json()),
-    refetchInterval: 5000,
-  });
-
-  const serverOptions: ServerOption[] = [];
-  if (!isServerPending && serverError == null) {
-    (serverData.servers as ServerInfo[]).forEach((value) => {
-      serverOptions.push({ id: value.id, name: value.name });
-    });
-  }
-
-  const workstationOptions: ServerOption[] = [];
-  if (!isWorkstationPending && workstationError == null) {
-    (workstationData.workstations as WorkstationInfo[]).forEach((value) => {
-      workstationOptions.push({ id: value.id, name: value.name });
-    });
-  }
 
   return (
     <Collapse
@@ -76,41 +29,21 @@ const CollapseComponent: React.FC = () => {
           id: "server",
           key: "1",
           label: "服务器",
-          children: (
-            <ServerComponent
-              isPending={isServerPending}
-              error={serverError}
-              data={serverData}
-            />
-          ),
+          children: <ServerComponent />,
           style: panelStyle,
         },
         {
           id: "workstation",
           key: "2",
           label: "工作站",
-          children: (
-            <WorkstationComponent
-              isPending={isWorkstationPending}
-              error={workstationError}
-              data={workstationData}
-              serverOptions={serverOptions}
-            />
-          ),
+          children: <WorkstationComponent />,
           style: panelStyle,
         },
         {
           id: "container",
           key: "3",
           label: "容器",
-          children: (
-            <ContainerComponent
-              isPending={isContainerPending}
-              error={containerError}
-              data={containerData}
-              workstationOptions={workstationOptions}
-            />
-          ),
+          children: <ContainerComponent />,
           style: panelStyle,
         },
       ]}

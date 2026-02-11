@@ -34,6 +34,7 @@ const std::string k_key_description = "description";
 
 const std::string k_key_server_id = "server_id";
 const std::string k_key_envs = "envs";
+const std::string k_key_app_link = "app_link";
 
 const std::string k_key_container_id = "id";
 const std::string k_key_container_name = "name";
@@ -135,6 +136,36 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
   }
 }
 
+// 获取工作站信息
+bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
+                                   WorkstationInfo &info) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_necessi];
+    auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
+    const auto doc = cl_workstation_info.find_one(
+        make_document(kvp(k_key_id, bsoncxx::oid(workstation_id))).view());
+    if (!doc) {
+      return false;
+    }
+    const auto doc_view = doc->view();
+    info.set_id(workstation_id);
+    info.set_name(doc_view[k_key_name].get_string().value);
+    info.set_server_id(doc_view[k_key_server_id].get_string().value);
+    for (const auto &env : doc_view[k_key_envs].get_array().value) {
+      info.add_envs(env.get_string().value);
+    }
+    auto it_desc = doc_view.find(k_key_description);
+    if (it_desc != doc_view.end()) {
+      info.set_description(it_desc->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
 // 查询工作站列表
 bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
   try {
@@ -148,7 +179,11 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
       workstation->set_id(doc[k_key_id].get_oid().value.to_string());
       workstation->set_name(doc[k_key_name].get_string());
       workstation->set_server_id(doc[k_key_server_id].get_string());
-      workstation->set_description(doc[k_key_description].get_string());
+      workstation->set_app_link(doc[k_key_app_link].get_string());
+      auto it_desc = doc.find(k_key_description);
+      if (it_desc != doc.end()) {
+        workstation->set_description(it_desc->get_string().value);
+      }
     }
     return true;
   } catch (const std::exception &e) {
@@ -170,12 +205,14 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
       envs_builder.append(env);
     }
 
-    auto to_insert =
-        make_document(kvp(k_key_name, request.name()),
-                      kvp(k_key_description, request.description()),
-                      kvp(k_key_server_id, request.server_id()),
-                      kvp(k_key_envs, envs_builder.view()));
-
+    document to_insert{};
+    to_insert.append(kvp(k_key_name, request.name()));
+    to_insert.append(kvp(k_key_server_id, request.server_id()));
+    to_insert.append(kvp(k_key_app_link, request.app_link()));
+    to_insert.append(kvp(k_key_envs, envs_builder.view()));
+    if (request.has_description()) {
+      to_insert.append(kvp(k_key_description, request.description()));
+    }
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新工作站失败");

@@ -23,25 +23,19 @@ import {
   startContainer,
   stopContainer,
 } from "../api/MonitorAPI";
-import type { WorkstationOption } from "../types/option";
-
-interface ContainerComponentProps {
-  isPending: boolean;
-  error: Error | null;
-  data: { containers: ContainerInfo[] };
-  workstationOptions: WorkstationOption[];
-}
+import { useMonitor } from "../context/MonitorContext";
 
 interface ContainerDisplayInfo extends ContainerInfo {
   workstationName: string;
 }
 
-const ContainerComponent: React.FC<ContainerComponentProps> = ({
-  isPending,
-  error,
-  data,
-  workstationOptions,
-}) => {
+const ContainerComponent: React.FC = () => {
+  const {
+    containers: rawContainers,
+    isContainerPending: isPending,
+    containerError: error,
+    workstationOptions,
+  } = useMonitor();
   if (isPending) {
     return <Skeleton active />;
   }
@@ -56,25 +50,18 @@ const ContainerComponent: React.FC<ContainerComponentProps> = ({
     );
   }
 
-  const containers: ContainerDisplayInfo[] =
-    data.containers as ContainerDisplayInfo[];
-  const workstation_idToName = new Map<string, string>();
-  workstationOptions.forEach((workstation) => {
-    workstation_idToName.set(workstation.id, workstation.name);
-  });
-  containers.forEach((container) => {
-    if (workstation_idToName.has(container.workstation_id)) {
-      container.workstationName = workstation_idToName.get(
-        container.workstation_id,
-      )!;
-    }
-  });
+  const workstationIdToName = new Map(
+    workstationOptions.map((w) => [w.id, w.name]),
+  );
+  const containers: ContainerDisplayInfo[] = rawContainers.map((c) => ({
+    ...c,
+    workstationName: workstationIdToName.get(c.workstation_id) ?? "",
+  }));
+
   return (
     <>
       <ContainerLists containers={containers} />
-      <NewContainerComponent
-        workstationOptions={workstationOptions}
-      ></NewContainerComponent>
+      <NewContainerComponent />
     </>
   );
 };

@@ -1,8 +1,21 @@
+#include <cstdlib>
+
 #include "absl/log/log.h"
 #include "server.hpp"
 #include "util/json.hpp"
 
 namespace greenseer {
+
+namespace {
+std::string GetEnvWithDefault(const char *key,
+                              const std::string &default_value) {
+  const char *env_ptr = std::getenv(key);
+  if (env_ptr != nullptr) {
+    return std::string(env_ptr);
+  }
+  return default_value;
+}
+}  // namespace
 
 const std::string k_config_mutable_file =
     "configs/workstation-parameter-mutable.json";
@@ -104,6 +117,91 @@ crow::status Server::DeleteWorkstationHandler(
   return crow::status::NO_CONTENT;
 }
 
+const std::string k_necessi_host_path = "NECESSI_HOST_PATH";
+const std::string k_necessi_container_path = "NECESSI_CONTAINER_PATH";
+const std::string k_default_host_path = "/data/necessi";
+const std::string k_default_container_path = "/workspaces/necessi";
+const std::string k_necessi_image_prefix = "yincheng/necessi/release";
+const std::string k_necessi_container_name_prefix = "necessi_";
+
+crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
+                                          UpdateNecessiResponse &res) {
+  WorkstationInfo info;
+  if (!mongodb_helper_->GetWorkstation(req.workstation_id(), info)) {
+    return crow::status::NOT_FOUND;
+  }
+
+  const std::string version = req.version().empty() ? "latest" : req.version();
+  const std::string container_name =
+      k_necessi_container_name_prefix + info.name() + "_" + version;
+
+  // 首先尝试删除同名的容器，以防冲突
+  GetContainerResponse containers;
+  if (mongodb_helper_->ListContainers(containers)) {
+    for (const auto &container : containers.containers()) {
+      if (container.name() == container_name &&
+          container.workstation_id() == req.workstation_id()) {
+        DeleteContainerRequest del_req;
+        del_req.set_id(container.id());
+        del_req.set_workstation_id(req.workstation_id());
+        DeleteContainerResponse del_res;
+        DeleteContainerHandler(del_req, del_res);
+      }
+    }
+  }
+
+  CreateContainerRequest create_req;
+  create_req.set_name(container_name);
+  create_req.set_image(k_necessi_image_prefix + ":" + version);
+  create_req.set_workstation_id(req.workstation_id());
+  create_req.set_network(NETWORK_MODE_HOST);
+  create_req.set_gpus("all");
+
+  // Volumes
+  const std::string host_base =
+      GetEnvWithDefault(k_necessi_host_path.c_str(), k_default_host_path);
+  const std::string container_base = GetEnvWithDefault(
+      k_necessi_container_path.c_str(), k_default_container_path);
+
+  create_req.add_volumes(host_base + "/data/" + info.name() + ":" +
+                         container_base + "/data/" + info.id());
+  create_req.add_volumes(host_base + "/logs/" + info.name() + ":" +
+                         container_base + "/logs/" + info.id());
+  create_req.add_volumes(host_base + "/models/:" + container_base + "/models");
+  create_req.add_volumes(host_base + "/configs/:" + container_base +
+                         "/configs");
+
+  // Env
+  for (const auto &env : info.envs()) {
+    create_req.add_env(env);
+  }
+  create_req.add_env("WORKSTATION_ID=" + info.id());
+
+  CreateContainerResponse create_res;
+  crow::status status = CreateContainerHandler(create_req, create_res);
+  if (status != crow::status::CREATED) {
+    res.set_message(create_res.message());
+    LOG(ERROR) << "创建 necessi 容器失败: " << create_res.message();
+    return status;
+  }
+
+  res.set_container_id(create_res.id());
+
+  // Start the container
+  StartContainerRequest start_req;
+  start_req.set_id(create_res.id());
+  start_req.set_workstation_id(req.workstation_id());
+  StartContainerResponse start_res;
+  status = StartContainerHandler(start_req, start_res);
+  if (status != crow::status::OK) {
+    res.set_message(start_res.message());
+    LOG(ERROR) << "启动 necessi 容器失败: " << start_res.message();
+    return status;
+  }
+
+  return crow::status::OK;
+}
+
 void Server::RegisterWorkstationAPI() {
   CROW_ROUTE((*app_), "/api/workstations")
   ([this] {
@@ -128,6 +226,15 @@ void Server::RegisterWorkstationAPI() {
             req, [this](const DeleteWorkstationRequest &req,
                         DeleteWorkstationResponse &res) {
               return DeleteWorkstationHandler(req, res);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/workstation/update")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<UpdateNecessiRequest, UpdateNecessiResponse>(
+            req, [this](const UpdateNecessiRequest &req,
+                        UpdateNecessiResponse &res) {
+              return UpdateNecessiHandler(req, res);
             });
       });
 }
