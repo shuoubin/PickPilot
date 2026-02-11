@@ -578,15 +578,15 @@
     },
     {
       "node_name": "planning_node",
-      "param_key": "fenbaotai_size_threshold",
+      "param_key": "outside_mask_threshold",
       "can_modify": true,
       "description": "",
-      "param_type": 1,
-      "param_value": "420.0"
+      "param_type": 2,
+      "param_value": "20000"
     },
     {
       "node_name": "visualization_node",
-      "param_key": "ws_port",
+      "param_key": "backend_port",
       "can_modify": true,
       "description": "",
       "param_type": 2,
@@ -607,6 +607,22 @@
       "description": "",
       "param_type": 2,
       "param_value": "18082"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "plc_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9913"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "robot_server_port",
+      "can_modify": true,
+      "description": "",
+      "param_type": 2,
+      "param_value": "9914"
     },
     {
       "node_name": "hand_eye_calibration_node",

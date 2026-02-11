@@ -3,10 +3,20 @@ export interface WorkstationInfo {
   name: string;
   description: string;
   server_id: string;
-  watchdog_port: number;
-  visualization_port: number;
-  control_robot_server_port: number;
-  control_plc_server_port: number;
-  receive_weight_server_port: number;
-  send_weight_server_port: number;
+}
+
+export interface Param {
+  node_name: string;
+  key: string;
+  value: string;
+  type: number;
+}
+
+export interface CreateWorkstationRequest {
+  name: string;
+  description: string;
+  server_id: string;
+  params: Param[];
+  envs: string[];
+  config_json?: string;
 }

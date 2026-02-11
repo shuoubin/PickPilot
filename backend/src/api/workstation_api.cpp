@@ -28,45 +28,18 @@ bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
 const std::string k_watchdog_node = "watchdog_node";
 const std::string k_visualization_node = "visualization_node";
 const std::string k_control_node = "control_node";
-const std::string k_backend_port = "backend_port";
-const std::string k_ws_port = "ws_port";
-const std::string k_robot_server_port = "robot_semi_control.robot_server_port";
-const std::string k_plc_server_port = "robot_semi_control.plc_server_port";
-const std::string k_receive_weight_server_port = "receive_weight_server_port";
-const std::string k_send_weight_server_port = "send_weight_server_port";
 
 void ProcessWorkstationParameter(
     std::vector<Parameter> &parameters,
     const std::vector<std::pair<std::string, std::string>> &parameter_format,
     const CreateWorkstationRequest &req) {
   for (auto &parameter : parameters) {
-    if (parameter.node_name == k_watchdog_node) {
-      if (parameter.param_key == k_backend_port) {
-        parameter.param_value = std::to_string(req.watchdog_port());
-        continue;
-      }
-    } else if (parameter.node_name == k_visualization_node) {
-      if (parameter.param_key == k_ws_port) {
-        parameter.param_value = std::to_string(req.visualization_port());
-        continue;
-      }
-    } else if (parameter.node_name == k_control_node) {
-      if (parameter.param_key == k_plc_server_port) {
-        parameter.param_value = std::to_string(req.control_plc_server_port());
-        continue;
-      }
-      if (parameter.param_key == k_robot_server_port) {
-        parameter.param_value = std::to_string(req.control_robot_server_port());
-        continue;
-      }
-      if (parameter.param_key == k_receive_weight_server_port) {
-        parameter.param_value =
-            std::to_string(req.receive_weight_server_port());
-        continue;
-      }
-      if (parameter.param_key == k_send_weight_server_port) {
-        parameter.param_value = std::to_string(req.send_weight_server_port());
-        continue;
+    for (const auto &param : req.params()) {
+      if (param.node_name() == parameter.node_name &&
+          param.key() == parameter.param_key) {
+        parameter.param_value = param.value();
+        parameter.param_type = static_cast<ParameterType>(param.type());
+        break;
       }
     }
     for (const auto &[key, value] : parameter_format) {
@@ -98,7 +71,12 @@ crow::status Server::CreateWorkstationHandler(
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
-  if (!LoadWorkstationParameterConfig(parameters)) {
+  if (req.has_config_json() && !req.config_json().empty()) {
+    if (!ParseJsonFromString(req.config_json(), parameters)) {
+      LOG(ERROR) << "解析上传的工作站参数配置失败: " << workstation_id;
+      LoadWorkstationParameterConfig(parameters);
+    }
+  } else if (!LoadWorkstationParameterConfig(parameters)) {
     LOG(ERROR) << "加载工作站参数配置失败: " << workstation_id;
   }
   ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}},

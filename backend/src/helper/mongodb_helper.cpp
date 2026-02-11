@@ -32,7 +32,8 @@ const std::string k_key_ip = "ip";
 const std::string k_key_port = "port";
 const std::string k_key_description = "description";
 
-const std::string k_workstation_server_id = "server_id";
+const std::string k_key_server_id = "server_id";
+const std::string k_key_envs = "envs";
 
 const std::string k_key_container_id = "id";
 const std::string k_key_container_name = "name";
@@ -146,11 +147,8 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
       auto *workstation = response.add_workstations();
       workstation->set_id(doc[k_key_id].get_oid().value.to_string());
       workstation->set_name(doc[k_key_name].get_string());
-      auto it_dscp = doc.find(k_key_description);
-      if (it_dscp != doc.end()) {
-        workstation->set_description(it_dscp->get_string());
-      }
-      workstation->set_server_id(doc[k_workstation_server_id].get_string());
+      workstation->set_server_id(doc[k_key_server_id].get_string());
+      workstation->set_description(doc[k_key_description].get_string());
     }
     return true;
   } catch (const std::exception &e) {
@@ -167,10 +165,16 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     auto db_greenseer = (*client)[k_db_necessi];
     auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
+    auto envs_builder = array{};
+    for (const auto &env : request.envs()) {
+      envs_builder.append(env);
+    }
+
     auto to_insert =
         make_document(kvp(k_key_name, request.name()),
                       kvp(k_key_description, request.description()),
-                      kvp(k_workstation_server_id, request.server_id()));
+                      kvp(k_key_server_id, request.server_id()),
+                      kvp(k_key_envs, envs_builder.view()));
 
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
@@ -216,7 +220,7 @@ int64_t MongodbHelper::CountWorkstationsByServerId(
     auto cl_workstation_info = db_greenseer[k_cl_workstation_info];
 
     return cl_workstation_info.count_documents(
-        make_document(kvp(k_workstation_server_id, server_id)).view());
+        make_document(kvp(k_key_server_id, server_id)).view());
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
     return -1;
@@ -287,7 +291,6 @@ bool MongodbHelper::CreateContainer(const CreateContainerRequest &request,
       LOG(ERROR) << "插入新容器失败:" << request.DebugString();
       return false;
     }
-    response.set_id(result->inserted_id().get_oid().value.to_string());
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();

@@ -89,6 +89,22 @@
       "param_value": "/behavior/log"
     },
     {
+      "node_name": "control_node",
+      "param_key": "device_status_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/device/status"
+    },
+    {
+      "node_name": "control_node",
+      "param_key": "control_connection_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/control/connection"
+    },
+    {
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.image_publisher_topic",
       "can_modify": false,
@@ -207,6 +223,22 @@
       "description": "",
       "param_type": 0,
       "param_value": "/behavior/log"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "device_status_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/device/status"
+    },
+    {
+      "node_name": "watchdog_node",
+      "param_key": "control_connection_topic",
+      "can_modify": false,
+      "description": "",
+      "param_type": 0,
+      "param_value": "/control/connection"
     },
     {
       "node_name": "watchdog_node",
