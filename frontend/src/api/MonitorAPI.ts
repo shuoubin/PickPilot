@@ -1,3 +1,5 @@
+import type { CreateWorkstationRequest } from "../types/workstation";
+
 interface Server {
   name: string;
   ip: string;
@@ -44,13 +46,9 @@ export const deleteServer = async (server: { id: string }) => {
   return response;
 };
 
-interface Workstation {
-  name: string;
-  description: string;
-  serverName: string;
-}
-
-export const createWorkstation = async (workstation: Workstation) => {
+export const createWorkstation = async (
+  workstation: CreateWorkstationRequest,
+) => {
   const response = await fetch("/api/workstation", {
     method: "POST",
     headers: {
