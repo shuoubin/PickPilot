@@ -47,3 +47,44 @@ h1 {
     background-color: #f9f9f9;
   }
 }
+
+/* ========================================
+   手机端适配 - 仅在屏幕宽度 ≤ 768px 时生效
+   使用 !important 覆盖 inline style 的 minWidth
+   ======================================== */
+@media (max-width: 768px) {
+  /* 覆盖 Layout 的 minWidth: 800px */
+  .ant-layout {
+    min-width: auto !important;
+  }
+
+  /* 覆盖 Collapse 的 minWidth: 700px */
+  .ant-collapse {
+    min-width: auto !important;
+  }
+
+  /* 表格允许横向滚动 */
+  .ant-table-wrapper {
+    overflow-x: auto;
+  }
+
+  /* Drawer 在手机端全屏宽度 */
+  .ant-drawer-content-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Drawer 内的表单垂直堆叠 */
+  .ant-drawer-body .ant-row {
+    flex-direction: column;
+  }
+
+  .ant-drawer-body .ant-col {
+    max-width: 100% !important;
+    flex: 0 0 100% !important;
+  }
+
+  .ant-drawer-body .ant-select {
+    width: 100% !important;
+  }
+}
