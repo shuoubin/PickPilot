@@ -118,7 +118,7 @@ release:
       release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
         --assets-link "{\"name\":\"${PACKAGE_NAME}.tar.gz\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.tar.gz\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"${PACKAGE_NAME}.sha256\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.sha256\",\"link_type\":\"package\"}" \
-        --assets-link "{\"name\":\"robot-manager:${VERSION}\",\"url\":\"${CI_REGISTRY_IMAGE}/robot-manager:${VERSION}\",\"link_type\":\"image\"}" \
-        --assets-link "{\"name\":\"agent-node:${VERSION}\",\"url\":\"${CI_REGISTRY_IMAGE}/agent-node:${VERSION}\",\"link_type\":\"image\"}"
+        --assets-link "{\"name\":\"robot-manager:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/-/container_registry?search=robot-manager\",\"link_type\":\"image\"}" \
+        --assets-link "{\"name\":\"agent-node:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/-/container_registry?search=agent-node\",\"link_type\":\"image\"}"
   rules:
     - if: $CI_COMMIT_TAG && '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
