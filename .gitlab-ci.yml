@@ -40,7 +40,7 @@ build-and-check:
   artifacts:
     name: "build-${CI_COMMIT_SHA}"
     paths:
-      - build/
+      - bin/
       - public/
     expire_in: 1 day
   rules:
