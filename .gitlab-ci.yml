@@ -2,6 +2,9 @@
 # https://docs.gitlab.com/ee/ci/yaml/workflow.html#switch-between-branch-pipelines-and-merge-request-pipelines
 workflow:
   rules:
+    # trigger pipeline when commit tag pushed
+    - if: $CI_COMMIT_TAG
+      when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web" # we can also trigger on web UI
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
@@ -9,6 +12,8 @@ workflow:
 
 stages:
   - build-and-check
+  - package
+  - publish
 
 # run build and trunk check in pipeline
 build-and-check:
@@ -32,11 +37,37 @@ build-and-check:
     - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     - cmake --build build -- -j$(nproc)
     - echo "Starting frontend building..."
-    - cd frontend
-    - npm install
-    - npm run build
-    - cd ..
+    - npm --prefix frontend ci
+    - npm --prefix frontend run build
     - echo "Starting Trunk checks..."
     - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
+
+# tag 时构建并打包产物
+package-artifacts:
+  stage: package
+  tags:
+    - build
+  image: $CI_REGISTRY_IMAGE/base:dev
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+  script:
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build -- -j$(nproc)
+    - npm --prefix frontend ci
+    - npm --prefix frontend run build
+    - mkdir -p release/bin release/frontend
+    - cp -r build/* release/bin/
+    - cp -r public/* release/public/
+    - tar -czf "greenseer-${CI_COMMIT_TAG}.tar.gz" -C release .
+    - sha256sum "greenseer-${CI_COMMIT_TAG}.tar.gz" > "greenseer-${CI_COMMIT_TAG}.sha256"
+  artifacts:
+    name: "greenseer-${CI_COMMIT_TAG}"
+    paths:
+      - "greenseer-${CI_COMMIT_TAG}.tar.gz"
+      - "greenseer-${CI_COMMIT_TAG}.sha256"
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_TAG
