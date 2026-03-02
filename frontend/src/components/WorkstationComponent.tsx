@@ -9,23 +9,39 @@ import {
   Space,
   Modal,
   Input,
+  Badge,
 } from "antd";
 import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { deleteWorkstation, updateNecessi } from "../api/MonitorAPI";
+import {
+  deleteContainer,
+  deleteWorkstation,
+  restartContainer,
+  startContainer,
+  stopContainer,
+  updateNecessi,
+} from "../api/MonitorAPI";
 import { useMonitor } from "../context/MonitorContext";
+import {
+  ContainerStatus,
+  ConvertToContainerStatus,
+  type ContainerInfo,
+} from "../types/container";
 
 interface WorkstationDisplayInfo extends WorkstationInfo {
   serverName: string;
   serverIp: string;
+  imageVersion?: string;
+  status?: ContainerStatus;
 }
 
 const WorkstationComponent: React.FC = () => {
   const {
     workstations: rawWorkstations,
+    containers,
     isWorkstationPending: isPending,
     workstationError: error,
     servers,
@@ -47,9 +63,18 @@ const WorkstationComponent: React.FC = () => {
   const serverMap = new Map(
     servers.map((s) => [s.id, { name: s.name, ip: s.ip }]),
   );
+  const containerMap = new Map(containers.map((c) => [c.workstation_id, c]));
   const workstations: WorkstationDisplayInfo[] = rawWorkstations.map((w) => {
     const server = serverMap.get(w.server_id);
-    return { ...w, serverName: server?.name ?? "", serverIp: server?.ip ?? "" };
+    const container = containerMap.get(w.id);
+    return {
+      ...w,
+      serverName: server?.name ?? "",
+      serverIp: server?.ip ?? "",
+      container: container,
+      imageVersion: container?.image ?? "",
+      status: container?.status ?? ContainerStatus.UNSPECIFIED,
+    };
   });
 
   return (
@@ -79,6 +104,18 @@ const WorkstationLists = ({
       },
     },
     { title: "服务器名称", dataIndex: "serverName", key: "serverName" },
+    { title: "镜像版本", dataIndex: "imageVersion", key: "imageVersion" },
+    {
+      title: "状态",
+      dataIndex: "status",
+      key: "status",
+      render: (status: ContainerStatus) => (
+        <Badge
+          status={status == ContainerStatus.RUNNING ? "success" : "error"}
+          text={ConvertToContainerStatus(status)}
+        />
+      ),
+    },
     {
       title: "操作",
       key: "action",
@@ -106,6 +143,54 @@ const WorkstationActionButtons = ({
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [version, setVersion] = useState<string>("");
+
+  const startContainerMutation = useMutation({
+    mutationFn: startContainer,
+    onSuccess: () => {
+      message.success("启动容器成功");
+    },
+    onError: (error) => {
+      console.error("启动容器失败:", error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
+
+  const stopContainerMutation = useMutation({
+    mutationFn: stopContainer,
+    onSuccess: () => {
+      message.success("停止容器成功");
+    },
+    onError: (error) => {
+      message.error("停止容器失败: " + error.message);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
+
+  const restartContainerMutation = useMutation({
+    mutationFn: restartContainer,
+    onSuccess: () => {
+      message.success("重启容器成功");
+    },
+    onError: (error) => {
+      message.error("重启容器失败: " + error.message);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
+
+  const deleteContainerMutation = useMutation({
+    mutationFn: deleteContainer,
+    onSuccess: () => {
+      message.success("删除容器成功");
+    },
+    onError: (error) => {
+      message.error("删除容器失败: " + error.message);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+  });
 
   const updateMutation = useMutation({
     mutationFn: updateNecessi,
@@ -142,8 +227,72 @@ const WorkstationActionButtons = ({
     });
   };
 
+  const containerActionButtons = () => {
+    if (!workstation.container) {
+      return <></>;
+    }
+    const container: ContainerInfo = workstation.container;
+    const isPending =
+      startContainerMutation.isPending ||
+      stopContainerMutation.isPending ||
+      restartContainerMutation.isPending ||
+      deleteContainerMutation.isPending;
+
+    return (
+      <>
+        <Button
+          type="primary"
+          loading={isPending}
+          onClick={() => {
+            startContainerMutation.mutate({
+              id: container.id,
+              workstation_id: workstation.id,
+            });
+          }}
+        >
+          启动
+        </Button>
+        <Button
+          type="link"
+          loading={isPending}
+          onClick={() => {
+            stopContainerMutation.mutate({
+              id: container.id,
+              workstation_id: workstation.id,
+            });
+          }}
+        >
+          停止
+        </Button>
+        <Button
+          type="link"
+          loading={isPending}
+          onClick={() => {
+            restartContainerMutation.mutate({
+              id: container.id,
+              workstation_id: workstation.id,
+            });
+          }}
+        >
+          重启
+        </Button>
+        <DeleteConfirmComponent
+          loading={isPending}
+          confirm={() => {
+            deleteContainerMutation.mutate({
+              id: container.id,
+              workstation_id: workstation.id,
+            });
+          }}
+          label="删除容器"
+        ></DeleteConfirmComponent>
+      </>
+    );
+  };
+
   return (
     <Space>
+      {containerActionButtons()}
       <Button
         type="link"
         onClick={() => {
@@ -154,10 +303,12 @@ const WorkstationActionButtons = ({
       >
         更新
       </Button>
+
       <DeleteConfirmComponent
         confirm={() => {
           deleteMutation.mutate({ id: workstation.id });
         }}
+        label="删除工作站"
       ></DeleteConfirmComponent>
 
       <Modal

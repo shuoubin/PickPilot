@@ -6,6 +6,7 @@ export const ContainerStatus = {
   PAUSED: 5,
   EXITED: 6,
   DEAD: 7,
+  UNSPECIFIED: 0,
 } as const;
 
 export function ConvertToContainerStatus(num: number) {
