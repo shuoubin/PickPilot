@@ -18,8 +18,7 @@ stages:
 build-and-check:
   stage: build-and-check
   tags:
-    - build
-    - check
+    - build-and-check
   image: $CI_REGISTRY_IMAGE/base:dev
   cache:
     - key:
@@ -53,8 +52,7 @@ build-and-check:
 package-and-upload:
   stage: package-and-upload
   tags:
-    - package
-    - upload
+    - build
   image: registry.gitlab.com/gitlab-org/release-cli:latest
   needs:
     - job: build-and-check
