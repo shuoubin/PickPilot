@@ -58,7 +58,7 @@ package-artifacts:
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build
-    - mkdir -p release/bin release/frontend
+    - mkdir -p release/bin release/public
     - cp -r build/* release/bin/
     - cp -r public/* release/public/
     - tar -czf "greenseer-${CI_COMMIT_TAG}.tar.gz" -C release .
