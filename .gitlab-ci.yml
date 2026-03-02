@@ -77,7 +77,7 @@ publish-artifacts:
   stage: publish
   tags:
     - build
-  image: curlimages/curl:8.6.0
+  image: $CI_REGISTRY_IMAGE/base:dev
   needs:
     - job: package-artifacts
       artifacts: true
