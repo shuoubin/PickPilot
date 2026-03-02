@@ -10,8 +10,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 WORKDIR /app
 
 # 安装 libcurl4 依赖
+# trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libcurl4=7.81.0-1ubuntu1.21 \
+    libcurl4 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

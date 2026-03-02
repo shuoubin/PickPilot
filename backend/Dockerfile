@@ -9,8 +9,9 @@ FROM registry.jihulab.com/yincheng/greenseer/base:ubuntu_22.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 # 安装 libssl3 依赖
+# trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libssl3=3.0.2-0ubuntu1.20 \
+    libssl3 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
