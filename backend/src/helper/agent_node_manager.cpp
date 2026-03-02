@@ -50,6 +50,41 @@ ServerState AgentNodeManager::GetAgentNodeStatus(const std::string &server_id) {
   return it_server->second->status;
 }
 
+ServerDiskInfo AgentNodeManager::GetServerDiskInfo(
+    const std::string &server_id) {
+  ServerDiskInfo info;
+  const std::lock_guard lg_server(*mt_server_);
+  auto it_server = server_id_to_agent_node_.find(server_id);
+  if (it_server != server_id_to_agent_node_.end()) {
+    info.total_bytes = it_server->second->disk_total_bytes;
+    info.used_bytes = it_server->second->disk_used_bytes;
+    info.threshold_percent = it_server->second->disk_threshold_percent;
+
+    if (info.total_bytes > 0) {
+      info.usage_percent = static_cast<double>(info.used_bytes) /
+                           static_cast<double>(info.total_bytes);
+    } else {
+      info.usage_percent = 0.0;
+    }
+  } else {
+    // 默认值，显式设置以防万一
+    info.total_bytes = 0;
+    info.used_bytes = 0;
+    info.usage_percent = 0.0;
+    info.threshold_percent = 0.8;
+  }
+  return info;
+}
+
+void AgentNodeManager::SetServerThreshold(const std::string &server_id,
+                                          double threshold_percent) {
+  const std::lock_guard lg_server(*mt_server_);
+  auto it_server = server_id_to_agent_node_.find(server_id);
+  if (it_server != server_id_to_agent_node_.end()) {
+    it_server->second->disk_threshold_percent = threshold_percent;
+  }
+}
+
 /**
  * @brief 获取容器状态
  * 获取容器状态，如果容器不存在，则返回未指定状态
@@ -133,6 +168,12 @@ void AgentNodeManager::RefreshStatus() {
         &response);
     agent_node_info->status =
         status.ok() ? response.status() : ServerState::SERVER_STATE_OFFLINE;
+
+    if (status.ok()) {
+      agent_node_info->disk_total_bytes = response.disk_total_bytes();
+      agent_node_info->disk_used_bytes = response.disk_used_bytes();
+    }
+
     if (agent_node_info->status != ServerState::SERVER_STATE_ONLINE) {
       LOG(INFO) << "代理节点离线: " << server_id;
       continue;

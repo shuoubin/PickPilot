@@ -1,4 +1,10 @@
+import type {
+  DeleteServerRequest,
+  DeleteServerResponse,
+  UpdateServerRequest,
+} from "../types/server";
 import type { CreateWorkstationRequest } from "../types/workstation";
+import type { GetWorkstationResponse } from "../types/workstation";
 
 interface Server {
   name: string;
@@ -27,23 +33,43 @@ export const createServer = async (server: Server) => {
   return response;
 };
 
-export const deleteServer = async (server: { id: string }) => {
+export const deleteServer = async (
+  req: DeleteServerRequest,
+): Promise<DeleteServerResponse> => {
   const response = await fetch("/api/server/delete", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(server),
+    body: JSON.stringify(req),
   });
-
   if (!response.ok) {
-    const message: string = (
-      await (response.json() as Promise<{ message: string }>)
-    ).message;
-    throw new Error(message);
+    if (response.status === 409) {
+      const data = await response.json();
+      throw new Error(data.message || "删除失败");
+    }
+    throw new Error("删除失败");
   }
+  return {};
+};
 
-  return response;
+export const updateServer = async (req: UpdateServerRequest): Promise<void> => {
+  const response = await fetch("/api/server/update", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    throw new Error("更新失败");
+  }
+};
+
+export const getWorkstations = async (): Promise<GetWorkstationResponse> => {
+  const response = await fetch("/api/workstations");
+  const data = await response.json();
+  return data;
 };
 
 export const createWorkstation = async (

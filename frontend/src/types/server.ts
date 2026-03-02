@@ -23,4 +23,41 @@ export interface ServerInfo {
   port: number;
   status: ServerStatus;
   description: string;
+  disk_total_bytes?: string; // uint64 serialized as string
+  disk_used_bytes?: string; // uint64 serialized as string
+  disk_usage_percent?: number;
+  disk_threshold_percent?: number;
+}
+
+export interface GetServerResponse {
+  servers: ServerInfo[];
+}
+
+export interface CreateServerRequest {
+  name: string;
+  ip: string;
+  port: number;
+  description: string;
+}
+
+export interface CreateServerResponse {
+  id: string;
+  message?: string;
+}
+
+export interface DeleteServerRequest {
+  id: string;
+}
+
+export interface DeleteServerResponse {
+  message?: string;
+}
+
+export interface UpdateServerRequest {
+  id: string;
+  disk_threshold_percent: number;
+}
+
+export interface UpdateServerResponse {
+  message?: string;
 }
