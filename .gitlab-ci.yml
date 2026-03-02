@@ -32,11 +32,11 @@ build-and-check:
     TRUNK_CACHE: $CI_PROJECT_DIR/.trunk_cache
     TRUNK_TELEMETRY: "OFF"
   script:
-    - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
     - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build
+    - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
   artifacts:
     name: "build-${CI_COMMIT_SHA}"
     paths:
