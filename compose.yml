@@ -1,6 +1,6 @@
 services:
   robot-manager:
-    image: registry.jihulab.com/yincheng/greenseer/robot-manager:latest
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager:${VERSION:-latest}
     build:
       context: .
       dockerfile: ./backend/Dockerfile
@@ -34,7 +34,7 @@ services:
     restart: always
 
   agent-node:
-    image: registry.jihulab.com/yincheng/greenseer/agent-node:latest
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node:${VERSION:-latest}
     build:
       context: .
       dockerfile: ./agent/Dockerfile
