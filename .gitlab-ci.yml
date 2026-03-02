@@ -12,8 +12,8 @@ workflow:
 stages:
   - build-and-check
   - package-and-upload
-  - release
   - release-image
+  - release
 
 # run build and trunk check in pipeline
 build-and-check:
