@@ -22,3 +22,7 @@ export interface CreateWorkstationRequest {
   envs: string[];
   config_json?: string;
 }
+
+export interface GetWorkstationResponse {
+  workstations: WorkstationInfo[];
+}

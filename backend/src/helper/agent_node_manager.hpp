@@ -9,9 +9,21 @@
 #include "grpcpp/grpcpp.h"
 
 namespace greenseer {
+
+struct ServerDiskInfo {
+  uint64_t total_bytes = 0;
+  uint64_t used_bytes = 0;
+  double usage_percent = 0.0;
+  double threshold_percent = 0.0;
+};
+
 struct GrpcChannelInfo {
   std::shared_ptr<grpc::Channel> channel;
   ServerState status;
+  uint64_t disk_total_bytes = 0;
+  uint64_t disk_used_bytes = 0;
+  double disk_threshold_percent = 0.8;
+
   template <typename T>
   GrpcChannelInfo(T &&channel, ServerState status)
       : channel(std::forward<T>(channel)), status(status){};
@@ -27,6 +39,12 @@ class AgentNodeManager {
                     int server_port);
   // 获取代理节点状态
   ServerState GetAgentNodeStatus(const std::string &server_id);
+  // 获取磁盘信息和阈值
+  ServerDiskInfo GetServerDiskInfo(const std::string &server_id);
+  // 设置报警阈值
+  void SetServerThreshold(const std::string &server_id,
+                          double threshold_percent);
+
   // 删除代理节点
   void RemoveAgentNode(const std::string &server_id);
 

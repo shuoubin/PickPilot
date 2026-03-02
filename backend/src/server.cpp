@@ -33,6 +33,29 @@ void Server::InitAgentNodes() {
     }
   }
 
+  // 注册 UpdateServerHandler
+  CROW_ROUTE((*app_), "/api/server/update")
+      .methods(crow::HTTPMethod::POST)([&](const crow::request &req) {
+        UpdateServerRequest request;
+        UpdateServerResponse response;
+
+        auto json = crow::json::load(req.body);
+        if (!json) {
+          return crow::response(crow::status::BAD_REQUEST);
+        }
+
+        if (json.has("id")) {
+          request.set_id(json["id"].s());
+        }
+        if (json.has("disk_threshold_percent")) {
+          request.set_disk_threshold_percent(
+              json["disk_threshold_percent"].d());
+        }
+
+        auto status = UpdateServerHandler(request, response);
+        return ResponseMessage(response, status);
+      });
+
   GetWorkstationResponse workstations_response;
   if (mongodb_helper_->ListWorkstations(workstations_response)) {
     for (const auto &workstation : workstations_response.workstations()) {

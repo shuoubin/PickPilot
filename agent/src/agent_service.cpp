@@ -1,5 +1,7 @@
 #include "agent_service.hpp"
 
+#include <sys/statvfs.h>
+
 using grpc::CallbackServerContext;
 using grpc::ServerUnaryReactor;
 using grpc::Status;
@@ -10,6 +12,16 @@ ServerUnaryReactor *AgentServiceImpl::HealthCheck(
     CallbackServerContext *context, const google::protobuf::Empty * /*request*/,
     HealthCheckReponse *response) {
   response->set_status(ServerState::SERVER_STATE_ONLINE);
+
+  struct statvfs stat {};
+  if (statvfs("/", &stat) == 0) {
+    uint64_t const total = stat.f_blocks * stat.f_frsize;
+    uint64_t const available = stat.f_bavail * stat.f_frsize;
+    uint64_t const used = total - available;
+
+    response->set_disk_total_bytes(total);
+    response->set_disk_used_bytes(used);
+  }
 
   ServerUnaryReactor *reactor = context->DefaultReactor();
   reactor->Finish(Status::OK);

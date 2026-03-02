@@ -8,6 +8,8 @@ import "container.proto";
 
 message HealthCheckReponse {
   ServerState status = 1;
+  uint64 disk_total_bytes = 2;
+  uint64 disk_used_bytes = 3;
 }
 
 message ListContainerStateResponse {

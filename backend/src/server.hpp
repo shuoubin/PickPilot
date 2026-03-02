@@ -49,6 +49,8 @@ class Server {
   crow::status ListServerHandler(GetServerResponse &res);
   crow::status CreateServerHandler(const CreateServerRequest &req,
                                    CreateServerResponse &res);
+  crow::status UpdateServerHandler(const UpdateServerRequest &req,
+                                   UpdateServerResponse &res);
   crow::status DeleteServerHandler(const DeleteServerRequest &req,
                                    DeleteServerResponse &res);
 

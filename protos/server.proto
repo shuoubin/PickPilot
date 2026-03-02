@@ -15,10 +15,23 @@ message ServerInfo {
   int32 port = 4;
   optional string description = 5;
   ServerState status = 6;
+  uint64 disk_total_bytes = 7;
+  uint64 disk_used_bytes = 8;
+  double disk_usage_percent = 9;
+  double disk_threshold_percent = 10;
 }
 
 message GetServerResponse {
   repeated ServerInfo servers = 1;
+}
+
+message UpdateServerRequest {
+  string id = 1;
+  double disk_threshold_percent = 2;
+}
+
+message UpdateServerResponse {
+  optional string message = 1;
 }
 
 message CreateServerRequest {

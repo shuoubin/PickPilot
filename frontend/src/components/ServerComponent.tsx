@@ -1,13 +1,25 @@
 "use client";
-import React from "react";
-import { Alert, Badge, message, Skeleton, Table } from "antd";
+import React, { useState } from "react";
+import {
+  Alert,
+  Badge,
+  message,
+  Skeleton,
+  Table,
+  Progress,
+  Button,
+  Modal,
+  Form,
+  InputNumber,
+} from "antd";
 import type { TableColumnsType } from "antd";
+import { SettingOutlined } from "@ant-design/icons";
 import type { ServerInfo } from "../types/server";
 import { ConvertToServerStatus, ServerStatus } from "../types/server";
 import NewServerComponent from "./NewServerComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { deleteServer } from "../api/MonitorAPI";
+import { deleteServer, updateServer } from "../api/MonitorAPI";
 import { useMonitor } from "../context/MonitorContext";
 
 const ServerComponent: React.FC = () => {
@@ -41,6 +53,10 @@ const ServerComponent: React.FC = () => {
 
 const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
   const queryClient = useQueryClient();
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [currentServer, setCurrentServer] = useState<ServerInfo | null>(null);
+  const [settingsForm] = Form.useForm();
+
   const mutation = useMutation({
     mutationFn: deleteServer,
     onSuccess: () => {
@@ -52,6 +68,58 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["serverData"] }),
   });
+
+  const updateMutation = useMutation({
+    mutationFn: updateServer,
+    onSuccess: () => {
+      message.success("设置更新成功（重启后失效）");
+      setIsSettingsModalOpen(false);
+      settingsForm.resetFields();
+    },
+    onError: (error) => {
+      message.error("设置更新失败: " + error.message);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["serverData"] }),
+  });
+
+  const showSettingsModal = (record: ServerInfo) => {
+    setCurrentServer(record);
+    settingsForm.setFieldsValue({
+      disk_threshold_percent: (record.disk_threshold_percent || 0.8) * 100,
+    });
+    setIsSettingsModalOpen(true);
+  };
+
+  const handleSettingsOk = () => {
+    settingsForm
+      .validateFields()
+      .then((values) => {
+        if (currentServer) {
+          updateMutation.mutate({
+            id: currentServer.id,
+            disk_threshold_percent: values.disk_threshold_percent / 100,
+          });
+        }
+      })
+      .catch((info) => {
+        console.log("Validate Failed:", info);
+      });
+  };
+
+  const handleSettingsCancel = () => {
+    setIsSettingsModalOpen(false);
+  };
+
+  const formatBytes = (bytes?: string) => {
+    if (!bytes) return "0 B";
+    const k = 1024;
+    const sizes = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.floor(Math.log(parseInt(bytes)) / Math.log(k));
+    return (
+      parseFloat((parseInt(bytes) / Math.pow(k, i)).toFixed(2)) + " " + sizes[i]
+    );
+  };
 
   const ServerColumns: TableColumnsType<ServerInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
@@ -70,37 +138,89 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
     },
     { title: "描述", dataIndex: "description", key: "description" },
     {
+      title: "磁盘使用率",
+      key: "disk",
+      render: (_: unknown, record: ServerInfo) => {
+        if (record.status !== ServerStatus.ONLINE) return "-";
+
+        const percent = (record.disk_usage_percent || 0) * 100;
+        const threshold = (record.disk_threshold_percent || 0.8) * 100;
+        const status = percent >= threshold ? "exception" : "normal";
+
+        return (
+          <div style={{ width: 150 }}>
+            <Progress
+              percent={parseFloat(percent.toFixed(1))}
+              status={status}
+              size="small"
+            />
+            <div style={{ fontSize: "12px", color: "#888" }}>
+              {formatBytes(record.disk_used_bytes)} /{" "}
+              {formatBytes(record.disk_total_bytes)}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
       title: "操作",
       key: "action",
-      render: (value) => (
-        <DeleteConfirmComponent
-          confirm={() => {
-            mutation.mutate({ id: value.id });
-          }}
-        ></DeleteConfirmComponent>
+      render: (value, record) => (
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <Button
+            icon={<SettingOutlined />}
+            size="small"
+            onClick={() => showSettingsModal(record)}
+            disabled={record.status !== ServerStatus.ONLINE}
+          />
+          <DeleteConfirmComponent
+            confirm={() => {
+              mutation.mutate({ id: value.id });
+            }}
+          ></DeleteConfirmComponent>
+        </div>
       ),
     },
   ];
 
   return (
-    <Table<ServerInfo>
-      rowKey={(e: ServerInfo) => e.id}
-      columns={ServerColumns}
-      dataSource={servers}
-      footer={() =>
-        mutation.isError ? (
-          <Alert
-            message="Error"
-            description={mutation.error.message}
-            type="error"
-            closable
-            showIcon
-          ></Alert>
-        ) : (
-          <></>
-        )
-      }
-    />
+    <>
+      <Table<ServerInfo>
+        rowKey={(e: ServerInfo) => e.id}
+        columns={ServerColumns}
+        dataSource={servers}
+        footer={() =>
+          mutation.isError ? (
+            <Alert
+              message="Error"
+              description={mutation.error.message}
+              type="error"
+              closable
+              showIcon
+            ></Alert>
+          ) : (
+            <></>
+          )
+        }
+      />
+      <Modal
+        title="设置报警阈值"
+        open={isSettingsModalOpen}
+        onOk={handleSettingsOk}
+        onCancel={handleSettingsCancel}
+      >
+        <Form form={settingsForm} layout="vertical">
+          <Form.Item
+            name="disk_threshold_percent"
+            label="磁盘使用率报警阈值 (%)"
+            extra="设置仅在当前运行期间有效，重启服务后将重置。"
+            rules={[{ required: true, message: "请输入阈值!" }]}
+          >
+            <InputNumber min={1} max={100} style={{ width: "100%" }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
   );
 };
 
