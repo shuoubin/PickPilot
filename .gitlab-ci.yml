@@ -53,7 +53,7 @@ package-and-upload:
   stage: package-and-upload
   tags:
     - build
-  image: curlimages/curl:latest
+  image: $CI_REGISTRY_IMAGE/curlimages/curl:latest
   needs:
     - job: build-and-check
       artifacts: true
