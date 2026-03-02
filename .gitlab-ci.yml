@@ -99,7 +99,7 @@ release-image:
     GIT_DEPTH: 0
     DOCKER_TLS_CERTDIR: ""
   needs:
-    - job: package-and-upload
+    - job: build-and-check
       artifacts: true
   before_script:
     - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
