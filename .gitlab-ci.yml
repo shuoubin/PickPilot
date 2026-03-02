@@ -75,19 +75,6 @@ package-and-upload:
   rules:
     - if: $CI_COMMIT_TAG
 
-release:
-  stage: release
-  image: $CI_REGISTRY_IMAGE/release-cli:latest
-  needs:
-    - job: package-and-upload
-  script:
-    - |
-      release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
-        --assets-link "{\"name\":\"greenseer-${CI_COMMIT_TAG}.tar.gz\",\"url\":\"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer/${CI_COMMIT_TAG}/greenseer-${CI_COMMIT_TAG}.tar.gz\"}" \
-        --assets-link "{\"name\":\"greenseer-${CI_COMMIT_TAG}.sha256\",\"url\":\"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer/${CI_COMMIT_TAG}/greenseer-${CI_COMMIT_TAG}.sha256\"}"
-  rules:
-    - if: $CI_COMMIT_TAG
-
 release-image:
   stage: release-image
   image: $CI_REGISTRY_IMAGE/docker:latest
@@ -108,5 +95,21 @@ release-image:
     - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
     - docker compose build --progress=plain --no-cache robot-manager agent-node
     - docker compose push robot-manager agent-node
+  rules:
+    - if: $CI_COMMIT_TAG
+
+release:
+  stage: release
+  image: $CI_REGISTRY_IMAGE/release-cli:latest
+  needs:
+    - job: package-and-upload
+    - job: release-image
+  script:
+    - |
+      release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
+        --assets-link "{\"name\":\"greenseer-${CI_COMMIT_TAG}.tar.gz\",\"url\":\"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer/${CI_COMMIT_TAG}/greenseer-${CI_COMMIT_TAG}.tar.gz\"}" \
+        --assets-link "{\"name\":\"greenseer-${CI_COMMIT_TAG}.sha256\",\"url\":\"${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer/${CI_COMMIT_TAG}/greenseer-${CI_COMMIT_TAG}.sha256\"}" \
+        --assets-link "{\"name\":\"robot-manager:${CI_COMMIT_TAG}\",\"url\":\"${CI_PROJECT_URL}/-/packages/container/robot-manager/${CI_COMMIT_TAG}\"}" \
+        --assets-link "{\"name\":\"agent-node:${CI_COMMIT_TAG}\",\"url\":\"${CI_PROJECT_URL}/-/packages/container/agent-node/${CI_COMMIT_TAG}\"}"
   rules:
     - if: $CI_COMMIT_TAG
