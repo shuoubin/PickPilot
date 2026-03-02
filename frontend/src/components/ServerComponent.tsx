@@ -68,7 +68,6 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
         />
       ),
     },
-    { title: "描述", dataIndex: "description", key: "description" },
     {
       title: "操作",
       key: "action",
@@ -80,6 +79,7 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
         ></DeleteConfirmComponent>
       ),
     },
+    { title: "描述", dataIndex: "description", key: "description" },
   ];
 
   return (

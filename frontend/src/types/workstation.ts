@@ -1,9 +1,12 @@
+import type { ContainerInfo } from "./container";
+
 export interface WorkstationInfo {
   id: string;
   name: string;
   description: string;
   server_id: string;
   app_link: string;
+  container?: ContainerInfo;
 }
 
 export interface Param {

@@ -4,7 +4,6 @@ import { CaretRightOutlined } from "@ant-design/icons";
 import { Collapse, theme } from "antd";
 import ServerComponent from "./ServerComponent";
 import WorkstationComponent from "./WorkstationComponent";
-import ContainerComponent from "./ContainerComponent";
 
 const CollapseComponent: React.FC = () => {
   const { token } = theme.useToken();
@@ -37,13 +36,6 @@ const CollapseComponent: React.FC = () => {
           key: "2",
           label: "工作站",
           children: <WorkstationComponent />,
-          style: panelStyle,
-        },
-        {
-          id: "container",
-          key: "3",
-          label: "容器",
-          children: <ContainerComponent />,
           style: panelStyle,
         },
       ]}

@@ -14,11 +14,15 @@ const defaultCancel: PopconfirmProps["onCancel"] = () => {
 type DeleteConfirmComponentProps = {
   confirm?: PopconfirmProps["onConfirm"] | null;
   cancel?: PopconfirmProps["onCancel"] | null;
+  label?: string;
+  loading?: boolean;
 };
 
 const DeleteConfirmComponent: React.FC<DeleteConfirmComponentProps> = ({
   confirm,
   cancel,
+  label = "删除",
+  loading = false,
 }) => (
   <Popconfirm
     title="删除确认"
@@ -28,7 +32,9 @@ const DeleteConfirmComponent: React.FC<DeleteConfirmComponentProps> = ({
     okText="是"
     cancelText="否"
   >
-    <Button danger>删除</Button>
+    <Button danger loading={loading}>
+      {label}
+    </Button>
   </Popconfirm>
 );
 
