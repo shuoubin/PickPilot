@@ -18,7 +18,7 @@ stages:
 build-and-check:
   stage: build-and-check
   tags:
-    - build-and-check
+    - build
   image: $CI_REGISTRY_IMAGE/base:dev
   cache:
     - key:
