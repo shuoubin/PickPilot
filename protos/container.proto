@@ -43,8 +43,7 @@ message CreateContainerRequest {
   int32 memory = 7;
   string workstation_id = 8;
   NetworkMode network = 9;
-  string runtime = 10;
-  string gpus = 11;
+  string gpus = 10;
 }
 
 message CreateContainerResponse {
