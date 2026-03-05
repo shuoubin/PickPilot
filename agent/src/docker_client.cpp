@@ -301,14 +301,8 @@ void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
   host_config["Memory"] = container_info.memory() * kMB;
   host_config["NetworkMode"] =
       NetworkEnumModeToString(container_info.network());
-  if (!container_info.runtime().empty()) {
-    host_config["Runtime"] = container_info.runtime();
-  }
   // 设置NVIDIA GPU支持
-  if (!container_info.runtime().empty() &&
-      container_info.runtime() == "nvidia" && !container_info.gpus().empty() &&
-      container_info.gpus() == "all") {
-    // 当runtime为"nvidia"且gpus为"all"时，设置DeviceRequests以使用所有GPU
+  if (container_info.gpus() == "all") {
     crow::json::wvalue device_request;
     device_request["Driver"] = "";
     device_request["Count"] = -1;
