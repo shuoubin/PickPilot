@@ -1,14 +1,28 @@
 # Only run the pipeline for push and merge requests
 # https://docs.gitlab.com/ee/ci/yaml/workflow.html#switch-between-branch-pipelines-and-merge-request-pipelines
-workflow:
+.tag-rules:
+  rules:
+    - if: $CI_COMMIT_TAG && '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/' # trigger pipeline when commit tag pushed and tag is a valid version(vX.X.X)
+.merge-request-rules:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web" # we can also trigger on web UI
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+
+workflow:
+  rules:
+    - !reference [.tag-rules, rules]
+    - !reference [.merge-request-rules, rules]
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS # if current branch has open merge request, pipeline will be skipped
       when: never
-    - if: $CI_COMMIT_BRANCH
+
+variables:
+  PACKAGE_REGISTRY_URI: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer
+  RUNTIME_VERSION: 1.0.0
 
 stages:
   - build-and-check
+  - package-and-upload
+  - release-image
+  - release
 
 # run build and trunk check in pipeline
 build-and-check:
@@ -28,15 +42,88 @@ build-and-check:
     TRUNK_CACHE: $CI_PROJECT_DIR/.trunk_cache
     TRUNK_TELEMETRY: "OFF"
   script:
-    - echo "Starting CMake building..."
     - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     - cmake --build build -- -j$(nproc)
-    - echo "Starting frontend building..."
-    - cd frontend
-    - npm install
-    - npm run build
-    - cd ..
-    - echo "Starting Trunk checks..."
+    - npm --prefix frontend ci
+    - npm --prefix frontend run build
     - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
+  artifacts:
+    name: "build-${CI_COMMIT_SHA}"
+    paths:
+      - bin/
+      - public/
+    expire_in: 1 day
   rules:
-    - if: $CI_PIPELINE_SOURCE != "schedule"
+    # tag 需要复用产物，所以 tag 必须跑 build-and-check，且 tag 必须是有效版本(vX.X.X)
+    - !reference [.tag-rules, rules]
+    - !reference [.merge-request-rules, rules]
+
+# tag 时发布产物到 Generic Package Registry
+package-and-upload:
+  stage: package-and-upload
+  tags:
+    - build
+  image: $CI_REGISTRY_IMAGE/curlimages/curl:latest
+  needs:
+    - job: build-and-check
+      artifacts: true
+  script:
+    - mkdir -p release/bin release/public
+    - cp -r bin/* release/bin/
+    - cp -r public/* release/public/
+    - export VERSION="${CI_COMMIT_TAG#v}"
+    - export PACKAGE_NAME="greenseer-${VERSION}"
+    - tar -czf "${PACKAGE_NAME}.tar.gz" -C release .
+    - sha256sum "${PACKAGE_NAME}.tar.gz" > "${PACKAGE_NAME}.sha256"
+    - |
+      curl --fail --retry 3 --retry-all-errors --retry-delay 5 --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "${PACKAGE_NAME}.tar.gz" \
+        "${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.tar.gz"
+    - |
+      curl --fail --retry 3 --retry-all-errors --retry-delay 5 --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file "${PACKAGE_NAME}.sha256" \
+        "${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.sha256"
+  rules:
+    - !reference [.tag-rules, rules]
+
+release-image:
+  stage: release-image
+  image: $CI_REGISTRY_IMAGE/docker:latest
+  services:
+    # 启动 Docker 守护进程（需特权模式）
+    - docker:dind
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+    DOCKER_TLS_CERTDIR: ""
+  needs:
+    - job: build-and-check
+      artifacts: true
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - export VERSION="${CI_COMMIT_TAG#v}"
+    - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
+    - export RUNTIME_VERSION="${RUNTIME_VERSION}"
+    - docker compose build --progress=plain --no-cache robot-manager agent-node
+    - docker compose push robot-manager agent-node
+  rules:
+    - !reference [.tag-rules, rules]
+
+release:
+  stage: release
+  image: $CI_REGISTRY_IMAGE/release-cli:latest
+  needs:
+    - job: package-and-upload
+    - job: release-image
+  script:
+    - export VERSION="${CI_COMMIT_TAG#v}"
+    - export PACKAGE_NAME="greenseer-${VERSION}"
+    - |
+      release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
+        --assets-link "{\"name\":\"${PACKAGE_NAME}.tar.gz\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.tar.gz\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"${PACKAGE_NAME}.sha256\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.sha256\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"robot-manager:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=robot-manager\",\"link_type\":\"image\"}" \
+        --assets-link "{\"name\":\"agent-node:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=agent-node\",\"link_type\":\"image\"}"
+  rules:
+    - !reference [.tag-rules, rules]
