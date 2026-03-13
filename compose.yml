@@ -1,9 +1,24 @@
 services:
+  robot-manager-runtime:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager-runtime:${VERSION:-latest}
+    build:
+      context: .
+      dockerfile: ./backend/runtime.Dockerfile
+
+  agent-node-runtime:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime:${VERSION:-latest}
+    build:
+      context: .
+      dockerfile: ./agent/runtime.Dockerfile
+
   robot-manager:
-    image: registry.jihulab.com/yincheng/greenseer/robot-manager:latest
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager:${VERSION:-latest}
     build:
       context: .
       dockerfile: ./backend/Dockerfile
+      args:
+        - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager-runtime
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
     container_name: robot-manager
     ports:
       - 8080:8080
@@ -34,10 +49,13 @@ services:
     restart: always
 
   agent-node:
-    image: registry.jihulab.com/yincheng/greenseer/agent-node:latest
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node:${VERSION:-latest}
     build:
       context: .
       dockerfile: ./agent/Dockerfile
+      args:
+        - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
     container_name: agent-node
     ports:
       - 50051:50051
