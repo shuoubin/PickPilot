@@ -9,10 +9,11 @@ FROM registry.jihulab.com/yincheng/greenseer/base:ubuntu_22.04
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 安装 libssl3 依赖
+# 安装运行期依赖：OpenSSL、libcurl（RobotManager 链接 CURL，见 backend/CMakeLists.txt）
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl3 \
+    libcurl4 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

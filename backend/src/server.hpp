@@ -4,6 +4,7 @@
 #define CROW_STATIC_ENDPOINT "/public/<path>"
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
 
@@ -63,6 +64,13 @@ class Server {
                                         DeleteWorkstationResponse &res);
   crow::status UpdateNecessiHandler(const UpdateNecessiRequest &req,
                                     UpdateNecessiResponse &res);
+  crow::status GetNecessiWatchdogHttpInfo(const std::string &workstation_id,
+                                          std::string &out_ip, uint16_t &port);
+  crow::status QueryProductionCountHandler(
+      const QueryProductionCountRequest &req, ProductionCountResponse &res);
+  crow::status QueryProductionEfficiencyHandler(
+      const QueryProductionEfficiencyRequest &req,
+      ProductionEfficiencyResponse &res);
 
   // Container API
   void RegisterContainerAPI();

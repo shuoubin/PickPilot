@@ -1,9 +1,12 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
+find_package(CURL REQUIRED)
+
 add_executable(RobotManager
     src/main.cpp
     src/server.cpp
     src/helper/agent_node_manager.cpp
+    src/helper/http_client.cpp
     src/helper/mongodb_helper.cpp
     src/api/container_api.cpp
     src/api/workstation_api.cpp
@@ -18,6 +21,7 @@ target_include_directories(RobotManager PRIVATE
     ${CMAKE_BINARY_DIR}
     ${Protobuf_INCLUDE_DIRS}
     ${LIBMONGOCXX_INCLUDE_DIRS}
+    ${CURL_INCLUDE_DIRS}
 )
 
 target_link_directories(RobotManager PRIVATE
@@ -28,6 +32,7 @@ target_link_libraries(RobotManager PRIVATE
     proto_common
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
+    ${CURL_LIBRARIES}
     absl::flags
     absl::flags_parse
     absl::log
