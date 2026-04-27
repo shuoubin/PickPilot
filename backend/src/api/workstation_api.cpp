@@ -1,6 +1,13 @@
+#include <array>
+#include <cstdint>
 #include <cstdlib>
+#include <ctime>
 
 #include "absl/log/log.h"
+#include "google/protobuf/util/json_util.h"
+#include "grab_data_detail.pb.h"
+#include "helper/http_client.hpp"
+#include "necessi_watchdog_bridge.pb.h"
 #include "server.hpp"
 #include "util/json.hpp"
 
@@ -14,6 +21,141 @@ std::string GetEnvWithDefault(const char *key,
     return std::string(env_ptr);
   }
   return default_value;
+}
+
+using google::protobuf::util::JsonParseOptions;
+using google::protobuf::util::JsonPrintOptions;
+using google::protobuf::util::JsonStringToMessage;
+using google::protobuf::util::MessageToJsonString;
+
+JsonPrintOptions NecessiRequestJsonOptions() {
+  JsonPrintOptions opts;
+  opts.preserve_proto_field_names = true;
+  return opts;
+}
+
+// 与 MsToNecessiTimeString 对应：解析 necessi 聚合得到的 hour 字符串。
+bool NecessiHourStringToMs(const std::string &hour_string, int64_t *out_ms) {
+  {
+    struct tm tm_buf {};
+    char *rest = strptime(hour_string.c_str(), "%Y-%m-%d_%H:%M", &tm_buf);
+    if (rest != nullptr && *rest == '\0') {
+      tm_buf.tm_isdst = -1;
+      time_t const epoch_seconds = mktime(&tm_buf);
+      if (epoch_seconds == static_cast<time_t>(-1)) {
+        return false;
+      }
+      *out_ms = static_cast<int64_t>(epoch_seconds) * 1000;
+      return true;
+    }
+  }
+  // Mongo 聚合 bucket 取 current_stamp_str 前 13 字节，形如 YYYY-MM-DD_HH
+  struct tm tm_hour {};
+  char *rest = strptime(hour_string.c_str(), "%Y-%m-%d_%H", &tm_hour);
+  if (rest == nullptr || *rest != '\0') {
+    return false;
+  }
+  tm_hour.tm_isdst = -1;
+  time_t const epoch_seconds = mktime(&tm_hour);
+  if (epoch_seconds == static_cast<time_t>(-1)) {
+    return false;
+  }
+  *out_ms = static_cast<int64_t>(epoch_seconds) * 1000;
+  return true;
+}
+
+void CopyNecessiCountDataToGreenseer(const necessi::ProductionCountData &src,
+                                     ProductionCountResponse *dst) {
+  auto *total = dst->mutable_total_metrics();
+  total->set_release_count(static_cast<uint32_t>(src.release_count()));
+  total->set_failed_count(static_cast<uint32_t>(src.failed_count()));
+  total->set_ng_back_count(static_cast<uint32_t>(src.ng_back_count()));
+  total->set_oversize_back_count(
+      static_cast<uint32_t>(src.oversize_back_count()));
+  total->set_rolling_back(static_cast<uint32_t>(src.rolling_back_count()));
+  dst->clear_hourly_counts();
+  for (const auto &hourly_entry : src.hourly_counts()) {
+    auto *row = dst->add_hourly_counts();
+    int64_t hour_time_ms = 0;
+    if (!hourly_entry.hour().empty() &&
+        !NecessiHourStringToMs(hourly_entry.hour(), &hour_time_ms)) {
+      LOG(WARNING) << "无法解析 necessi hour 字段: " << hourly_entry.hour();
+    }
+    row->set_time_ms(hour_time_ms);
+    auto *hour_metrics = row->mutable_metrics();
+    hour_metrics->set_release_count(
+        static_cast<uint32_t>(hourly_entry.release_count()));
+    hour_metrics->set_failed_count(
+        static_cast<uint32_t>(hourly_entry.failed_count()));
+    hour_metrics->set_ng_back_count(
+        static_cast<uint32_t>(hourly_entry.ng_back_count()));
+    hour_metrics->set_oversize_back_count(
+        static_cast<uint32_t>(hourly_entry.oversize_back_count()));
+    hour_metrics->set_rolling_back(
+        static_cast<uint32_t>(hourly_entry.rolling_back_count()));
+  }
+}
+
+crow::status ParseWatchdogCountHttpJson(const std::string &response_body,
+                                        ProductionCountResponse *res) {
+  WatchdogHttpCountResponse env;
+  JsonParseOptions options;
+  options.ignore_unknown_fields = true;
+  auto const parse_status = JsonStringToMessage(response_body, &env, options);
+  if (!parse_status.ok()) {
+    LOG(ERROR) << "解析产量 API JSON 失败: " << parse_status.ToString();
+    return crow::status::BAD_GATEWAY;
+  }
+  if (!env.success()) {
+    LOG(ERROR) << "Watchdog API 错误: " << env.message();
+    return crow::status::BAD_REQUEST;
+  }
+  CopyNecessiCountDataToGreenseer(env.data(), res);
+  return crow::status::OK;
+}
+
+crow::status ParseWatchdogEfficiencyHttpJson(
+    const std::string &response_body, ProductionEfficiencyResponse *res) {
+  WatchdogHttpEfficiencyResponse env;
+  JsonParseOptions options;
+  options.ignore_unknown_fields = true;
+  auto const parse_status = JsonStringToMessage(response_body, &env, options);
+  if (!parse_status.ok()) {
+    LOG(ERROR) << "解析效率 API JSON 失败: " << parse_status.ToString();
+    return crow::status::BAD_GATEWAY;
+  }
+  if (!env.success()) {
+    LOG(ERROR) << "Watchdog API 错误: " << env.message();
+    return crow::status::BAD_REQUEST;
+  }
+  res->Clear();
+  for (const auto &eff_item : env.data().items()) {
+    auto *out_item = res->add_items();
+    out_item->set_start_time(eff_item.start_time());
+    out_item->set_end_time(eff_item.end_time());
+    out_item->set_release_count(eff_item.release_count());
+    out_item->set_efficiency(static_cast<double>(eff_item.efficiency()));
+  }
+  return crow::status::OK;
+}
+
+// 与前端原 dayjs.format("YYYY-MM-DD_HH:mm") 一致：按本机时区解释
+// instant，再格式化为 necessi QueryCountRequest / QueryEfficiencyRequest
+// 所需的 YYYY-MM-DD_HH:mm 字符串。
+std::string MsToNecessiTimeString(int64_t time_ms) {
+  if (time_ms < 0) {
+    time_ms = 0;
+  }
+  auto const seconds_since_epoch = static_cast<time_t>(time_ms / 1000);
+  struct tm tm_buf {};
+  if (localtime_r(&seconds_since_epoch, &tm_buf) == nullptr) {
+    return {};
+  }
+  std::array<char, 64> buf{};
+  if (strftime(buf.data(), buf.size(), "%Y-%m-%d_%H:%M", &tm_buf) == 0) {
+    return {};
+  }
+  return std::string(buf.data());
 }
 }  // namespace
 
@@ -39,7 +181,6 @@ bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
 }
 
 const std::string k_watchdog_node = "watchdog_node";
-const std::string k_visualization_node = "visualization_node";
 const std::string k_control_node = "control_node";
 
 void ProcessWorkstationParameter(
@@ -202,6 +343,132 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   return crow::status::OK;
 }
 
+crow::status Server::GetNecessiWatchdogHttpInfo(
+    const std::string &workstation_id, std::string &out_ip, uint16_t &port) {
+  WorkstationInfo workstation_info;
+  if (!mongodb_helper_->GetWorkstation(workstation_id, workstation_info)) {
+    LOG(ERROR) << "工位不存在: " << workstation_id;
+    return crow::status::NOT_FOUND;
+  }
+
+  GetServerResponse servers_response;
+  if (!mongodb_helper_->ListServers(servers_response)) {
+    LOG(ERROR) << "获取服务器列表失败";
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  ServerInfo *server_info = nullptr;
+  for (auto &server : *servers_response.mutable_servers()) {
+    if (server.id() == workstation_info.server_id()) {
+      server_info = &server;
+      break;
+    }
+  }
+
+  if (server_info == nullptr) {
+    LOG(ERROR) << "找不到服务器: " << workstation_info.server_id();
+    return crow::status::NOT_FOUND;
+  }
+
+  // necessi watchdog-config.yaml 默认 18082；与 necessi/watchdog/main.py 中
+  // WATCHDOG_BACKEND_PORT 对齐。
+  int watchdog_port = 18082;
+  std::string port_str;
+  bool port_from_db = mongodb_helper_->GetWorkstationParamValue(
+      workstation_id, k_watchdog_node, "backend_port", port_str);
+  if (port_from_db) {
+    try {
+      watchdog_port = std::stoi(port_str);
+    } catch (...) {
+      port_from_db = false;
+    }
+  }
+  if (!port_from_db) {
+    const char *watchdog_port_env = std::getenv("WATCHDOG_BACKEND_PORT");
+    if (watchdog_port_env != nullptr) {
+      try {
+        watchdog_port = std::stoi(watchdog_port_env);
+      } catch (...) {
+      }
+    }
+  }
+
+  out_ip = server_info->ip();
+  port = static_cast<uint16_t>(watchdog_port);
+  return crow::status::OK;
+}
+
+crow::status Server::QueryProductionCountHandler(
+    const QueryProductionCountRequest &req, ProductionCountResponse &res) {
+  std::string host_ip;
+  uint16_t http_port = 0;
+  crow::status const status =
+      GetNecessiWatchdogHttpInfo(req.workstation_id(), host_ip, http_port);
+  if (status != crow::status::OK) {
+    return status;
+  }
+
+  std::string const api_url = "http://" + host_ip + ":" +
+                              std::to_string(http_port) +
+                              "/api/grab_data/counts";
+
+  necessi::QueryCountRequest count_req;
+  count_req.set_start_time(MsToNecessiTimeString(req.start_time_ms()));
+  count_req.set_end_time(MsToNecessiTimeString(req.end_time_ms()));
+  std::string request_body;
+  auto const ser = MessageToJsonString(count_req, &request_body,
+                                       NecessiRequestJsonOptions());
+  if (!ser.ok()) {
+    LOG(ERROR) << "序列化 QueryCountRequest 失败: " << ser.ToString();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  std::string response_body;
+  if (!HttpClient::Post(api_url, request_body, response_body)) {
+    LOG(ERROR) << "调用 watchdog API 失败: " << api_url;
+    return crow::status::BAD_GATEWAY;
+  }
+
+  return ParseWatchdogCountHttpJson(response_body, &res);
+}
+
+crow::status Server::QueryProductionEfficiencyHandler(
+    const QueryProductionEfficiencyRequest &req,
+    ProductionEfficiencyResponse &res) {
+  std::string host_ip;
+  uint16_t http_port = 0;
+  crow::status const status =
+      GetNecessiWatchdogHttpInfo(req.workstation_id(), host_ip, http_port);
+  if (status != crow::status::OK) {
+    return status;
+  }
+
+  std::string const api_url = "http://" + host_ip + ":" +
+                              std::to_string(http_port) +
+                              "/api/grab_data/efficiency";
+
+  int const split = req.efficiency_split() > 0 ? req.efficiency_split() : 5;
+  necessi::QueryEfficiencyRequest eff_req;
+  eff_req.set_start_time(MsToNecessiTimeString(req.start_time_ms()));
+  eff_req.set_end_time(MsToNecessiTimeString(req.end_time_ms()));
+  eff_req.set_efficiency_split(split);
+  std::string request_body;
+  auto const ser =
+      MessageToJsonString(eff_req, &request_body, NecessiRequestJsonOptions());
+  if (!ser.ok()) {
+    LOG(ERROR) << "序列化 QueryEfficiencyRequest 失败: " << ser.ToString();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  std::string response_body;
+  if (!HttpClient::Post(api_url, request_body, response_body)) {
+    LOG(ERROR) << "调用 watchdog API 失败: " << api_url;
+    return crow::status::BAD_GATEWAY;
+  }
+
+  return ParseWatchdogEfficiencyHttpJson(response_body, &res);
+}
+
 void Server::RegisterWorkstationAPI() {
   CROW_ROUTE((*app_), "/api/workstations")
   ([this] {
@@ -235,6 +502,27 @@ void Server::RegisterWorkstationAPI() {
             req, [this](const UpdateNecessiRequest &req,
                         UpdateNecessiResponse &res) {
               return UpdateNecessiHandler(req, res);
+            });
+      });
+
+  // 生产数据查询
+  CROW_ROUTE((*app_), "/api/workstation/production/counts")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<QueryProductionCountRequest,
+                           ProductionCountResponse>(
+            req, [this](const QueryProductionCountRequest &req,
+                        ProductionCountResponse &res) {
+              return QueryProductionCountHandler(req, res);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/workstation/production/efficiency")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<QueryProductionEfficiencyRequest,
+                           ProductionEfficiencyResponse>(
+            req, [this](const QueryProductionEfficiencyRequest &req,
+                        ProductionEfficiencyResponse &res) {
+              return QueryProductionEfficiencyHandler(req, res);
             });
       });
 }

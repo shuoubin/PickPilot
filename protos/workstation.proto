@@ -56,15 +56,15 @@ message UpdateNecessiResponse {
 
 // ---- 生产数据查询 ----
 
-// 查询产量（/counts）
+// 查询产量（watchdog POST /api/grab_data/counts）
 message QueryProductionCountRequest {
   string workstation_id = 1;
-  int64 start_time_ms = 2;  // Unix 毫秒，与转发给 visualization
+  int64 start_time_ms = 2;  // Unix 毫秒，与转发给 necessi
                             // 的墙钟字符串一致（本机 localtime 格式化）
   int64 end_time_ms = 3;
 }
 
-// 查询效率（/efficiency）
+// 查询效率（watchdog POST /api/grab_data/efficiency）
 message QueryProductionEfficiencyRequest {
   string workstation_id = 1;
   int64 start_time_ms = 2;
@@ -81,8 +81,7 @@ message ProductionMetrics {
 }
 
 message HourlyProductionCount {
-  int64 time_ms =
-      1;  // 由 visualization 返回的 hour 字符串解析（本机 localtime）
+  int64 time_ms = 1;  // 由 necessi 返回的 hour 字符串解析（本机 localtime）
   ProductionMetrics metrics = 2;
 }
 

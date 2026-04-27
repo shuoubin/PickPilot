@@ -426,4 +426,33 @@ bool MongodbHelper::UpsertWorkstationParameter(
   }
 }
 
+bool MongodbHelper::GetWorkstationParamValue(const std::string &workstation_id,
+                                             const std::string &node_name,
+                                             const std::string &param_key,
+                                             std::string &out_value) {
+  try {
+    auto client = pool_.acquire();
+    auto database = (*client)[k_db_necessi];
+    auto coll = database[k_cl_workstation_parameter];
+
+    auto filter = make_document(kvp(k_key_workstation_id, workstation_id),
+                                kvp(k_key_node_name, node_name),
+                                kvp(k_key_param_key, param_key));
+    auto result = coll.find_one(filter.view());
+    if (!result) {
+      return false;
+    }
+    auto view = result->view();
+    auto value_it = view.find(k_key_param_value);
+    if (value_it == view.end()) {
+      return false;
+    }
+    out_value = std::string(value_it->get_string().value);
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "查询工位参数失败: " << e.what();
+    return false;
+  }
+}
+
 }  // namespace greenseer
