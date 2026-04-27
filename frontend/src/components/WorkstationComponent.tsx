@@ -15,6 +15,7 @@ import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
+import ProductionDataModal from "./ProductionDataModal";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
@@ -79,8 +80,31 @@ const WorkstationComponent: React.FC = () => {
 
   return (
     <>
+      <BatchQueryButton />
       <WorkstationLists workstations={workstations} />
       <NewWorkstationComponent />
+    </>
+  );
+};
+
+const BatchQueryButton: React.FC = () => {
+  const { workstations } = useMonitor();
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+
+  return (
+    <>
+      <Button
+        type="primary"
+        onClick={() => setIsBatchModalOpen(true)}
+        style={{ marginBottom: 16 }}
+      >
+        一键查询所有工位
+      </Button>
+      <ProductionDataModal
+        workstationIds={workstations.map((w) => w.id)}
+        visible={isBatchModalOpen}
+        onClose={() => setIsBatchModalOpen(false)}
+      />
     </>
   );
 };
