@@ -4,6 +4,10 @@ import type {
   UpdateServerRequest,
 } from "../types/server";
 import type { CreateWorkstationRequest } from "../types/workstation";
+import type {
+  ProductionCountResponse,
+  ProductionEfficiencyResponse,
+} from "../types/production";
 import type { GetWorkstationResponse } from "../types/workstation";
 
 interface Server {
@@ -248,4 +252,48 @@ export const deleteContainer = async (container: {
   }
 
   return response;
+};
+
+// ---- 生产数据查询 ----
+
+export const queryProductionCount = async (
+  workstation_id: string,
+  start_time_ms: number,
+  end_time_ms: number,
+): Promise<ProductionCountResponse> => {
+  const response = await fetch("/api/workstation/production/counts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workstation_id, start_time_ms, end_time_ms }),
+  });
+
+  if (!response.ok) {
+    throw new Error("查询产量数据失败");
+  }
+
+  return response.json() as Promise<ProductionCountResponse>;
+};
+
+export const queryProductionEfficiency = async (
+  workstation_id: string,
+  start_time_ms: number,
+  end_time_ms: number,
+  efficiency_split: number,
+): Promise<ProductionEfficiencyResponse> => {
+  const response = await fetch("/api/workstation/production/efficiency", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workstation_id,
+      start_time_ms,
+      end_time_ms,
+      efficiency_split,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("查询效率数据失败");
+  }
+
+  return response.json() as Promise<ProductionEfficiencyResponse>;
 };
