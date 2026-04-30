@@ -1,0 +1,48 @@
+# Optional bundled MongoDB + health-gated RobotManager startup.
+#
+# Merge with the base compose file:
+#   docker compose -f compose.yml -f compose.mongodb.yml up -d
+#
+# Base-only (external Atlas / self-hosted DB — set MONGO_URI in `.env`):
+#   docker compose -f compose.yml up -d
+
+services:
+  robot-manager:
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  mongodb:
+    image: ${MONGO_IMAGE:-mongo:latest}
+    container_name: mongodb
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          CMD,
+          mongosh,
+          -u,
+          "${MONGO_ROOT_USERNAME:-admin}",
+          -p,
+          "${MONGO_ROOT_PASSWORD:-12345678}",
+          --authenticationDatabase,
+          admin,
+          --quiet,
+          --eval,
+          db.adminCommand('ping').ok,
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    ports:
+      - "${MONGODB_PORT_MAPPING:-27017:27017}"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USERNAME:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-12345678}
+      - MONGO_INITDB_DATABASE=${MONGO_DATABASE:-greenseer}
+    volumes:
+      - mongodb_data:/data/db
+
+volumes:
+  mongodb_data: {}
