@@ -10,6 +10,7 @@ import {
   Modal,
   Input,
   Badge,
+  Collapse,
 } from "antd";
 import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
@@ -242,7 +243,12 @@ const WorkstationActionButtons = ({
   });
 
   const isCurrentActionPending =
-    updateMutation.isPending || deleteMutation.isPending;
+    updateMutation.isPending ||
+    deleteMutation.isPending ||
+    deleteContainerMutation.isPending;
+
+  const anyDeletePending =
+    deleteContainerMutation.isPending || deleteMutation.isPending;
 
   const handleOk = () => {
     updateMutation.mutate({
@@ -300,16 +306,6 @@ const WorkstationActionButtons = ({
         >
           重启
         </Button>
-        <DeleteConfirmComponent
-          loading={isPending}
-          confirm={() => {
-            deleteContainerMutation.mutate({
-              id: container.id,
-              workstation_id: workstation.id,
-            });
-          }}
-          label="删除容器"
-        ></DeleteConfirmComponent>
       </>
     );
   };
@@ -328,12 +324,43 @@ const WorkstationActionButtons = ({
         更新
       </Button>
 
-      <DeleteConfirmComponent
-        confirm={() => {
-          deleteMutation.mutate({ id: workstation.id });
-        }}
-        label="删除工作站"
-      ></DeleteConfirmComponent>
+      <Collapse
+        ghost
+        bordered={false}
+        size="small"
+        defaultActiveKey={[]}
+        items={[
+          {
+            key: "danger",
+            label: "危险操作",
+            children: (
+              <Space direction="vertical" size="small">
+                {workstation.container ? (
+                  <DeleteConfirmComponent
+                    loading={anyDeletePending}
+                    confirm={() => {
+                      const c = workstation.container;
+                      if (!c) return;
+                      deleteContainerMutation.mutate({
+                        id: c.id,
+                        workstation_id: workstation.id,
+                      });
+                    }}
+                    label="删除容器"
+                  />
+                ) : null}
+                <DeleteConfirmComponent
+                  loading={anyDeletePending}
+                  confirm={() => {
+                    deleteMutation.mutate({ id: workstation.id });
+                  }}
+                  label="删除工作站"
+                />
+              </Space>
+            ),
+          },
+        ]}
+      />
 
       <Modal
         title="更新 necessi 服务"
