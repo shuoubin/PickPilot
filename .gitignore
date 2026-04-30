@@ -88,3 +88,6 @@ node_modules/
 
 # DevContainer environment files (user-specific)
 .devcontainer/.env
+
+# Compose / local deployment secrets (see .env.example)
+.env
