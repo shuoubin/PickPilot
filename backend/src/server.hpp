@@ -8,6 +8,7 @@
 #include <memory>
 #include <unordered_map>
 
+#include "agent.pb.h"
 #include "bsoncxx/builder/basic/document.hpp"
 #include "bsoncxx/json.hpp"
 #include "container.pb.h"
@@ -16,6 +17,7 @@
 #include "grpcpp/grpcpp.h"
 #include "helper/agent_node_manager.hpp"
 #include "helper/mongodb_helper.hpp"
+#include "model.pb.h"
 #include "mongocxx/pool.hpp"
 #include "server.pb.h"
 #include "workstation.pb.h"
@@ -23,6 +25,7 @@
 namespace greenseer {
 
 constexpr int kGrpcTimeout = 10;
+constexpr int kGrpcPublishModelTimeoutSeconds = 600;
 
 class Server {
  public:
@@ -71,6 +74,10 @@ class Server {
   crow::status QueryProductionEfficiencyHandler(
       const QueryProductionEfficiencyRequest &req,
       ProductionEfficiencyResponse &res);
+
+  // Model publish (multipart)
+  void RegisterModelAPI();
+  crow::response PublishModelMultipartHandler(const crow::request &req);
 
   // Container API
   void RegisterContainerAPI();

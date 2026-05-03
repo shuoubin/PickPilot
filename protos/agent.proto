@@ -52,6 +52,22 @@ message DeleteContainerResult {
   DeleteContainerResponse response = 2;
 }
 
+// ---- 模型发布（client streaming：首包 meta，后续 data）----
+
+message ModelPublishMeta {
+  string filename = 1;
+}
+
+message ModelPublishChunk {
+  ModelPublishMeta meta = 1;  // 仅首包设置
+  bytes data = 2;             // 首包可为空；后续分包为文件内容
+}
+
+message ModelPublishResult {
+  int32 code = 1;
+  string message = 2;
+}
+
 service Agent {
   rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckReponse) {}
   rpc ListContainerState(google.protobuf.Empty)
@@ -62,4 +78,5 @@ service Agent {
   rpc RestartContainer(RestartContainerRequest)
       returns (RestartContainerResult) {}
   rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
+  rpc PublishModel(stream ModelPublishChunk) returns (ModelPublishResult) {}
 }

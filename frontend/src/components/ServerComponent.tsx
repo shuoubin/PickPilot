@@ -18,6 +18,7 @@ import type { ServerInfo } from "../types/server";
 import { ConvertToServerStatus, ServerStatus } from "../types/server";
 import NewServerComponent from "./NewServerComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
+import PublishModelComponent from "./PublishModelComponent";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteServer, updateServer } from "../api/MonitorAPI";
 import { useMonitor } from "../context/MonitorContext";
@@ -45,6 +46,7 @@ const ServerComponent: React.FC = () => {
 
   return (
     <>
+      <PublishModelComponent />
       <ServerLists servers={data.servers} />
       <NewServerComponent></NewServerComponent>
     </>

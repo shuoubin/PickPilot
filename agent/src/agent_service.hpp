@@ -41,6 +41,10 @@ class AgentServiceImpl final : public Agent::CallbackService {
       grpc::CallbackServerContext *context,
       const DeleteContainerRequest *request,
       DeleteContainerResult *result) override;
+
+  grpc::ServerReadReactor<ModelPublishChunk> *PublishModel(
+      grpc::CallbackServerContext *context,
+      ModelPublishResult *response) override;
 };
 
 }  // namespace greenseer

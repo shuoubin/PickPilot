@@ -69,6 +69,7 @@ void Server::RegisterRouter() {
   RegisterServerAPI();
   RegisterWorkstationAPI();
   RegisterContainerAPI();
+  RegisterModelAPI();
 }
 
 void Server::Start() {

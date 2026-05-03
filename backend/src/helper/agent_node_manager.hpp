@@ -4,6 +4,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 #include "agent.grpc.pb.h"
 #include "grpcpp/grpcpp.h"
@@ -62,6 +63,17 @@ class AgentNodeManager {
   // 获取代理节点 by 工作站ID
   std::shared_ptr<Agent::Stub> GetAgentNodeByWorkstationId(
       const std::string &workstation_id);
+
+  // 获取代理节点 by 服务器（代理节点）ID
+  std::shared_ptr<Agent::Stub> GetAgentNodeByServerId(
+      const std::string &server_id);
+
+  // 单次加锁：已注册且当前状态为 ONLINE 时返回 Stub，否则 nullptr
+  std::shared_ptr<Agent::Stub> GetOnlineAgentStubOrNull(
+      const std::string &server_id);
+
+  // 列出已在控制中心注册的 Agent 对应的服务器 ID（拷贝快照，线程安全）
+  std::vector<std::string> ListRegisteredServerIds();
 
   // 刷新状态
   void RefreshStatus();

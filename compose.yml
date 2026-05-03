@@ -68,5 +68,6 @@ services:
           target: /app/bin/AgentNode
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - ${NECESSI_HOST_PATH:-/data/necessi}/models:/data/necessi/models
     restart: always
 # MongoDB runs only when merging compose.mongodb.yml (see file header there).
