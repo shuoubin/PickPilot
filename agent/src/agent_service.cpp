@@ -1,6 +1,9 @@
 #include "agent_service.hpp"
 
+#include <grpcpp/support/server_callback.h>
 #include <sys/statvfs.h>
+
+#include "model_publish_rpc.hpp"
 
 using grpc::CallbackServerContext;
 using grpc::ServerUnaryReactor;
@@ -92,6 +95,11 @@ ServerUnaryReactor *AgentServiceImpl::DeleteContainer(
   ServerUnaryReactor *reactor = context->DefaultReactor();
   reactor->Finish(Status::OK);
   return reactor;
+}
+
+grpc::ServerReadReactor<ModelPublishChunk> *AgentServiceImpl::PublishModel(
+    grpc::CallbackServerContext * /*context*/, ModelPublishResult *response) {
+  return NewModelPublishReactor(response);
 }
 
 }  // namespace greenseer

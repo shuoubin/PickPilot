@@ -127,18 +127,49 @@ void AgentNodeManager::RemoveWorkstation(const std::string &workstation_id) {
  */
 std::shared_ptr<Agent::Stub> AgentNodeManager::GetAgentNodeByWorkstationId(
     const std::string &workstation_id) {
-  const std::lock_guard lg_workstation(*mt_workstation_);
-  auto it_server_id = workstation_id_to_server_id_.find(workstation_id);
-  if (it_server_id == workstation_id_to_server_id_.end()) {
-    return nullptr;
+  std::string server_id;
+  {
+    const std::lock_guard lg_workstation(*mt_workstation_);
+    auto it_server_id = workstation_id_to_server_id_.find(workstation_id);
+    if (it_server_id == workstation_id_to_server_id_.end()) {
+      return nullptr;
+    }
+    server_id = it_server_id->second;
   }
+  return GetAgentNodeByServerId(server_id);
+}
 
+std::shared_ptr<Agent::Stub> AgentNodeManager::GetAgentNodeByServerId(
+    const std::string &server_id) {
   const std::lock_guard lg_server(*mt_server_);
-  auto it_agent_node = server_id_to_agent_node_.find(it_server_id->second);
+  auto it_agent_node = server_id_to_agent_node_.find(server_id);
   if (it_agent_node == server_id_to_agent_node_.end()) {
     return nullptr;
   }
   return std::make_shared<Agent::Stub>(it_agent_node->second->channel);
+}
+
+std::shared_ptr<Agent::Stub> AgentNodeManager::GetOnlineAgentStubOrNull(
+    const std::string &server_id) {
+  const std::lock_guard lg_server(*mt_server_);
+  auto it_agent_node = server_id_to_agent_node_.find(server_id);
+  if (it_agent_node == server_id_to_agent_node_.end()) {
+    return nullptr;
+  }
+  if (it_agent_node->second->status != ServerState::SERVER_STATE_ONLINE) {
+    return nullptr;
+  }
+  return std::make_shared<Agent::Stub>(it_agent_node->second->channel);
+}
+
+std::vector<std::string> AgentNodeManager::ListRegisteredServerIds() {
+  const std::lock_guard lg_server(*mt_server_);
+  std::vector<std::string> out;
+  out.reserve(server_id_to_agent_node_.size());
+  for (const auto &entry : server_id_to_agent_node_) {
+    out.push_back(entry.first);
+  }
+  return out;
 }
 
 void AgentNodeManager::RemoveAgentNode(const std::string &server_id) {

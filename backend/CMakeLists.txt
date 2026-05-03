@@ -10,6 +10,7 @@ add_executable(RobotManager
     src/helper/mongodb_helper.cpp
     src/api/container_api.cpp
     src/api/workstation_api.cpp
+    src/api/model_api.cpp
     src/api/server_api.cpp
     src/util/timestamp.cpp
     src/util/json.cpp

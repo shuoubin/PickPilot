@@ -9,6 +9,7 @@ import type {
   ProductionEfficiencyResponse,
 } from "../types/production";
 import type { GetWorkstationResponse } from "../types/workstation";
+import type { PublishModelAgentsResponse } from "../types/model";
 
 interface Server {
   name: string;
@@ -296,4 +297,19 @@ export const queryProductionEfficiency = async (
   }
 
   return response.json() as Promise<ProductionEfficiencyResponse>;
+};
+
+export const publishModelToAgents = async (params: {
+  file: File;
+}): Promise<PublishModelAgentsResponse> => {
+  const form = new FormData();
+  form.append("file", params.file);
+  const response = await fetch("/api/model/publish", {
+    method: "POST",
+    body: form,
+  });
+  if (!response.ok) {
+    throw new Error("发布模型失败");
+  }
+  return response.json() as Promise<PublishModelAgentsResponse>;
 };
