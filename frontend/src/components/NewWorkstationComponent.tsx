@@ -26,12 +26,9 @@ interface NewWorkstationFormValues {
   server_id: string;
   ros_domain_id: number;
   app_port: number;
-  watchdog_backend_port: number;
-  visualization_backend_port: number;
+  backend_port: number;
   mongo_db_url: string;
   mongo_db_name: string;
-  watchdog_robot_server_port: number;
-  watchdog_plc_server_port: number;
   config_json?: string;
 }
 
@@ -85,8 +82,7 @@ const NewWorkstationComponent: React.FC = () => {
         envs: [
           `ROS_DOMAIN_ID=${values.ros_domain_id}`,
           `APP_PORT=${values.app_port}`,
-          `WATCHDOG_BACKEND_PORT=${values.watchdog_backend_port}`,
-          `VISUALIZATION_BACKEND_PORT=${values.visualization_backend_port}`,
+          `BACKEND_PORT=${values.backend_port}`,
           `MONGO_DB_URL=${values.mongo_db_url}`,
           `MONGO_DB_NAME=${values.mongo_db_name}`,
         ],
@@ -94,25 +90,7 @@ const NewWorkstationComponent: React.FC = () => {
           {
             node_name: "watchdog_node",
             key: "backend_port",
-            value: values.watchdog_backend_port.toString(),
-            type: 2,
-          },
-          {
-            node_name: "visualization_node",
-            key: "backend_port",
-            value: values.visualization_backend_port.toString(),
-            type: 2,
-          },
-          {
-            node_name: "watchdog_node",
-            key: "robot_server_port",
-            value: values.watchdog_robot_server_port.toString(),
-            type: 2,
-          },
-          {
-            node_name: "watchdog_node",
-            key: "plc_server_port",
-            value: values.watchdog_plc_server_port.toString(),
+            value: values.backend_port.toString(),
             type: 2,
           },
         ],
@@ -187,13 +165,10 @@ const NewWorkstationComponent: React.FC = () => {
           initialValues={{
             ros_domain_id: 200,
             app_port: 5000,
-            watchdog_backend_port: 18010,
-            visualization_backend_port: 18011,
+            backend_port: 18010,
             mongo_db_url:
               "mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0",
             mongo_db_name: "necessi",
-            watchdog_robot_server_port: 9810,
-            watchdog_plc_server_port: 9811,
           }}
         >
           <Row gutter={16}>
@@ -241,36 +216,20 @@ const NewWorkstationComponent: React.FC = () => {
             </Col>
             <Col span={10}>
               <Form.Item
-                name="watchdog_backend_port"
-                label="Watchdog 后端端口"
-                rules={[{ required: true, message: "请输入Watchdog 后端端口" }]}
+                name="backend_port"
+                label="后端端口"
+                rules={[{ required: true, message: "请输入后端端口" }]}
               >
                 <InputNumber
                   min={0}
                   max={65535}
                   style={{ width: "100%" }}
-                  placeholder="请输入Watchdog 后端端口"
+                  placeholder="请输入后端端口"
                 />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={10}>
-              <Form.Item
-                name="visualization_backend_port"
-                label="Visualization 后端端口"
-                rules={[
-                  { required: true, message: "请输入Visualization 后端端口" },
-                ]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入Visualization 后端端口"
-                />
-              </Form.Item>
-            </Col>
             <Col span={10}>
               <Form.Item
                 name="mongo_db_name"
@@ -289,36 +248,6 @@ const NewWorkstationComponent: React.FC = () => {
                 rules={[{ required: true, message: "请输入MONGO_DB_URL" }]}
               >
                 <Input placeholder="请输入MONGO_DB_URL" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={10}>
-              <Form.Item
-                name="watchdog_robot_server_port"
-                label="Watchdog 机器人控制端口"
-                rules={[{ required: true, message: "请输入机器人控制端口" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入机器人控制端口"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
-              <Form.Item
-                name="watchdog_plc_server_port"
-                label="Watchdog PLC控制端口"
-                rules={[{ required: true, message: "请输入PLC控制端口" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入PLC控制端口"
-                />
               </Form.Item>
             </Col>
           </Row>
