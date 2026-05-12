@@ -9,7 +9,6 @@ import {
   Form,
   Input,
   Row,
-  Select,
   Space,
   InputNumber,
   message,
@@ -18,12 +17,12 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createWorkstation } from "../api/MonitorAPI";
 import type { CreateWorkstationRequest } from "../types/workstation";
-import { useMonitor } from "../context/MonitorContext";
 
 interface NewWorkstationFormValues {
   name: string;
   description: string;
-  server_id: string;
+  vip: string;
+  vport: number;
   ros_domain_id: number;
   app_port: number;
   backend_port: number;
@@ -33,7 +32,6 @@ interface NewWorkstationFormValues {
 }
 
 const NewWorkstationComponent: React.FC = () => {
-  const { serverOptions, servers } = useMonitor();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
@@ -57,28 +55,15 @@ const NewWorkstationComponent: React.FC = () => {
     setOpen(false);
   };
 
-  const handleChange = (value: string) => {
-    console.log(`selected ${value}`);
-  };
-
-  const options: {
-    value: string;
-    label: string;
-  }[] = [];
-  serverOptions.forEach((value) => {
-    options.push({ value: value.id, label: value.name });
-  });
-
   const handleSubmit = async () => {
     try {
       const values: NewWorkstationFormValues = await form.validateFields();
-      const selectedServer = servers.find((s) => s.id === values.server_id);
-      const serverIp = selectedServer?.ip ?? "";
       const req: CreateWorkstationRequest = {
         name: values.name,
         description: values.description,
-        server_id: values.server_id,
-        app_link: `http://${serverIp}:${values.app_port}`,
+        vip: values.vip,
+        vport: values.vport,
+        app_link: `http://${values.vip}:${values.app_port}`,
         envs: [
           `ROS_DOMAIN_ID=${values.ros_domain_id}`,
           `APP_PORT=${values.app_port}`,
@@ -163,6 +148,7 @@ const NewWorkstationComponent: React.FC = () => {
           form={form}
           layout="vertical"
           initialValues={{
+            vport: 50051,
             ros_domain_id: 200,
             app_port: 5000,
             backend_port: 18010,
@@ -181,6 +167,56 @@ const NewWorkstationComponent: React.FC = () => {
                 <Input
                   style={{ width: "100%" }}
                   placeholder="请输入工作站名称"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                name="vip"
+                label="VIP"
+                rules={[
+                  { required: true, message: "请输入VIP地址" },
+                  {
+                    validator: (_, value: string | undefined) => {
+                      if (!value) {
+                        return Promise.resolve();
+                      }
+                      const parts = value.split(".");
+                      if (parts.length !== 4) {
+                        return Promise.reject(
+                          new Error("请输入合法的IPv4地址"),
+                        );
+                      }
+                      const isValid = parts.every((part) => {
+                        if (!/^\d+$/.test(part)) {
+                          return false;
+                        }
+                        const num = Number(part);
+                        return num >= 0 && num <= 255;
+                      });
+                      return isValid
+                        ? Promise.resolve()
+                        : Promise.reject(new Error("请输入合法的IPv4地址"));
+                    },
+                  },
+                ]}
+              >
+                <Input style={{ width: "100%" }} placeholder="请输入VIP地址" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={10}>
+              <Form.Item
+                name="vport"
+                label="VPort"
+                rules={[{ required: true, message: "请输入VPort" }]}
+              >
+                <InputNumber
+                  min={0}
+                  max={65535}
+                  style={{ width: "100%" }}
+                  placeholder="请输入VPort"
                 />
               </Form.Item>
             </Col>
@@ -283,21 +319,6 @@ const NewWorkstationComponent: React.FC = () => {
               >
                 <Button icon={<UploadOutlined />}>上传JSON文件</Button>
               </Upload>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={23}>
-              <Form.Item
-                name="server_id"
-                label="服务器"
-                rules={[{ required: true, message: "请选择服务器" }]}
-              >
-                <Select
-                  style={{ width: 200 }}
-                  onChange={handleChange}
-                  options={options}
-                />
-              </Form.Item>
             </Col>
           </Row>
         </Form>

@@ -15,6 +15,7 @@ interface Server {
   name: string;
   ip: string;
   port: number;
+  interface?: string;
   description?: string;
 }
 
@@ -121,7 +122,7 @@ export const updateNecessi = async (data: {
   workstation_id: string;
   version: string;
 }) => {
-  const response = await fetch("/api/workstation/update", {
+  const response = await fetch("/api/necessi/deploy", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
