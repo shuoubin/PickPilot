@@ -21,6 +21,7 @@ export interface ServerInfo {
   name: string;
   ip: string;
   port: number;
+  vip?: string;
   status: ServerStatus;
   description: string;
   disk_total_bytes?: string; // uint64 serialized as string

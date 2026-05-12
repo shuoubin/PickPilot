@@ -40,10 +40,8 @@ export const NetworkMode = {
 } as const;
 
 export interface ContainerInfo {
-  _id: string;
   id: string;
   name: string;
   image: string;
   status: ContainerStatus;
-  workstation_id: string;
 }

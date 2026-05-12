@@ -4,7 +4,8 @@ export interface WorkstationInfo {
   id: string;
   name: string;
   description: string;
-  server_id: string;
+  vip?: string;
+  vport?: number;
   app_link: string;
   container?: ContainerInfo;
 }
@@ -19,7 +20,8 @@ export interface Param {
 export interface CreateWorkstationRequest {
   name: string;
   description: string;
-  server_id: string;
+  vip: string;
+  vport: number;
   app_link: string;
   params: Param[];
   envs: string[];

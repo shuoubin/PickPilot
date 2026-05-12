@@ -127,6 +127,7 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
     { title: "名称", dataIndex: "name", key: "name" },
     { title: "IP", dataIndex: "ip", key: "ip" },
     { title: "端口", dataIndex: "port", key: "port" },
+    { title: "VIP", dataIndex: "vip", key: "vip" },
     {
       title: "状态",
       dataIndex: "status",

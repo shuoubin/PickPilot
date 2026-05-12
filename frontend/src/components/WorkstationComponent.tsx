@@ -34,19 +34,18 @@ import {
 } from "../types/container";
 
 interface WorkstationDisplayInfo extends WorkstationInfo {
-  serverName: string;
-  serverIp: string;
   imageVersion?: string;
   status?: ContainerStatus;
 }
 
+const getContainerIdentifier = (container: ContainerInfo): string =>
+  container.name || container.id;
+
 const WorkstationComponent: React.FC = () => {
   const {
     workstations: rawWorkstations,
-    containers,
     isWorkstationPending: isPending,
     workstationError: error,
-    servers,
   } = useMonitor();
   if (isPending) {
     return <Skeleton active />;
@@ -62,20 +61,11 @@ const WorkstationComponent: React.FC = () => {
     );
   }
 
-  const serverMap = new Map(
-    servers.map((s) => [s.id, { name: s.name, ip: s.ip }]),
-  );
-  const containerMap = new Map(containers.map((c) => [c.workstation_id, c]));
   const workstations: WorkstationDisplayInfo[] = rawWorkstations.map((w) => {
-    const server = serverMap.get(w.server_id);
-    const container = containerMap.get(w.id);
     return {
       ...w,
-      serverName: server?.name ?? "",
-      serverIp: server?.ip ?? "",
-      container: container,
-      imageVersion: container?.image ?? "",
-      status: container?.status ?? ContainerStatus.UNSPECIFIED,
+      imageVersion: w.container?.image ?? "",
+      status: w.container?.status ?? ContainerStatus.UNSPECIFIED,
     };
   });
 
@@ -113,9 +103,9 @@ const BatchQueryButton: React.FC = () => {
 const WorkstationLists = ({
   workstations,
 }: {
-  workstations: WorkstationInfo[];
+  workstations: WorkstationDisplayInfo[];
 }) => {
-  const WorksationColumns: TableColumnsType<WorkstationInfo> = [
+  const WorksationColumns: TableColumnsType<WorkstationDisplayInfo> = [
     {
       title: "名称",
       dataIndex: "name",
@@ -128,7 +118,16 @@ const WorkstationLists = ({
         );
       },
     },
-    { title: "服务器名称", dataIndex: "serverName", key: "serverName" },
+    {
+      title: "虚拟地址",
+      key: "vip",
+      render: (_, record) => {
+        if (!record.vip) {
+          return "-";
+        }
+        return record.vport ? `${record.vip}:${record.vport}` : record.vip;
+      },
+    },
     { title: "镜像版本", dataIndex: "imageVersion", key: "imageVersion" },
     {
       title: "状态",
@@ -152,8 +151,8 @@ const WorkstationLists = ({
   ];
 
   return (
-    <Table<WorkstationInfo>
-      rowKey={(e: WorkstationInfo) => e.id}
+    <Table<WorkstationDisplayInfo>
+      rowKey={(e: WorkstationDisplayInfo) => e.id}
       columns={WorksationColumns}
       dataSource={workstations}
     />
@@ -178,7 +177,7 @@ const WorkstationActionButtons = ({
       console.error("启动容器失败:", error);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
   });
 
   const stopContainerMutation = useMutation({
@@ -190,7 +189,7 @@ const WorkstationActionButtons = ({
       message.error("停止容器失败: " + error.message);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
   });
 
   const restartContainerMutation = useMutation({
@@ -202,7 +201,7 @@ const WorkstationActionButtons = ({
       message.error("重启容器失败: " + error.message);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
   });
 
   const deleteContainerMutation = useMutation({
@@ -214,7 +213,7 @@ const WorkstationActionButtons = ({
       message.error("删除容器失败: " + error.message);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
   });
 
   const updateMutation = useMutation({
@@ -227,7 +226,7 @@ const WorkstationActionButtons = ({
       message.error("更新necessi失败: " + error.message);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["containerData"] }),
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
   });
 
   const deleteMutation = useMutation({
@@ -275,7 +274,7 @@ const WorkstationActionButtons = ({
           loading={isPending}
           onClick={() => {
             startContainerMutation.mutate({
-              id: container.id,
+              id: getContainerIdentifier(container),
               workstation_id: workstation.id,
             });
           }}
@@ -287,7 +286,7 @@ const WorkstationActionButtons = ({
           loading={isPending}
           onClick={() => {
             stopContainerMutation.mutate({
-              id: container.id,
+              id: getContainerIdentifier(container),
               workstation_id: workstation.id,
             });
           }}
@@ -299,7 +298,7 @@ const WorkstationActionButtons = ({
           loading={isPending}
           onClick={() => {
             restartContainerMutation.mutate({
-              id: container.id,
+              id: getContainerIdentifier(container),
               workstation_id: workstation.id,
             });
           }}
@@ -342,7 +341,7 @@ const WorkstationActionButtons = ({
                       const c = workstation.container;
                       if (!c) return;
                       deleteContainerMutation.mutate({
-                        id: c.id,
+                        id: getContainerIdentifier(c),
                         workstation_id: workstation.id,
                       });
                     }}
