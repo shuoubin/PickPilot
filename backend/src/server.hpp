@@ -45,8 +45,10 @@ class Server {
 
   crow::response ResponseMessage(const google::protobuf::Message &message,
                                  int status_code = crow::status::OK);
-  void InitAgentNodes();
   void RegisterRouter();
+
+  std::shared_ptr<Agent::Stub> GetAgentStubForWorkstation(
+      const std::string &workstation_id);
 
   // Server API
   void RegisterServerAPI();

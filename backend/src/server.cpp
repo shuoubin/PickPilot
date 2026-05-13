@@ -19,50 +19,21 @@ Server::Server(const std::string &mongodb_uri, int port)
       true;  // 保留空字段
 }
 
-/**
- * @brief 初始化代理节点
- * 从MongoDB中获取服务器列表，并添加代理节点
- * 从MongoDB中获取工作站列表，并添加工作站
- */
-void Server::InitAgentNodes() {
-  GetServerResponse servers_response;
-  if (mongodb_helper_->ListServers(servers_response)) {
-    for (const auto &server : servers_response.servers()) {
-      agent_node_manager_->AddAgentNode(server.id(), server.ip(),
-                                        server.port());
-    }
+std::shared_ptr<Agent::Stub> Server::GetAgentStubForWorkstation(
+    const std::string &workstation_id) {
+  WorkstationInfo workstation;
+  if (!mongodb_helper_->GetWorkstation(workstation_id, workstation)) {
+    return nullptr;
   }
-
-  // 注册 UpdateServerHandler
-  CROW_ROUTE((*app_), "/api/server/update")
-      .methods(crow::HTTPMethod::POST)([&](const crow::request &req) {
-        UpdateServerRequest request;
-        UpdateServerResponse response;
-
-        auto json = crow::json::load(req.body);
-        if (!json) {
-          return crow::response(crow::status::BAD_REQUEST);
-        }
-
-        if (json.has("id")) {
-          request.set_id(json["id"].s());
-        }
-        if (json.has("disk_threshold_percent")) {
-          request.set_disk_threshold_percent(
-              json["disk_threshold_percent"].d());
-        }
-
-        auto status = UpdateServerHandler(request, response);
-        return ResponseMessage(response, status);
-      });
-
-  GetWorkstationResponse workstations_response;
-  if (mongodb_helper_->ListWorkstations(workstations_response)) {
-    for (const auto &workstation : workstations_response.workstations()) {
-      agent_node_manager_->AddWorkstation(workstation.id(),
-                                          workstation.server_id());
-    }
+  if (workstation.server_id().empty()) {
+    LOG(WARNING) << "工作站缺少 server_id: " << workstation_id;
+    return nullptr;
   }
+  ServerInfo srv;
+  if (!mongodb_helper_->GetServer(workstation.server_id(), srv)) {
+    return nullptr;
+  }
+  return agent_node_manager_->GetStubForServer(srv.id(), srv.ip(), srv.port());
 }
 
 void Server::RegisterRouter() {
@@ -77,9 +48,6 @@ void Server::Start() {
     return;
   }
 
-  InitAgentNodes();
-  agent_node_manager_->Start();
-
   RegisterRouter();
 
   app_->concurrency(k_concurrency).run();
@@ -90,7 +58,6 @@ void Server::Stop() {
     return;
   }
   app_->stop();
-  agent_node_manager_->Stop();
 }
 
 Server::~Server() { Stop(); }

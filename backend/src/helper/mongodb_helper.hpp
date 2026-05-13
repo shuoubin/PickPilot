@@ -21,6 +21,10 @@ class MongodbHelper {
   bool DeleteServer(const DeleteServerRequest &request,
                     DeleteServerResponse &response);
 
+  bool GetServer(const std::string &server_id, ServerInfo &out);
+  bool UpdateServerDiskThreshold(const std::string &server_id,
+                                 double threshold_percent);
+
   bool GetWorkstation(const std::string &workstation_id, WorkstationInfo &info);
   bool ListWorkstations(GetWorkstationResponse &response);
   bool CreateWorkstation(const CreateWorkstationRequest &request,

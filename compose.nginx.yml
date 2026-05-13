@@ -1,0 +1,17 @@
+# Nginx LB 样例（可选，与 robot-manager 同一网络，反代到后端 8080）:
+#   docker compose --profile lb up -d
+# 默认宿主入口 ${ROBOT_MANAGER_LB_HOST_PORT:-8080} → 容器内 8080；无 profile 时不启动 nginx。
+# Horizontal scaling:
+# Scale managers behind an HTTP LB — do not map the same host port to every replica
+# when running multiple managers. Timeouts/body limits: configs/nginx/robot-manager-lb.example.conf
+
+services:
+  robot-manager-nginx:
+    image: ${NGINX_IMAGE:-nginx:alpine}
+    profiles:
+      - lb
+    ports:
+      - "${ROBOT_MANAGER_LB_HOST_PORT:-8080}:8080"
+    volumes:
+      - ./configs/nginx/robot-manager-lb.example.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

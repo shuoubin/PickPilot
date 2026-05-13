@@ -1,4 +1,6 @@
 #include <cmath>
+#include <future>
+#include <vector>
 
 #include "server.hpp"
 
@@ -8,23 +10,50 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
   if (!mongodb_helper_->ListServers(res)) {
     return crow::status::BAD_REQUEST;
   }
-  for (auto &server : *res.mutable_servers()) {
-    server.set_status(agent_node_manager_->GetAgentNodeStatus(server.id()));
+  // TODO(optimize): server 数量 >= 50 或出现线程创建失败时，
+  // 将 std::async 改为有界并发（线程池或分批探测）。
+  std::vector<std::future<ServerLiveStatus>> live_status_futures;
+  live_status_futures.reserve(res.servers_size());
+  for (const auto &server : res.servers()) {
+    auto stub = agent_node_manager_->GetStubForServer(server.id(), server.ip(),
+                                                      server.port());
+    live_status_futures.push_back(std::async(
+        std::launch::async,
+        [this, server_id = server.id(), stub = std::move(stub)]() mutable {
+          if (!stub) {
+            return ServerLiveStatus{};
+          }
+          return agent_node_manager_->FetchServerLiveStateForServer(server_id,
+                                                                    *stub);
+        }));
+  }
 
-    // 填充磁盘信息
-    auto disk_info = agent_node_manager_->GetServerDiskInfo(server.id());
-    server.set_disk_total_bytes(disk_info.total_bytes);
-    server.set_disk_used_bytes(disk_info.used_bytes);
-    server.set_disk_usage_percent(disk_info.usage_percent);
-    server.set_disk_threshold_percent(disk_info.threshold_percent);
+  for (int i = 0; i < res.servers_size(); ++i) {
+    auto *server = res.mutable_servers(i);
+    const double threshold = server->disk_threshold_percent();
+    const auto live_status = live_status_futures[i].get();
+    server->set_status(live_status.state);
+    server->set_disk_total_bytes(live_status.disk_total_bytes);
+    server->set_disk_used_bytes(live_status.disk_used_bytes);
+    if (live_status.disk_total_bytes > 0) {
+      server->set_disk_usage_percent(
+          static_cast<double>(live_status.disk_used_bytes) /
+          static_cast<double>(live_status.disk_total_bytes));
+    } else {
+      server->set_disk_usage_percent(0.0);
+    }
+    server->set_disk_threshold_percent(threshold);
   }
   return crow::status::OK;
 }
 
 crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
                                          UpdateServerResponse &res) {
-  agent_node_manager_->SetServerThreshold(req.id(),
-                                          req.disk_threshold_percent());
+  if (!mongodb_helper_->UpdateServerDiskThreshold(
+          req.id(), req.disk_threshold_percent())) {
+    res.set_message("服务器不存在");
+    return crow::status::NOT_FOUND;
+  }
   res.set_message("服务器更新成功");
   return crow::status::OK;
 }
@@ -34,7 +63,6 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
   if (!mongodb_helper_->CreateServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  agent_node_manager_->AddAgentNode(res.id(), req.ip(), req.port());
   return crow::status::CREATED;
 }
 
@@ -47,7 +75,7 @@ crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  agent_node_manager_->RemoveAgentNode(req.id());
+  agent_node_manager_->EvictServerChannel(req.id());
   return crow::status::NO_CONTENT;
 }
 
@@ -74,6 +102,31 @@ void Server::RegisterServerAPI() {
             [this](const DeleteServerRequest &req, DeleteServerResponse &res) {
               return DeleteServerHandler(req, res);
             });
+      });
+
+  CROW_ROUTE((*app_), "/api/server/update")
+      .methods(crow::HTTPMethod::POST)([this](const crow::request &req) {
+        UpdateServerRequest request;
+        UpdateServerResponse response;
+
+        auto json = crow::json::load(req.body);
+        if (!json) {
+          return crow::response(crow::status::BAD_REQUEST);
+        }
+
+        if (json.has("id")) {
+          request.set_id(json["id"].s());
+        }
+        if (request.id().empty()) {
+          return crow::response(crow::status::BAD_REQUEST);
+        }
+        if (json.has("disk_threshold_percent")) {
+          request.set_disk_threshold_percent(
+              json["disk_threshold_percent"].d());
+        }
+
+        auto status = UpdateServerHandler(request, response);
+        return ResponseMessage(response, status);
       });
 }
 
