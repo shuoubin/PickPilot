@@ -31,6 +31,9 @@ const std::string k_key_name = "name";
 const std::string k_key_ip = "ip";
 const std::string k_key_port = "port";
 const std::string k_key_description = "description";
+const std::string k_key_disk_threshold_percent = "disk_threshold_percent";
+
+constexpr double k_default_disk_threshold_percent = 0.8;
 
 const std::string k_key_server_id = "server_id";
 const std::string k_key_envs = "envs";
@@ -80,6 +83,16 @@ bool MongodbHelper::ListServers(GetServerResponse &response) {
       if (it_dscp != doc.end()) {
         server->set_description(it_dscp->get_string());
       }
+      double threshold = k_default_disk_threshold_percent;
+      auto it_th = doc.find(k_key_disk_threshold_percent);
+      if (it_th != doc.end()) {
+        if (it_th->type() == bsoncxx::type::k_double) {
+          threshold = it_th->get_double();
+        } else if (it_th->type() == bsoncxx::type::k_int32) {
+          threshold = static_cast<double>(it_th->get_int32().value);
+        }
+      }
+      server->set_disk_threshold_percent(threshold);
     }
     return true;
   } catch (const std::exception &e) {
@@ -96,9 +109,10 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
     auto db_greenseer = (*client)[k_db_greenseer];
     auto cl_server_info = db_greenseer[k_cl_server_info];
 
-    auto to_insert = make_document(kvp(k_key_name, request.name()),
-                                   kvp(k_key_ip, request.ip()),
-                                   kvp(k_key_port, request.port()));
+    auto to_insert = make_document(
+        kvp(k_key_name, request.name()), kvp(k_key_ip, request.ip()),
+        kvp(k_key_port, request.port()),
+        kvp(k_key_disk_threshold_percent, k_default_disk_threshold_percent));
     auto result = cl_server_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新服务器失败");
@@ -130,6 +144,60 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
       return false;
     }
     return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_server_info = db_greenseer[k_cl_server_info];
+    const auto doc = cl_server_info.find_one(
+        make_document(kvp(k_key_id, bsoncxx::oid(server_id))).view());
+    if (!doc) {
+      return false;
+    }
+    const auto doc_view = doc->view();
+    out.set_id(server_id);
+    out.set_name(doc_view[k_key_name].get_string().value);
+    out.set_ip(doc_view[k_key_ip].get_string().value);
+    out.set_port(doc_view[k_key_port].get_int32());
+    auto it_dscp = doc_view.find(k_key_description);
+    if (it_dscp != doc_view.end()) {
+      out.set_description(it_dscp->get_string().value);
+    }
+    double threshold = k_default_disk_threshold_percent;
+    auto it_th = doc_view.find(k_key_disk_threshold_percent);
+    if (it_th != doc_view.end()) {
+      if (it_th->type() == bsoncxx::type::k_double) {
+        threshold = it_th->get_double();
+      } else if (it_th->type() == bsoncxx::type::k_int32) {
+        threshold = static_cast<double>(it_th->get_int32().value);
+      }
+    }
+    out.set_disk_threshold_percent(threshold);
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::UpdateServerDiskThreshold(const std::string &server_id,
+                                              double threshold_percent) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[k_db_greenseer];
+    auto cl_server_info = db_greenseer[k_cl_server_info];
+    auto filter = make_document(kvp(k_key_id, bsoncxx::oid(server_id))).view();
+    auto update = make_document(kvp(
+        "$set",
+        make_document(kvp(k_key_disk_threshold_percent, threshold_percent))));
+    auto result = cl_server_info.update_one(filter, update.view());
+    return static_cast<bool>(result) && result->matched_count() != 0U;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
     return false;

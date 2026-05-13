@@ -221,7 +221,6 @@ crow::status Server::CreateWorkstationHandler(
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
-  agent_node_manager_->AddWorkstation(workstation_id, req.server_id());
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
@@ -251,7 +250,6 @@ crow::status Server::DeleteWorkstationHandler(
   if (!mongodb_helper_->DeleteWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  agent_node_manager_->RemoveWorkstation(req.id());
   if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
     LOG(ERROR) << "删除工作站参数失败: " << req.id();
   }

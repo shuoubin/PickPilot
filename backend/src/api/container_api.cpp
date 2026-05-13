@@ -1,4 +1,8 @@
+#include <unordered_map>
+#include <vector>
+
 #include "absl/log/log.h"
+#include "google/protobuf/empty.pb.h"
 #include "server.hpp"
 
 using grpc::ClientContext;
@@ -18,10 +22,78 @@ crow::status Server::ListContainerHandler(GetContainerResponse &res) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
-  // 获取容器状态
-  for (auto &container : *res.mutable_containers()) {
-    container.set_status(
-        agent_node_manager_->GetContainerStatus(container.id()));
+  // 先按工作站聚合容器下标，便于后续把同一 server 的容器合并处理。
+  std::unordered_map<std::string, std::vector<int>> ws_to_indices;
+  for (int i = 0; i < res.containers_size(); ++i) {
+    ws_to_indices[res.containers(i).workstation_id()].push_back(i);
+  }
+
+  auto mark_indices_as_unspecified = [&res](const std::vector<int> &indices) {
+    for (const int idx : indices) {
+      res.mutable_containers(idx)->set_status(
+          ContainerState::CONTAINER_STATE_UNSPECIFIED);
+    }
+  };
+
+  std::unordered_map<std::string, std::vector<int>> server_to_indices;
+  // TODO(optimize): workstation >= 100 或 MongoDB 延迟明显上升时，
+  // 引入 BatchGetWorkstations/BatchGetServers 以替代逐条查询。
+  for (const auto &entry : ws_to_indices) {
+    const std::string &ws_id = entry.first;
+    WorkstationInfo workstation;
+    if (!mongodb_helper_->GetWorkstation(ws_id, workstation)) {
+      LOG(WARNING) << "获取工作站失败，无法查询容器状态: " << ws_id;
+      mark_indices_as_unspecified(entry.second);
+      continue;
+    }
+    if (workstation.server_id().empty()) {
+      LOG(WARNING) << "工作站缺少 server_id，无法查询容器状态: " << ws_id;
+      mark_indices_as_unspecified(entry.second);
+      continue;
+    }
+    auto &indices = server_to_indices[workstation.server_id()];
+    indices.insert(indices.end(), entry.second.begin(), entry.second.end());
+  }
+
+  for (const auto &entry : server_to_indices) {
+    const std::string &server_id = entry.first;
+    const auto &indices = entry.second;
+    ServerInfo server;
+    if (!mongodb_helper_->GetServer(server_id, server)) {
+      LOG(WARNING) << "获取服务器失败，无法查询容器状态: " << server_id;
+      mark_indices_as_unspecified(indices);
+      continue;
+    }
+    auto agent_client = agent_node_manager_->GetStubForServer(
+        server.id(), server.ip(), server.port());
+    if (!agent_client) {
+      mark_indices_as_unspecified(indices);
+      continue;
+    }
+
+    grpc::ClientContext list_ctx;
+    list_ctx.set_deadline(std::chrono::system_clock::now() +
+                          std::chrono::seconds(kGrpcTimeout));
+    ListContainerStateResult list_result;
+    const Status rpc_status = agent_client->ListContainerState(
+        &list_ctx, google::protobuf::Empty::default_instance(), &list_result);
+    if (!rpc_status.ok()) {
+      LOG(ERROR) << "获取容器状态失败: " << rpc_status.error_message()
+                 << " server_id: " << server_id;
+      mark_indices_as_unspecified(indices);
+      continue;
+    }
+    std::unordered_map<std::string, ContainerState> id_to_state;
+    for (const auto &info : list_result.response().containers()) {
+      id_to_state[info.id()] = info.status();
+    }
+    for (int const idx : indices) {
+      ContainerInfo *container = res.mutable_containers(idx);
+      auto state_lookup = id_to_state.find(container->id());
+      if (state_lookup != id_to_state.end()) {
+        container->set_status(state_lookup->second);
+      }
+    }
   }
 
   return crow::status::OK;
@@ -29,8 +101,7 @@ crow::status Server::ListContainerHandler(GetContainerResponse &res) {
 
 crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
                                             CreateContainerResponse &res) {
-  auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
+  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
 
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
@@ -67,15 +138,12 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
-  // 刷新代理节点状态
-  agent_node_manager_->RefreshStatus();
   return crow::status::CREATED;
 }
 
 crow::status Server::StartContainerHandler(const StartContainerRequest &req,
                                            StartContainerResponse &res) {
-  auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
+  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
     return crow::status::NOT_FOUND;
@@ -92,39 +160,33 @@ crow::status Server::StartContainerHandler(const StartContainerRequest &req,
   }
   res = result.response();
 
-  // 刷新代理节点状态
-  agent_node_manager_->RefreshStatus();
   return static_cast<crow::status>(result.code());
 }
 
 crow::status Server::StopContainerHandler(const StopContainerRequest &req,
                                           StopContainerResponse &res) {
-  auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
+  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
     return crow::status::NOT_FOUND;
   }
 
-  // 调用代理节点停止容器,如果代理节点调用失败则返回500
-  ClientContext context;
+  auto context = CreateGrpcClientContext();
   StopContainerResult result;
-  const Status status = agent_client->StopContainer(&context, req, &result);
+  const Status status =
+      agent_client->StopContainer(context.get(), req, &result);
   if (!status.ok()) {
     LOG(ERROR) << "停止容器失败: " << status.error_message();
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = result.response();
 
-  // 刷新代理节点状态
-  agent_node_manager_->RefreshStatus();
   return static_cast<crow::status>(result.code());
 }
 
 crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
                                              RestartContainerResponse &res) {
-  auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
+  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
     return crow::status::NOT_FOUND;
@@ -141,15 +203,12 @@ crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
   }
   res = result.response();
 
-  // 刷新代理节点状态
-  agent_node_manager_->RefreshStatus();
   return static_cast<crow::status>(result.code());
 }
 
 crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
                                             DeleteContainerResponse &res) {
-  auto agent_client =
-      agent_node_manager_->GetAgentNodeByWorkstationId(req.workstation_id());
+  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
 
   // 如果代理节点不存在，则返回404
   if (!agent_client) {
@@ -178,7 +237,6 @@ crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
-  agent_node_manager_->RemoveContainerStatus(req.id());
   return crow::status::NO_CONTENT;
 }
 

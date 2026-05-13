@@ -2,6 +2,7 @@
 # Base stack (`compose.yml` only — external DB): set `MONGO_URI`, or set MONGO_HOST / MONGO_ROOT_* / … (see `.env.example`).
 # Bundled MongoDB:
 #   docker compose -f compose.yml -f compose.mongodb.yml ...
+
 services:
   robot-manager-runtime:
     image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager-runtime:${VERSION:-latest}
@@ -25,7 +26,7 @@ services:
         - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
     container_name: robot-manager
     ports:
-      - "${ROBOT_MANAGER_HOST_PORT:-8080}:${ROBOT_MANAGER_APP_PORT:-8080}"
+      - "${ROBOT_MANAGER_HOST_PORT:-8081}:${ROBOT_MANAGER_APP_PORT:-8080}"
     entrypoint:
       - /app/bin/RobotManager
       - --port=${ROBOT_MANAGER_APP_PORT:-8080}

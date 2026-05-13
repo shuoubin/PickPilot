@@ -176,15 +176,29 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
   }
   const TempFileRemove tmp_rm{std::filesystem::path(temp_path)};
 
-  std::vector<std::string> server_ids =
-      agent_node_manager_->ListRegisteredServerIds();
-  std::sort(server_ids.begin(), server_ids.end());
+  GetServerResponse servers_snapshot;
+  if (!mongodb_helper_->ListServers(servers_snapshot)) {
+    LOG(ERROR) << "ListServers 失败（模型分发）";
+    return ResponseMessage(response, crow::status::INTERNAL_SERVER_ERROR);
+  }
 
-  for (std::string const &srv_id : server_ids) {
+  std::vector<const ServerInfo *> sorted;
+  sorted.reserve(static_cast<size_t>(servers_snapshot.servers_size()));
+  for (const auto &server : servers_snapshot.servers()) {
+    sorted.push_back(&server);
+  }
+  std::sort(sorted.begin(), sorted.end(),
+            [](const ServerInfo *lhs, const ServerInfo *rhs) {
+              return lhs->id() < rhs->id();
+            });
+
+  for (const ServerInfo *srv_ptr : sorted) {
     std::shared_ptr<Agent::Stub> const stub_shared =
-        agent_node_manager_->GetOnlineAgentStubOrNull(srv_id);
+        agent_node_manager_->GetOnlineAgentStubOrNull(
+            srv_ptr->id(), srv_ptr->ip(), srv_ptr->port());
     if (!stub_shared) {
-      AppendPublishServerResult(&response, srv_id, false, "代理节点离线");
+      AppendPublishServerResult(&response, srv_ptr->id(), false,
+                                "代理节点离线");
       continue;
     }
 
@@ -193,7 +207,7 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
 
     bool const ok_rpc = agent_result.code() == crow::status::OK;
     AppendPublishServerResult(
-        &response, srv_id, ok_rpc,
+        &response, srv_ptr->id(), ok_rpc,
         agent_result.message().empty()
             ? std::string(
                   ok_rpc ? "ok"
