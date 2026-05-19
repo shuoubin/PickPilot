@@ -11,7 +11,7 @@ class AgentServiceImpl final : public Agent::CallbackService {
   virtual grpc::ServerUnaryReactor *HealthCheck(
       grpc::CallbackServerContext *context,
       const google::protobuf::Empty *request,
-      HealthCheckReponse *response) override;
+      HealthCheckResponse *response) override;
 
   virtual grpc::ServerUnaryReactor *ListContainerState(
       grpc::CallbackServerContext *context,

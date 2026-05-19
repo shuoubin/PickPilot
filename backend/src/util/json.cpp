@@ -10,18 +10,18 @@
 #include "bsoncxx/types.hpp"
 
 namespace greenseer {
-const std::string k_key_params = "params";
+const std::string kKeyParams = "params";
 
-const std::string k_key_node_name = "node_name";
-const std::string k_key_param_key = "param_key";
-const std::string k_key_param_type = "param_type";
-const std::string k_key_param_value = "param_value";
-const std::string k_key_can_modify = "can_modify";
-const std::string k_key_description = "description";
+const std::string kKeyNodeName = "node_name";
+const std::string kKeyParamKey = "param_key";
+const std::string kKeyParamType = "param_type";
+const std::string kKeyParamValue = "param_value";
+const std::string kKeyCanModify = "can_modify";
+const std::string kKeyDescription = "description";
 
-bool ParseJsonFromFile(const std::string &file_path,
+bool ParseJsonFromFile(std::string_view file_path,
                        std::vector<Parameter> &parameters) {
-  std::ifstream file(file_path);
+  std::ifstream file{std::string(file_path)};
   if (!file.is_open()) {
     LOG(ERROR) << "无法打开文件: " << file_path;
     return false;
@@ -40,7 +40,7 @@ bool ParseJsonFromString(const std::string &json_str,
     const bsoncxx::document::view view = doc.view();
 
     // 获取 params 数组
-    auto params_element = view[k_key_params];
+    auto params_element = view[kKeyParams];
     if (params_element.type() != bsoncxx::type::k_array) {
       LOG(ERROR) << "params is not an array";
       return false;
@@ -57,17 +57,15 @@ bool ParseJsonFromString(const std::string &json_str,
       }
 
       const bsoncxx::document::view param_view = param_doc.get_document();
-      const std::string node_name{
-          param_view[k_key_node_name].get_string().value};
-      const std::string param_key{
-          param_view[k_key_param_key].get_string().value};
+      const std::string node_name{param_view[kKeyNodeName].get_string().value};
+      const std::string param_key{param_view[kKeyParamKey].get_string().value};
       const std::string param_value{
-          param_view[k_key_param_value].get_string().value};
+          param_view[kKeyParamValue].get_string().value};
       const std::string description{
-          param_view[k_key_description].get_string().value};
+          param_view[kKeyDescription].get_string().value};
 
-      const int param_type_int = param_view[k_key_param_type].get_int32().value;
-      const bool can_modify = param_view[k_key_can_modify].get_bool().value;
+      const int param_type_int = param_view[kKeyParamType].get_int32().value;
+      const bool can_modify = param_view[kKeyCanModify].get_bool().value;
 
       parameters.emplace_back(Parameter{
           node_name, param_key, static_cast<ParameterType>(param_type_int),

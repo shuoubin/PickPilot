@@ -10,9 +10,9 @@ namespace greenseer {
 namespace {
 
 // TODO(wangjie) 并发探测已经落地，后续可结合线上数据再调整该超时。
-constexpr int k_health_rpc_seconds = 2;
-constexpr int k_circuit_breaker_failure_threshold = 3;
-constexpr int k_circuit_breaker_open_seconds = 30;
+constexpr int kHealthRpcSeconds = 2;
+constexpr int kCircuitBreakerFailureThreshold = 3;
+constexpr int kCircuitBreakerOpenSeconds = 30;
 
 std::unique_ptr<grpc::ClientContext> DeadlineContextSeconds(int seconds) {
   auto ctx = std::make_unique<grpc::ClientContext>();
@@ -76,8 +76,8 @@ void AgentNodeManager::EvictServerChannel(const std::string &server_id) {
 
 ServerLiveStatus AgentNodeManager::FetchServerLiveState(Agent::Stub &stub) {
   ServerLiveStatus status_out;
-  auto ctx = DeadlineContextSeconds(k_health_rpc_seconds);
-  HealthCheckReponse response;
+  auto ctx = DeadlineContextSeconds(kHealthRpcSeconds);
+  HealthCheckResponse response;
   const auto rpc_status = stub.HealthCheck(
       ctx.get(), google::protobuf::Empty::default_instance(), &response);
   if (!rpc_status.ok()) {
@@ -101,18 +101,17 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveStateForServer(
     }
   }
 
-  auto ctx = DeadlineContextSeconds(k_health_rpc_seconds);
-  HealthCheckReponse response;
+  auto ctx = DeadlineContextSeconds(kHealthRpcSeconds);
+  HealthCheckResponse response;
   const auto rpc_status = stub.HealthCheck(
       ctx.get(), google::protobuf::Empty::default_instance(), &response);
   if (!rpc_status.ok()) {
     const std::lock_guard circuit_mutex_lock(*mt_);
     auto &circuit_state = server_id_to_circuit_[server_id];
     ++circuit_state.consecutive_failures;
-    if (circuit_state.consecutive_failures >=
-        k_circuit_breaker_failure_threshold) {
+    if (circuit_state.consecutive_failures >= kCircuitBreakerFailureThreshold) {
       circuit_state.open_until =
-          now + std::chrono::seconds(k_circuit_breaker_open_seconds);
+          now + std::chrono::seconds(kCircuitBreakerOpenSeconds);
       circuit_state.consecutive_failures = 0;
     }
     return ServerLiveStatus{};

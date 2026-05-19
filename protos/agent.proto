@@ -6,7 +6,7 @@ import "google/protobuf/empty.proto";
 import "server.proto";
 import "container.proto";
 
-message HealthCheckReponse {
+message HealthCheckResponse {
   ServerState status = 1;
   uint64 disk_total_bytes = 2;
   uint64 disk_used_bytes = 3;
@@ -69,7 +69,7 @@ message ModelPublishResult {
 }
 
 service Agent {
-  rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckReponse) {}
+  rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckResponse) {}
   rpc ListContainerState(google.protobuf.Empty)
       returns (ListContainerStateResult) {}
   rpc CreateContainer(CreateContainerRequest) returns (CreateContainerResult) {}

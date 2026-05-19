@@ -13,7 +13,7 @@ namespace greenseer {
 
 ServerUnaryReactor *AgentServiceImpl::HealthCheck(
     CallbackServerContext *context, const google::protobuf::Empty * /*request*/,
-    HealthCheckReponse *response) {
+    HealthCheckResponse *response) {
   response->set_status(ServerState::SERVER_STATE_ONLINE);
 
   struct statvfs stat {};
