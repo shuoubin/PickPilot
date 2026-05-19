@@ -3,6 +3,12 @@
 #include <grpcpp/support/server_callback.h>
 #include <sys/statvfs.h>
 
+#include <atomic>
+#include <fstream>
+#include <optional>
+#include <string>
+
+#include "absl/log/log.h"
 #include "model_publish_rpc.hpp"
 
 using grpc::CallbackServerContext;
@@ -11,10 +17,61 @@ using grpc::Status;
 
 namespace greenseer {
 
+namespace {
+
+std::string Trim(std::string value) {
+  auto is_ws = [](char character) {
+    return character == ' ' || character == '\t' || character == '\n' ||
+           character == '\r';
+  };
+  while (!value.empty() && is_ws(value.back())) {
+    value.pop_back();
+  }
+  size_t start = 0;
+  while (start < value.size() && is_ws(value[start])) {
+    ++start;
+  }
+  return value.substr(start);
+}
+
+std::optional<std::string> ReadVipFromStateFile(std::string_view path) {
+  std::ifstream input(path.data(), std::ios::in);
+  if (!input.is_open()) {
+    return std::nullopt;
+  }
+  std::string vip;
+  std::getline(input, vip);
+  vip = Trim(vip);
+  if (vip.empty()) {
+    return std::nullopt;
+  }
+  return vip;
+}
+
+constexpr std::string_view kVipStateFilePath = "/run/agent-vip";
+std::optional<std::string> ResolveCurrentVip() {
+  static std::atomic<bool> has_logged_read_failure{false};
+  auto vip = ReadVipFromStateFile(kVipStateFilePath);
+  if (!vip.has_value()) {
+    if (!has_logged_read_failure.exchange(true)) {
+      LOG(WARNING) << "Failed to load VIP from state file: "
+                   << kVipStateFilePath;
+    }
+    return std::nullopt;
+  }
+  has_logged_read_failure.store(false);
+  return vip;
+}
+
+}  // namespace
+
 ServerUnaryReactor *AgentServiceImpl::HealthCheck(
     CallbackServerContext *context, const google::protobuf::Empty * /*request*/,
     HealthCheckResponse *response) {
   response->set_status(ServerState::SERVER_STATE_ONLINE);
+  if (auto vip = ResolveCurrentVip(); vip.has_value()) {
+    response->set_vip(*vip);
+  }
 
   struct statvfs stat {};
   if (statvfs("/", &stat) == 0) {

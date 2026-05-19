@@ -70,5 +70,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${NECESSI_HOST_PATH:-/data/necessi}/models:/data/necessi/models
+      # Host source path for VIP state; container target path is fixed at /run/agent-vip.
+      - ${AGENT_NODE_VIP_STATE_FILE:-/run/agent-vip}:/run/agent-vip:ro
     restart: always
 # MongoDB runs only when merging compose.mongodb.yml (see file header there).

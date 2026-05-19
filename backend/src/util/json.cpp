@@ -37,10 +37,10 @@ bool ParseJsonFromString(const std::string &json_str,
   try {
     // 使用 bsoncxx 解析 JSON 字符串
     const bsoncxx::document::value doc = bsoncxx::from_json(json_str);
-    const bsoncxx::document::view view = doc.view();
+    const bsoncxx::document::view doc_view = doc.view();
 
     // 获取 params 数组
-    auto params_element = view[kKeyParams];
+    auto params_element = doc_view[kKeyParams];
     if (params_element.type() != bsoncxx::type::k_array) {
       LOG(ERROR) << "params is not an array";
       return false;

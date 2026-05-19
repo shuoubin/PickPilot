@@ -10,6 +10,7 @@ message HealthCheckResponse {
   ServerState status = 1;
   uint64 disk_total_bytes = 2;
   uint64 disk_used_bytes = 3;
+  optional string vip = 4;
 }
 
 message ListContainerStateResponse {
