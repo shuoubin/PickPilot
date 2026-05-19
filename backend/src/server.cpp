@@ -6,7 +6,7 @@ using google::protobuf::util::MessageToJsonString;
 
 namespace greenseer {
 
-constexpr int k_concurrency = 10;
+constexpr int kConcurrency = 10;
 
 Server::Server(const std::string &mongodb_uri, int port)
     : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)) {
@@ -50,7 +50,7 @@ void Server::Start() {
 
   RegisterRouter();
 
-  app_->concurrency(k_concurrency).run();
+  app_->concurrency(kConcurrency).run();
 }
 
 void Server::Stop() {

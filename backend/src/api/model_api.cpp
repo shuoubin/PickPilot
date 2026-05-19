@@ -48,9 +48,9 @@ std::string FilenameFromPart(const crow::multipart::part &part) {
 }
 
 bool WriteBodyToTempFile(const std::string &body_data, std::string *out_path) {
-  static constexpr std::string_view k_pattern = "/tmp/greenseer_publish_XXXXXX";
-  std::vector<char> pattern_buf(std::begin(k_pattern), std::end(k_pattern));
-  const int file_desc = mkstemp(pattern_buf.data());
+  static constexpr std::string_view kPattern = "/tmp/greenseer_publish_XXXXXX";
+  std::string pattern(kPattern);
+  const int file_desc = mkstemp(pattern.data());
   if (file_desc < 0) {
     return false;
   }
@@ -62,10 +62,10 @@ bool WriteBodyToTempFile(const std::string &body_data, std::string *out_path) {
   }
   ::close(file_desc);
   if (!write_ok) {
-    std::filesystem::remove(pattern_buf.data());
+    std::filesystem::remove(pattern.c_str());
     return false;
   }
-  *out_path = pattern_buf.data();
+  *out_path = std::move(pattern);
   return true;
 }
 
@@ -104,11 +104,11 @@ ModelPublishResult DispatchModelToServer(Agent::Stub *stub,
     return publish_result;
   }
 
-  constexpr auto k_read_chunk_bytes = static_cast<std::streamsize>(256 * 1024);
-  const auto chunk_capacity = static_cast<size_t>(k_read_chunk_bytes);
+  constexpr auto kReadChunkBytes = static_cast<std::streamsize>(256 * 1024);
+  const auto chunk_capacity = static_cast<size_t>(kReadChunkBytes);
   std::vector<char> buf(chunk_capacity);
   while (true) {
-    input_stream.read(buf.data(), k_read_chunk_bytes);
+    input_stream.read(buf.data(), kReadChunkBytes);
     auto const chunk_gcount = input_stream.gcount();
     if (chunk_gcount <= 0) {
       break;

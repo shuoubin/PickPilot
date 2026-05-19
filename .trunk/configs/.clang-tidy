@@ -37,6 +37,23 @@ CheckOptions:
     value: CamelCase
   - key: readability-identifier-naming.VariableCase
     value: lower_case
+  # 真正的 constexpr/全局/静态常量 → kPascalCase
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: CamelCase
+  - key: readability-identifier-naming.ConstexprVariablePrefix
+    value: k
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.GlobalConstantPrefix
+    value: k
+  - key: readability-identifier-naming.StaticConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.StaticConstantPrefix
+    value: k
+  # 局部 const 变量 → snake_case（和普通变量一致）
+  - key: readability-identifier-naming.LocalConstantCase
+    value: lower_case
+
   - key: readability-identifier-naming.ParameterCase
     value: lower_case
 

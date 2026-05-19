@@ -10,7 +10,7 @@
 namespace greenseer {
 
 namespace {
-const int64_t k_http_timeout_seconds = 10;
+const int64_t kHttpTimeoutSeconds = 10;
 
 // libcurl 写回调：将响应体追加到 std::string
 size_t WriteCallback(void *contents, size_t size, size_t nmemb, void *userp) {
@@ -42,7 +42,7 @@ bool HttpClient::Post(const std::string &url, const std::string &body,
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_body);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT,
-                   static_cast<long>(k_http_timeout_seconds));
+                   static_cast<long>(kHttpTimeoutSeconds));
 
   CURLcode const res = curl_easy_perform(curl);
 

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
+#include <string_view>
 
 #include "absl/log/log.h"
 #include "google/protobuf/util/json_util.h"
@@ -14,13 +15,26 @@
 namespace greenseer {
 
 namespace {
-std::string GetEnvWithDefault(const char *key,
-                              const std::string &default_value) {
+
+constexpr std::string_view kConfigMutableFile =
+    "configs/workstation-parameter-mutable.json";
+constexpr std::string_view kConfigImmutableFile =
+    "configs/workstation-parameter-immutable.json";
+constexpr std::string_view kWatchdogNode = "watchdog_node";
+constexpr std::string_view kNecessiHostPathEnvKey = "NECESSI_HOST_PATH";
+constexpr std::string_view kNecessiContainerPathEnvKey =
+    "NECESSI_CONTAINER_PATH";
+constexpr std::string_view kDefaultHostPath = "/data/necessi";
+constexpr std::string_view kDefaultContainerPath = "/workspaces/necessi";
+constexpr std::string_view kNecessiImagePrefix = "yincheng/necessi/release";
+constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
+
+std::string GetEnvWithDefault(const char *key, std::string_view default_value) {
   const char *env_ptr = std::getenv(key);
   if (env_ptr != nullptr) {
     return std::string(env_ptr);
   }
-  return default_value;
+  return std::string(default_value);
 }
 
 using google::protobuf::util::JsonParseOptions;
@@ -159,29 +173,21 @@ std::string MsToNecessiTimeString(int64_t time_ms) {
 }
 }  // namespace
 
-const std::string k_config_mutable_file =
-    "configs/workstation-parameter-mutable.json";
-const std::string k_config_immutable_file =
-    "configs/workstation-parameter-immutable.json";
-
 bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
   std::vector<Parameter> tmp;
   bool result = true;
-  if (!ParseJsonFromFile(k_config_mutable_file, tmp)) {
-    LOG(ERROR) << "解析可修改参数配置文件失败: " << k_config_mutable_file;
+  if (!ParseJsonFromFile(kConfigMutableFile, tmp)) {
+    LOG(ERROR) << "解析可修改参数配置文件失败: " << kConfigMutableFile;
     result = false;
   }
   parameters.insert(parameters.end(), tmp.begin(), tmp.end());
-  if (!ParseJsonFromFile(k_config_immutable_file, tmp)) {
-    LOG(ERROR) << "解析不可修改参数配置文件失败: " << k_config_immutable_file;
+  if (!ParseJsonFromFile(kConfigImmutableFile, tmp)) {
+    LOG(ERROR) << "解析不可修改参数配置文件失败: " << kConfigImmutableFile;
     result = false;
   }
   parameters.insert(parameters.end(), tmp.begin(), tmp.end());
   return result;
 }
-
-const std::string k_watchdog_node = "watchdog_node";
-const std::string k_control_node = "control_node";
 
 void ProcessWorkstationParameter(
     std::vector<Parameter> &parameters,
@@ -256,13 +262,6 @@ crow::status Server::DeleteWorkstationHandler(
   return crow::status::NO_CONTENT;
 }
 
-const std::string k_necessi_host_path = "NECESSI_HOST_PATH";
-const std::string k_necessi_container_path = "NECESSI_CONTAINER_PATH";
-const std::string k_default_host_path = "/data/necessi";
-const std::string k_default_container_path = "/workspaces/necessi";
-const std::string k_necessi_image_prefix = "yincheng/necessi/release";
-const std::string k_necessi_container_name_prefix = "necessi_";
-
 crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
                                           UpdateNecessiResponse &res) {
   WorkstationInfo info;
@@ -272,7 +271,7 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
 
   const std::string version = req.version().empty() ? "latest" : req.version();
   const std::string container_name =
-      k_necessi_container_name_prefix + info.name() + "_" + version;
+      std::string(kNecessiContainerNamePrefix) + info.name() + "_" + version;
 
   // 首先尝试删除同名的容器，以防冲突
   GetContainerResponse containers;
@@ -291,16 +290,16 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
 
   CreateContainerRequest create_req;
   create_req.set_name(container_name);
-  create_req.set_image(k_necessi_image_prefix + ":" + version);
+  create_req.set_image(std::string(kNecessiImagePrefix) + ":" + version);
   create_req.set_workstation_id(req.workstation_id());
   create_req.set_network(NETWORK_MODE_HOST);
   create_req.set_gpus("all");
 
   // Volumes
   const std::string host_base =
-      GetEnvWithDefault(k_necessi_host_path.c_str(), k_default_host_path);
+      GetEnvWithDefault(kNecessiHostPathEnvKey.data(), kDefaultHostPath);
   const std::string container_base = GetEnvWithDefault(
-      k_necessi_container_path.c_str(), k_default_container_path);
+      kNecessiContainerPathEnvKey.data(), kDefaultContainerPath);
 
   create_req.add_volumes(host_base + "/data/" + info.name() + ":" +
                          container_base + "/data/" + info.id());
@@ -373,7 +372,7 @@ crow::status Server::GetNecessiWatchdogHttpInfo(
   int watchdog_port = 18082;
   std::string port_str;
   bool port_from_db = mongodb_helper_->GetWorkstationParamValue(
-      workstation_id, k_watchdog_node, "backend_port", port_str);
+      workstation_id, kWatchdogNode, "backend_port", port_str);
   if (port_from_db) {
     try {
       watchdog_port = std::stoi(port_str);
