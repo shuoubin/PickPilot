@@ -367,9 +367,9 @@ crow::status Server::GetNecessiWatchdogHttpInfo(
     return crow::status::NOT_FOUND;
   }
 
-  // necessi watchdog-config.yaml 默认 18082；与 necessi/watchdog/main.py 中
+  // necessi watchdog-config.yaml 默认 18010；与 necessi/watchdog/main.py 中
   // WATCHDOG_BACKEND_PORT 对齐。
-  int watchdog_port = 18082;
+  int watchdog_port = 18010;
   std::string port_str;
   bool port_from_db = mongodb_helper_->GetWorkstationParamValue(
       workstation_id, kWatchdogNode, "backend_port", port_str);
