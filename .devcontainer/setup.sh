@@ -11,6 +11,9 @@ else
 	echo "No frontend package.json found, skipping frontend setup"
 fi
 
+echo "Installing GitLab MCP server..."
+npm install -g @structured-world/gitlab-mcp --prefix /home/vscode/.local
+
 # 安装 Git LFS 并初始化
 echo "Installing Git LFS..."
 git lfs install
