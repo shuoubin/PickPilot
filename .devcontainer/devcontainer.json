@@ -23,9 +23,13 @@
   "forwardPorts": [],
   "remoteEnv": {
     "TRUNK_CACHE": "/workspace/.trunk_cache",
-    "TRUNK_TELEMETRY": "off"
+    "TRUNK_TELEMETRY": "off",
+    "GITLAB_PERSONAL_ACCESS_TOKEN": "${localEnv:GITLAB_PERSONAL_ACCESS_TOKEN}"
   },
-  "mounts": ["source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind"],
+  "mounts": [
+    "source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind",
+    "source=${localEnv:HOME}/.cursor,target=/home/vscode/.cursor,type=bind"
+  ],
   "initializeCommand": "bash -c 'USER=${USER} UID=${UID} bash ${localWorkspaceFolder}/.devcontainer/init-compose-project.sh'",
   "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
 }
