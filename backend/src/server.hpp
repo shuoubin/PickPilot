@@ -4,6 +4,7 @@
 #define CROW_STATIC_ENDPOINT "/public/<path>"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -26,6 +27,13 @@ namespace greenseer {
 
 constexpr int kGrpcTimeout = 10;
 constexpr int kGrpcPublishModelTimeoutSeconds = 600;
+
+inline std::unique_ptr<grpc::ClientContext> CreateGrpcClientContext() {
+  auto context = std::make_unique<grpc::ClientContext>();
+  context->set_deadline(std::chrono::system_clock::now() +
+                        std::chrono::seconds(kGrpcTimeout));
+  return context;
+}
 
 class Server {
  public:
@@ -83,7 +91,6 @@ class Server {
 
   // Container API
   void RegisterContainerAPI();
-  crow::status ListContainerHandler(GetContainerResponse &res);
   crow::status CreateContainerHandler(const CreateContainerRequest &req,
                                       CreateContainerResponse &res);
   crow::status StartContainerHandler(const StartContainerRequest &req,

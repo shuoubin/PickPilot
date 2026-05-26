@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "absl/log/log.h"
+#include "google/protobuf/empty.pb.h"
 #include "google/protobuf/util/json_util.h"
 #include "grab_data_detail.pb.h"
 #include "helper/http_client.hpp"
@@ -218,6 +219,36 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
   if (!mongodb_helper_->ListWorkstations(res)) {
     return crow::status::BAD_REQUEST;
   }
+  for (auto &workstation : *res.mutable_workstations()) {
+    if (!workstation.has_container()) {
+      continue;
+    }
+    auto *container = workstation.mutable_container();
+    auto agent_stub = GetAgentStubForWorkstation(workstation.id());
+    if (!agent_stub) {
+      continue;
+    }
+    auto context = CreateGrpcClientContext();
+    ListContainerStateResult state_result;
+    auto status = agent_stub->ListContainerState(
+        context.get(), google::protobuf::Empty::default_instance(),
+        &state_result);
+    if (!status.ok()) {
+      continue;
+    }
+    for (const auto &item : state_result.response().containers()) {
+      if (item.name() == container->name()) {
+        if (item.status() != container->status()) {
+          container->set_status(item.status());
+          if (!mongodb_helper_->UpsertWorkstationContainer(workstation.id(),
+                                                           *container)) {
+            LOG(WARNING) << "同步工位容器状态失败: " << workstation.id();
+          }
+        }
+        break;
+      }
+    }
+  }
   return crow::status::OK;
 }
 
@@ -273,19 +304,12 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   const std::string container_name =
       std::string(kNecessiContainerNamePrefix) + info.name() + "_" + version;
 
-  // 首先尝试删除同名的容器，以防冲突
-  GetContainerResponse containers;
-  if (mongodb_helper_->ListContainers(containers)) {
-    for (const auto &container : containers.containers()) {
-      if (container.name() == container_name &&
-          container.workstation_id() == req.workstation_id()) {
-        DeleteContainerRequest del_req;
-        del_req.set_id(container.id());
-        del_req.set_workstation_id(req.workstation_id());
-        DeleteContainerResponse del_res;
-        DeleteContainerHandler(del_req, del_res);
-      }
-    }
+  if (info.has_container()) {
+    DeleteContainerRequest del_req;
+    del_req.set_id(info.container().name());
+    del_req.set_workstation_id(req.workstation_id());
+    DeleteContainerResponse del_res;
+    DeleteContainerHandler(del_req, del_res);
   }
 
   CreateContainerRequest create_req;
