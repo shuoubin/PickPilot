@@ -2,6 +2,14 @@ syntax = "proto3";
 
 package greenseer;
 
+import "container.proto";
+
+message WorkstationContainerInfo {
+  string name = 1;
+  string image = 2;
+  ContainerState status = 3;
+}
+
 message WorkstationInfo {
   string id = 1;
   string name = 2;
@@ -9,6 +17,7 @@ message WorkstationInfo {
   string app_link = 4;
   repeated string envs = 5;
   optional string description = 6;
+  optional WorkstationContainerInfo container = 7;
 }
 
 message GetWorkstationResponse {
