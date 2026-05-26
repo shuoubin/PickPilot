@@ -4,7 +4,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "board_cell_size",
       "can_modify": false,
-      "description": "",
+      "description": "标定板方格边长（mm）",
       "param_type": 1,
       "param_value": "20.0"
     },
@@ -12,7 +12,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "board_height",
       "can_modify": false,
-      "description": "",
+      "description": "标定板内角点行数",
       "param_type": 2,
       "param_value": "11"
     },
@@ -20,7 +20,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "board_width",
       "can_modify": false,
-      "description": "",
+      "description": "标定板内角点列数",
       "param_type": 2,
       "param_value": "8"
     },
@@ -28,7 +28,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "camera_image_sub_topic",
       "can_modify": false,
-      "description": "",
+      "description": "标定节点的相机图像订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgbd"
     },
@@ -36,7 +36,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "camera_trigger_pub_topic",
       "can_modify": false,
-      "description": "",
+      "description": "标定节点的相机采图触发话题",
       "param_type": 0,
       "param_value": "/rgbd/trigger"
     },
@@ -44,7 +44,7 @@
       "node_name": "planning_node",
       "param_key": "check_perception_topic",
       "can_modify": false,
-      "description": "",
+      "description": "校验检测结果的订阅话题",
       "param_type": 0,
       "param_value": "/perception/rgb"
     },
@@ -52,7 +52,7 @@
       "node_name": "planning_node",
       "param_key": "check_planning_topic",
       "can_modify": false,
-      "description": "",
+      "description": "校验规划结果的发布话题",
       "param_type": 0,
       "param_value": "/check/planning/result"
     },
@@ -60,7 +60,7 @@
       "node_name": "planning_node",
       "param_key": "perception_topic",
       "can_modify": false,
-      "description": "",
+      "description": "抓取感知结果的订阅话题",
       "param_type": 0,
       "param_value": "/perception/rgbd"
     },
@@ -68,7 +68,7 @@
       "node_name": "planning_node",
       "param_key": "planning_result_topic",
       "can_modify": false,
-      "description": "",
+      "description": "抓取规划结果的发布话题",
       "param_type": 0,
       "param_value": "/grab/planning/result"
     },
@@ -76,7 +76,7 @@
       "node_name": "planning_node",
       "param_key": "planning_visualize_topic",
       "can_modify": false,
-      "description": "",
+      "description": "规划可视化图像的发布话题",
       "param_type": 0,
       "param_value": "/planning/visualize/rgbd"
     },
@@ -84,7 +84,7 @@
       "node_name": "planning_node",
       "param_key": "sensor_topic",
       "can_modify": false,
-      "description": "",
+      "description": "原始 RGB-D 传感器数据的订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgbd"
     },
@@ -92,7 +92,7 @@
       "node_name": "visualization_node",
       "param_key": "check_perception_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的校验检测结果订阅话题",
       "param_type": 0,
       "param_value": "/perception/rgb"
     },
@@ -100,7 +100,7 @@
       "node_name": "visualization_node",
       "param_key": "check_planning_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的校验规划结果订阅话题",
       "param_type": 0,
       "param_value": "/check/planning/result"
     },
@@ -108,7 +108,7 @@
       "node_name": "visualization_node",
       "param_key": "check_sensor_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的校验 RGB 图像订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgb"
     },
@@ -116,7 +116,7 @@
       "node_name": "visualization_node",
       "param_key": "perception_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的抓取感知结果订阅话题",
       "param_type": 0,
       "param_value": "/perception/rgbd"
     },
@@ -124,7 +124,7 @@
       "node_name": "visualization_node",
       "param_key": "picture_storage.drop_policy",
       "can_modify": false,
-      "description": "",
+      "description": "可视化图片缓存满时的丢弃策略",
       "param_type": 0,
       "param_value": "drop_oldest"
     },
@@ -132,7 +132,7 @@
       "node_name": "visualization_node",
       "param_key": "planning_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的规划可视化图像订阅话题",
       "param_type": 0,
       "param_value": "/planning/visualize/rgbd"
     },
@@ -140,7 +140,7 @@
       "node_name": "visualization_node",
       "param_key": "sensor_topic",
       "can_modify": false,
-      "description": "",
+      "description": "可视化节点的 RGB-D 传感器数据订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgbd"
     },
@@ -148,7 +148,7 @@
       "node_name": "watchdog_node",
       "param_key": "calibration_service.camera_name",
       "can_modify": false,
-      "description": "",
+      "description": "标定服务使用的相机设备名称",
       "param_type": 0,
       "param_value": "hik_rgbd_1"
     },
@@ -156,7 +156,7 @@
       "node_name": "watchdog_node",
       "param_key": "calibration_service.camera_trigger_pub_topic",
       "can_modify": false,
-      "description": "",
+      "description": "标定服务的相机采图触发话题",
       "param_type": 0,
       "param_value": "/rgbd/trigger"
     }

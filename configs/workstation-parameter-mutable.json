@@ -4,7 +4,7 @@
       "node_name": "control_node",
       "param_key": "control_type",
       "can_modify": true,
-      "description": "",
+      "description": "机器人控制模式类型",
       "param_type": 0,
       "param_value": "robot_semi_control"
     },
@@ -12,7 +12,7 @@
       "node_name": "control_node",
       "param_key": "robot_semi_control.robot_cmd_suffix",
       "can_modify": true,
-      "description": "",
+      "description": "机器人指令的行尾后缀符",
       "param_type": 0,
       "param_value": "\r\n"
     },
@@ -20,7 +20,7 @@
       "node_name": "control_node",
       "param_key": "robot_semi_control.robot_response_suffix",
       "can_modify": true,
-      "description": "",
+      "description": "机器人响应的行尾分隔符",
       "param_type": 0,
       "param_value": "\n"
     },
@@ -28,7 +28,7 @@
       "node_name": "control_node",
       "param_key": "robot_semi_control.robot_server_port",
       "can_modify": true,
-      "description": "",
+      "description": "机器人指令服务的 TCP 端口号",
       "param_type": 2,
       "param_value": "9999"
     },
@@ -36,7 +36,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "point_max",
       "can_modify": true,
-      "description": "",
+      "description": "手眼标定采样位姿上限 [x, y, z]（mm）",
       "param_type": 4,
       "param_value": "[700.0, -200.0, 500.0]"
     },
@@ -44,7 +44,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "point_min",
       "can_modify": true,
-      "description": "",
+      "description": "手眼标定采样位姿下限 [x, y, z]（mm）",
       "param_type": 4,
       "param_value": "[500.0, -400.0, 300.0]"
     },
@@ -52,7 +52,7 @@
       "node_name": "hand_eye_calibration_node",
       "param_key": "z_angle",
       "can_modify": true,
-      "description": "",
+      "description": "标定时固定的 Z 轴旋转角度（度）",
       "param_type": 1,
       "param_value": "55.0"
     },
@@ -60,7 +60,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.confidence",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测的最低置信度阈值",
       "param_type": 1,
       "param_value": "0.8"
     },
@@ -68,7 +68,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.labels",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测模型的目标分类标签列表",
       "param_type": 3,
       "param_value": "[\"bag\", \"box\", \"mail\", \"unknown\"]"
     },
@@ -76,7 +76,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.max_depth",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测的最大有效深度（mm），-1 表示不限制",
       "param_type": 1,
       "param_value": "-1.0"
     },
@@ -84,7 +84,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.model_path",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测的 ONNX 模型文件路径",
       "param_type": 0,
       "param_value": "models/yolo_11m_20260324_part.onnx"
     },
@@ -92,7 +92,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.model_type",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测的模型推理框架类型",
       "param_type": 0,
       "param_value": "yolo"
     },
@@ -100,7 +100,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.pub_topic",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测结果的发布话题",
       "param_type": 0,
       "param_value": "/perception/rgb"
     },
@@ -108,7 +108,7 @@
       "node_name": "perception_node",
       "param_key": "check_handler.sub_topic",
       "can_modify": true,
-      "description": "",
+      "description": "校验检测的图像订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgb"
     },
@@ -116,7 +116,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.confidence",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测的最低置信度阈值",
       "param_type": 1,
       "param_value": "0.8"
     },
@@ -124,7 +124,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.labels",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测模型的目标分类标签列表",
       "param_type": 3,
       "param_value": "[\"bag\", \"box\", \"mail\", \"bubble_bag\", \"box_in_bag\", \"bubble_box\", \"object_round\", \"object_broken\", \"object_irregular\", \"debris\", \"object_special\"]"
     },
@@ -132,7 +132,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.max_depth",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测的最大有效深度（mm）",
       "param_type": 1,
       "param_value": "3000.0"
     },
@@ -140,7 +140,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.model_path",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测的 ONNX 模型文件路径",
       "param_type": 0,
       "param_value": "models/yolo_11x_20260325_main.onnx"
     },
@@ -148,7 +148,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.model_type",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测的模型推理框架类型",
       "param_type": 0,
       "param_value": "yolo"
     },
@@ -156,7 +156,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.pub_topic",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测结果的发布话题",
       "param_type": 0,
       "param_value": "/perception/rgbd"
     },
@@ -164,7 +164,7 @@
       "node_name": "perception_node",
       "param_key": "grab_handler.sub_topic",
       "can_modify": true,
-      "description": "",
+      "description": "抓取检测的 RGB-D 图像订阅话题",
       "param_type": 0,
       "param_value": "/sensor/rgbd"
     },
@@ -172,7 +172,7 @@
       "node_name": "perception_node",
       "param_key": "handler_list",
       "can_modify": true,
-      "description": "",
+      "description": "启用的感知处理器列表及加载顺序",
       "param_type": 3,
       "param_value": "[\"grab_handler\", \"check_handler\"]"
     },
@@ -180,7 +180,7 @@
       "node_name": "planning_node",
       "param_key": "aspect_ratio_range",
       "can_modify": true,
-      "description": "",
+      "description": "包裹检测框的有效长宽比范围",
       "param_type": 4,
       "param_value": "[0.1, 10.0]"
     },
@@ -188,7 +188,7 @@
       "node_name": "planning_node",
       "param_key": "depth_range",
       "can_modify": true,
-      "description": "",
+      "description": "有效深度范围（mm），超出范围的目标不处理",
       "param_type": 4,
       "param_value": "[600.0, 1300.0]"
     },
@@ -196,7 +196,7 @@
       "node_name": "planning_node",
       "param_key": "detect_x_range",
       "can_modify": true,
-      "description": "",
+      "description": "检测区域的 X 轴像素范围",
       "param_type": 4,
       "param_value": "[250.0, 1050.0]"
     },
@@ -204,7 +204,7 @@
       "node_name": "planning_node",
       "param_key": "effective_pixel_x_range",
       "can_modify": true,
-      "description": "",
+      "description": "有效工作区域的 X 轴像素范围",
       "param_type": 4,
       "param_value": "[200.0, 1100.0]"
     },
@@ -212,7 +212,7 @@
       "node_name": "planning_node",
       "param_key": "effective_pixel_y_range",
       "can_modify": true,
-      "description": "",
+      "description": "有效工作区域的 Y 轴像素范围",
       "param_type": 4,
       "param_value": "[100.0, 800.0]"
     },
@@ -220,7 +220,7 @@
       "node_name": "planning_node",
       "param_key": "enable_package_choose",
       "can_modify": true,
-      "description": "",
+      "description": "是否启用多目标选件功能",
       "param_type": 5,
       "param_value": "false"
     },
@@ -228,7 +228,7 @@
       "node_name": "planning_node",
       "param_key": "enable_rolling_detection",
       "can_modify": true,
-      "description": "",
+      "description": "是否启用滚动件检测",
       "param_type": 5,
       "param_value": "false"
     },
@@ -236,7 +236,7 @@
       "node_name": "planning_node",
       "param_key": "grabber_angle_range",
       "can_modify": true,
-      "description": "",
+      "description": "夹具允许的旋转角度范围（度）",
       "param_type": 4,
       "param_value": "[-180.0, 0.0]"
     },
@@ -244,7 +244,7 @@
       "node_name": "planning_node",
       "param_key": "grabber_size",
       "can_modify": true,
-      "description": "",
+      "description": "抓手的等效尺寸（mm），影响抓取范围计算",
       "param_type": 1,
       "param_value": "65.0"
     },
@@ -252,7 +252,7 @@
       "node_name": "planning_node",
       "param_key": "grabber_type",
       "can_modify": true,
-      "description": "",
+      "description": "抓手接触区域的几何形状类型",
       "param_type": 0,
       "param_value": "regular_hexagon"
     },
@@ -260,7 +260,7 @@
       "node_name": "planning_node",
       "param_key": "half_occlusion_score_threshold",
       "can_modify": true,
-      "description": "",
+      "description": "半遮挡判定阈值",
       "param_type": 1,
       "param_value": "0.2"
     },
@@ -268,7 +268,7 @@
       "node_name": "planning_node",
       "param_key": "line1_points",
       "can_modify": true,
-      "description": "",
+      "description": "传送带边界参考线1的像素坐标 [x1, y1, x2, y2]",
       "param_type": 4,
       "param_value": "[0.0, 0.0, 100.0, 0.0]"
     },
@@ -276,7 +276,7 @@
       "node_name": "planning_node",
       "param_key": "line2_points",
       "can_modify": true,
-      "description": "",
+      "description": "传送带边界参考线2的像素坐标 [x1, y1, x2, y2]",
       "param_type": 4,
       "param_value": "[0.0, 100.0, 100.0, 100.0]"
     },
@@ -284,7 +284,7 @@
       "node_name": "planning_node",
       "param_key": "max_angle",
       "can_modify": true,
-      "description": "",
+      "description": "允许的最大包裹旋转角度（度）",
       "param_type": 1,
       "param_value": "35.0"
     },
@@ -292,7 +292,7 @@
       "node_name": "planning_node",
       "param_key": "max_angle_offset",
       "can_modify": true,
-      "description": "",
+      "description": "夹具与包裹角度之间允许的最大偏差（度）",
       "param_type": 1,
       "param_value": "10.0"
     },
@@ -300,7 +300,7 @@
       "node_name": "planning_node",
       "param_key": "min_lift_height",
       "can_modify": true,
-      "description": "",
+      "description": "抓取后的最小抬升高度（mm）",
       "param_type": 1,
       "param_value": "280.0"
     },
@@ -308,7 +308,7 @@
       "node_name": "planning_node",
       "param_key": "occlusion_score_threshold",
       "can_modify": true,
-      "description": "",
+      "description": "全遮挡判定阈值，超过则跳过该目标",
       "param_type": 1,
       "param_value": "0.5"
     },
@@ -316,7 +316,7 @@
       "node_name": "planning_node",
       "param_key": "outside_mask_threshold",
       "can_modify": true,
-      "description": "",
+      "description": "超出有效区域的像素数阈值，超过则触发超边回退",
       "param_type": 2,
       "param_value": "20000"
     },
@@ -324,7 +324,7 @@
       "node_name": "planning_node",
       "param_key": "package_choose_count",
       "can_modify": true,
-      "description": "",
+      "description": "多目标选件时评估的候选包裹数量",
       "param_type": 2,
       "param_value": "2"
     },
@@ -332,7 +332,7 @@
       "node_name": "planning_node",
       "param_key": "pipline_height",
       "can_modify": true,
-      "description": "",
+      "description": "传送带皮带面高度（mm）",
       "param_type": 1,
       "param_value": "70.0"
     },
@@ -340,7 +340,7 @@
       "node_name": "planning_node",
       "param_key": "plane_fitting_method",
       "can_modify": true,
-      "description": "",
+      "description": "包裹顶面平面拟合算法",
       "param_type": 0,
       "param_value": "polygon_fitting"
     },
@@ -348,7 +348,7 @@
       "node_name": "planning_node",
       "param_key": "pose_x_range",
       "can_modify": true,
-      "description": "",
+      "description": "规划位姿 X 轴有效范围（mm）",
       "param_type": 4,
       "param_value": "[-10000.0, 10000.0]"
     },
@@ -356,7 +356,7 @@
       "node_name": "planning_node",
       "param_key": "pose_y_range",
       "can_modify": true,
-      "description": "",
+      "description": "规划位姿 Y 轴有效范围（mm）",
       "param_type": 4,
       "param_value": "[-10000.0, 10000.0]"
     },
@@ -364,7 +364,7 @@
       "node_name": "planning_node",
       "param_key": "pose_z_range",
       "can_modify": true,
-      "description": "",
+      "description": "规划位姿 Z 轴有效范围（mm）",
       "param_type": 4,
       "param_value": "[-10000.0, 10000.0]"
     },
@@ -372,7 +372,7 @@
       "node_name": "planning_node",
       "param_key": "release_angle_aligned",
       "can_modify": true,
-      "description": "",
+      "description": "包裹对齐时的供件放置角度（度）",
       "param_type": 1,
       "param_value": "30.0"
     },
@@ -380,7 +380,7 @@
       "node_name": "planning_node",
       "param_key": "release_angle_standard",
       "can_modify": true,
-      "description": "",
+      "description": "标准供件放置角度（度）",
       "param_type": 1,
       "param_value": "90.0"
     },
@@ -388,7 +388,7 @@
       "node_name": "planning_node",
       "param_key": "release_x_pose",
       "can_modify": true,
-      "description": "",
+      "description": "供件放置目标位置的 X 坐标（mm）",
       "param_type": 1,
       "param_value": "0.0"
     },
@@ -396,7 +396,7 @@
       "node_name": "planning_node",
       "param_key": "release_y_pose",
       "can_modify": true,
-      "description": "",
+      "description": "供件放置目标位置的 Y 坐标（mm）",
       "param_type": 1,
       "param_value": "0.0"
     },
@@ -404,7 +404,7 @@
       "node_name": "planning_node",
       "param_key": "robot_position",
       "can_modify": true,
-      "description": "",
+      "description": "机械臂相对传送带的安装位置（left/right）",
       "param_type": 0,
       "param_value": "left"
     },
@@ -412,7 +412,7 @@
       "node_name": "planning_node",
       "param_key": "rolling_cos_threshold_bag",
       "can_modify": true,
-      "description": "",
+      "description": "袋类包裹的滚动检测余弦阈值",
       "param_type": 1,
       "param_value": "0.99"
     },
@@ -420,7 +420,7 @@
       "node_name": "planning_node",
       "param_key": "rolling_cos_threshold_box",
       "can_modify": true,
-      "description": "",
+      "description": "箱类包裹的滚动检测余弦阈值",
       "param_type": 1,
       "param_value": "0.99"
     },
@@ -428,7 +428,7 @@
       "node_name": "planning_node",
       "param_key": "side_length_range",
       "can_modify": true,
-      "description": "",
+      "description": "包裹边长的有效范围（mm）",
       "param_type": 4,
       "param_value": "[65.0, 500.0]"
     },
@@ -436,7 +436,7 @@
       "node_name": "planning_node",
       "param_key": "steel_baffle_x_pixel_range",
       "can_modify": true,
-      "description": "",
+      "description": "传送带钢挡板的 X 轴像素范围",
       "param_type": 4,
       "param_value": "[0.0, 400.0]"
     },
@@ -444,7 +444,7 @@
       "node_name": "planning_node",
       "param_key": "time_interval_ms",
       "can_modify": true,
-      "description": "",
+      "description": "规划循环的执行间隔（毫秒）",
       "param_type": 2,
       "param_value": "500"
     },
@@ -452,7 +452,7 @@
       "node_name": "planning_node",
       "param_key": "tool_size",
       "can_modify": true,
-      "description": "",
+      "description": "末端工具包络尺寸 [长, 宽, 高]（mm）",
       "param_type": 4,
       "param_value": "[180.0, 200.0, 260.0]"
     },
@@ -460,7 +460,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.camera_ip",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机的 IP 地址",
       "param_type": 0,
       "param_value": "10.0.0.103"
     },
@@ -468,7 +468,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_analog_gain",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机的模拟增益",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -476,7 +476,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_balance_ratio_blue",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机白平衡蓝色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -484,7 +484,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_balance_ratio_green",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机白平衡绿色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -492,7 +492,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_balance_ratio_red",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机白平衡红色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -500,7 +500,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_exposure_time",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机的曝光时间（微秒）",
       "param_type": 1,
       "param_value": "6000.0"
     },
@@ -508,7 +508,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.config_gamma",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机的伽马校正值",
       "param_type": 1,
       "param_value": "0.5"
     },
@@ -516,7 +516,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.image_publisher_topic",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机图像的发布话题",
       "param_type": 0,
       "param_value": "/sensor/rgb"
     },
@@ -524,7 +524,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgb_1.trigger_mode",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB 相机的触发模式",
       "param_type": 0,
       "param_value": "hardware_trigger"
     },
@@ -532,7 +532,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.camera_ip",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 深度相机的 IP 地址",
       "param_type": 0,
       "param_value": "10.0.0.102"
     },
@@ -540,7 +540,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_analog_gain",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机彩色通道的模拟增益",
       "param_type": 1,
       "param_value": "4.0"
     },
@@ -548,7 +548,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_analog_gain_depth",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机深度通道的模拟增益",
       "param_type": 1,
       "param_value": "20.0"
     },
@@ -556,7 +556,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_exposure_time",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机彩色通道的曝光时间（微秒）",
       "param_type": 1,
       "param_value": "6000.0"
     },
@@ -564,7 +564,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_exposure_time_depth",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机深度通道的曝光时间（微秒）",
       "param_type": 1,
       "param_value": "30000.0"
     },
@@ -572,7 +572,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_gamma",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机彩色通道的伽马校正值",
       "param_type": 1,
       "param_value": "0.5"
     },
@@ -580,7 +580,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.config_gamma_depth",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机深度通道的伽马校正值",
       "param_type": 1,
       "param_value": "0.8"
     },
@@ -588,7 +588,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.depth_threshold",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机的深度有效阈值（mm）",
       "param_type": 2,
       "param_value": "1500"
     },
@@ -596,7 +596,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.image_publisher_topic",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机图像的发布话题",
       "param_type": 0,
       "param_value": "/sensor/rgbd"
     },
@@ -604,7 +604,7 @@
       "node_name": "sensor_node",
       "param_key": "hik_rgbd_1.trigger_mode",
       "can_modify": true,
-      "description": "",
+      "description": "海康 RGB-D 相机的触发模式",
       "param_type": 0,
       "param_value": "hardware_trigger"
     },
@@ -612,7 +612,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.camera_ip",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机的 IP 地址",
       "param_type": 0,
       "param_value": "10.0.0.103"
     },
@@ -620,7 +620,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_analog_gain",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机的模拟增益",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -628,7 +628,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_balance_ratio_blue",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机白平衡蓝色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -636,7 +636,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_balance_ratio_green",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机白平衡绿色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -644,7 +644,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_balance_ratio_red",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机白平衡红色通道比例",
       "param_type": 1,
       "param_value": "1.0"
     },
@@ -652,7 +652,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_exposure_time",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机的曝光时间（微秒）",
       "param_type": 1,
       "param_value": "6000.0"
     },
@@ -660,7 +660,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.config_gamma",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机的伽马校正值",
       "param_type": 1,
       "param_value": "0.5"
     },
@@ -668,7 +668,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.image_publisher_topic",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机图像的发布话题",
       "param_type": 0,
       "param_value": "/sensor/rgb"
     },
@@ -676,7 +676,7 @@
       "node_name": "sensor_node",
       "param_key": "irayple_rgb_1.trigger_mode",
       "can_modify": true,
-      "description": "",
+      "description": "华睿 RGB 相机的触发模式",
       "param_type": 0,
       "param_value": "hardware_trigger"
     },
@@ -684,7 +684,7 @@
       "node_name": "sensor_node",
       "param_key": "sensor_device_list",
       "can_modify": true,
-      "description": "",
+      "description": "启用的相机设备列表",
       "param_type": 3,
       "param_value": "[\"hik_rgbd_1\", \"irayple_rgb_1\"]"
     },
@@ -692,7 +692,7 @@
       "node_name": "watchdog_node",
       "param_key": "backend_port",
       "can_modify": true,
-      "description": "",
+      "description": "Watchdog HTTP 服务端口",
       "param_type": 2,
       "param_value": "18010"
     }
