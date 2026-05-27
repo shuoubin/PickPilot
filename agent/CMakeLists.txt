@@ -5,6 +5,7 @@ add_executable(AgentNode
     src/docker_client.cpp
     src/agent_service.cpp
     src/model_publish_rpc.cpp
+    src/data_cleaner.cpp
 )
 
 target_include_directories(AgentNode PRIVATE

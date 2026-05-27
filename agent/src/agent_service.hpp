@@ -1,12 +1,19 @@
 #pragma once
 #include <grpcpp/grpcpp.h>
 
+#include <memory>
+
 #include "agent.grpc.pb.h"
+#include "data_cleaner.hpp"
 #include "docker_client.hpp"
 
 namespace greenseer {
 
 class AgentServiceImpl final : public Agent::CallbackService {
+ public:
+  AgentServiceImpl() = default;
+  explicit AgentServiceImpl(std::shared_ptr<DataCleaner> data_cleaner);
+
  private:
   virtual grpc::ServerUnaryReactor *HealthCheck(
       grpc::CallbackServerContext *context,
@@ -45,6 +52,13 @@ class AgentServiceImpl final : public Agent::CallbackService {
   grpc::ServerReadReactor<ModelPublishChunk> *PublishModel(
       grpc::CallbackServerContext *context,
       ModelPublishResult *response) override;
+
+  virtual grpc::ServerUnaryReactor *CleanOutdatedData(
+      grpc::CallbackServerContext *context,
+      const CleanOutdatedDataRequest *request,
+      CleanOutdatedDataResult *result) override;
+
+  std::shared_ptr<DataCleaner> data_cleaner_;
 };
 
 }  // namespace greenseer

@@ -67,9 +67,14 @@ services:
         - path: ./bin/AgentNode
           action: sync
           target: /app/bin/AgentNode
+    environment:
+      - DATA_RETENTION_DAYS=${DATA_RETENTION_DAYS:-3}
+      - DATA_CLEANUP_INTERVAL_HOURS=${DATA_CLEANUP_INTERVAL_HOURS:-12}
+      - NECESSI_DATA_PATH=${NECESSI_DATA_PATH:-/data/necessi/data}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${NECESSI_HOST_PATH:-/data/necessi}/models:/data/necessi/models
+      - ${NECESSI_HOST_PATH:-/data/necessi}/data:/data/necessi/data
       # Host source path for VIP state; container target path is fixed at /run/agent-vip.
       - ${AGENT_NODE_VIP_STATE_FILE:-/run/agent-vip}:/run/agent-vip:ro
     restart: always

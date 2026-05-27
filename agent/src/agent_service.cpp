@@ -17,6 +17,9 @@ using grpc::Status;
 
 namespace greenseer {
 
+AgentServiceImpl::AgentServiceImpl(std::shared_ptr<DataCleaner> data_cleaner)
+    : data_cleaner_(std::move(data_cleaner)) {}
+
 namespace {
 
 std::string Trim(std::string value) {
@@ -157,6 +160,32 @@ ServerUnaryReactor *AgentServiceImpl::DeleteContainer(
 grpc::ServerReadReactor<ModelPublishChunk> *AgentServiceImpl::PublishModel(
     grpc::CallbackServerContext * /*context*/, ModelPublishResult *response) {
   return NewModelPublishReactor(response);
+}
+
+ServerUnaryReactor *AgentServiceImpl::CleanOutdatedData(
+    CallbackServerContext *context, const CleanOutdatedDataRequest *request,
+    CleanOutdatedDataResult *result) {
+  ServerUnaryReactor *reactor = context->DefaultReactor();
+
+  if (!data_cleaner_) {
+    result->set_code(1);
+    result->set_message("Data cleaner not configured");
+    reactor->Finish(Status::OK);
+    return reactor;
+  }
+
+  auto cleanup_result = data_cleaner_->CleanOnce(request->retention_days());
+  if (cleanup_result.skipped) {
+    result->set_code(2);
+    result->set_message("Cleanup already in progress");
+  } else {
+    result->set_code(0);
+  }
+  result->set_deleted_files(cleanup_result.deleted_files);
+  result->set_freed_bytes(cleanup_result.freed_bytes);
+
+  reactor->Finish(Status::OK);
+  return reactor;
 }
 
 }  // namespace greenseer
