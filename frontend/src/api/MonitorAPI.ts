@@ -3,13 +3,29 @@ import type {
   DeleteServerResponse,
   UpdateServerRequest,
 } from "../types/server";
-import type { CreateWorkstationRequest } from "../types/workstation";
+import type {
+  CreateWorkstationRequest,
+  GetWorkstationResponse,
+} from "../types/workstation";
 import type {
   ProductionCountResponse,
   ProductionEfficiencyResponse,
 } from "../types/production";
-import type { GetWorkstationResponse } from "../types/workstation";
 import type { PublishModelAgentsResponse } from "../types/model";
+import { parseEpochMs } from "../utils/parseEpochMs";
+
+function normalizeProductionCountResponse(
+  raw: ProductionCountResponse,
+): ProductionCountResponse {
+  return {
+    ...raw,
+    hourly_counts:
+      raw.hourly_counts?.map((item) => ({
+        ...item,
+        time_ms: parseEpochMs(item.time_ms),
+      })) ?? [],
+  };
+}
 
 interface Server {
   name: string;
@@ -273,7 +289,9 @@ export const queryProductionCount = async (
     throw new Error("查询产量数据失败");
   }
 
-  return response.json() as Promise<ProductionCountResponse>;
+  return normalizeProductionCountResponse(
+    (await response.json()) as ProductionCountResponse,
+  );
 };
 
 export const queryProductionEfficiency = async (

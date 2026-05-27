@@ -97,6 +97,7 @@ void CopyNecessiCountDataToGreenseer(const necessi::ProductionCountData &src,
       LOG(WARNING) << "无法解析 necessi hour 字段: " << hourly_entry.hour();
     }
     row->set_time_ms(hour_time_ms);
+    row->set_hour_label(hourly_entry.hour());
     auto *hour_metrics = row->mutable_metrics();
     hour_metrics->set_release_count(
         static_cast<uint32_t>(hourly_entry.release_count()));

@@ -9,6 +9,7 @@ export interface ProductionMetrics {
 export interface HourlyProductionCount {
   time_ms: number;
   metrics: ProductionMetrics;
+  hour_label?: string;
 }
 
 export interface ProductionCountResponse {
