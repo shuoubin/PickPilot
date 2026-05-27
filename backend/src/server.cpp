@@ -12,11 +12,9 @@ Server::Server(const std::string &mongodb_uri, int port)
     : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)) {
   app_->port(port);
 
-  // 设置JSON打印选项
-  json_print_options_.always_print_enums_as_ints = true;  // 枚举作为数字输出
-  json_print_options_.preserve_proto_field_names = true;  // 保持原始字段名
-  json_print_options_.always_print_fields_with_no_presence =
-      true;  // 保留空字段
+  json_print_options_.always_print_enums_as_ints = true;
+  json_print_options_.preserve_proto_field_names = true;
+  json_print_options_.always_print_fields_with_no_presence = true;
 }
 
 std::shared_ptr<Agent::Stub> Server::GetAgentStubForWorkstation(
@@ -25,15 +23,14 @@ std::shared_ptr<Agent::Stub> Server::GetAgentStubForWorkstation(
   if (!mongodb_helper_->GetWorkstation(workstation_id, workstation)) {
     return nullptr;
   }
-  if (workstation.server_id().empty()) {
-    LOG(WARNING) << "工作站缺少 server_id: " << workstation_id;
+  if (workstation.vip().empty() || workstation.vport() <= 0) {
+    LOG(WARNING) << "工作站缺少 vip/vport: " << workstation_id;
     return nullptr;
   }
-  ServerInfo srv;
-  if (!mongodb_helper_->GetServer(workstation.server_id(), srv)) {
-    return nullptr;
-  }
-  return agent_node_manager_->GetStubForServer(srv.id(), srv.ip(), srv.port());
+  agent_node_manager_->AddWorkstation(
+      workstation_id,
+      WorkstationEndpoint{workstation.vip(), workstation.vport()});
+  return agent_node_manager_->GetAgentNodeByWorkstationId(workstation_id);
 }
 
 void Server::RegisterRouter() {
@@ -64,11 +61,9 @@ Server::~Server() { Stop(); }
 
 crow::response Server::ResponseMessage(const google::protobuf::Message &message,
                                        int status_code) {
-  // 如果状态码为NO_CONTENT或NOT_MODIFIED，则返回空响应
   if (status_code == crow::NO_CONTENT || status_code == crow::NOT_MODIFIED) {
     return crow::response(status_code);
   }
-  // 否则，将消息转换为JSON，并返回响应
   crow::response response(status_code);
   if (!MessageToJsonString(message, &response.body, json_print_options_).ok()) {
     return crow::response(crow::status::INTERNAL_SERVER_ERROR);

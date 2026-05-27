@@ -255,10 +255,16 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
 
 crow::status Server::CreateWorkstationHandler(
     const CreateWorkstationRequest &req, CreateWorkstationResponse &res) {
+  if (req.vip().empty() || req.vport() <= 0) {
+    res.set_message("创建工位时必须提供有效的vip和vport");
+    return crow::status::BAD_REQUEST;
+  }
   if (!mongodb_helper_->CreateWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
+  agent_node_manager_->AddWorkstation(
+      workstation_id, WorkstationEndpoint{req.vip(), req.vport()});
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
@@ -288,6 +294,7 @@ crow::status Server::DeleteWorkstationHandler(
   if (!mongodb_helper_->DeleteWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }
+  agent_node_manager_->RemoveWorkstation(req.id());
   if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
     LOG(ERROR) << "删除工作站参数失败: " << req.id();
   }
@@ -373,25 +380,6 @@ crow::status Server::GetNecessiWatchdogHttpInfo(
     return crow::status::NOT_FOUND;
   }
 
-  GetServerResponse servers_response;
-  if (!mongodb_helper_->ListServers(servers_response)) {
-    LOG(ERROR) << "获取服务器列表失败";
-    return crow::status::INTERNAL_SERVER_ERROR;
-  }
-
-  ServerInfo *server_info = nullptr;
-  for (auto &server : *servers_response.mutable_servers()) {
-    if (server.id() == workstation_info.server_id()) {
-      server_info = &server;
-      break;
-    }
-  }
-
-  if (server_info == nullptr) {
-    LOG(ERROR) << "找不到服务器: " << workstation_info.server_id();
-    return crow::status::NOT_FOUND;
-  }
-
   // necessi watchdog-config.yaml 默认 18010；与 necessi/watchdog/main.py 中
   // WATCHDOG_BACKEND_PORT 对齐。
   int watchdog_port = 18010;
@@ -415,7 +403,12 @@ crow::status Server::GetNecessiWatchdogHttpInfo(
     }
   }
 
-  out_ip = server_info->ip();
+  if (!workstation_info.vip().empty()) {
+    out_ip = workstation_info.vip();
+  } else {
+    LOG(ERROR) << "工位缺少VIP: " << workstation_id;
+    return crow::status::NOT_FOUND;
+  }
   port = static_cast<uint16_t>(watchdog_port);
   return crow::status::OK;
 }
@@ -518,7 +511,7 @@ void Server::RegisterWorkstationAPI() {
             });
       });
 
-  CROW_ROUTE((*app_), "/api/workstation/update")
+  CROW_ROUTE((*app_), "/api/necessi/deploy")
       .methods("POST"_method)([this](const crow::request &req) {
         return PostHandler<UpdateNecessiRequest, UpdateNecessiResponse>(
             req, [this](const UpdateNecessiRequest &req,
