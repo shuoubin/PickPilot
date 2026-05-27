@@ -15,10 +15,16 @@ struct ServerLiveStatus {
   ServerState state = ServerState::SERVER_STATE_OFFLINE;
   uint64_t disk_total_bytes = 0;
   uint64_t disk_used_bytes = 0;
+  std::string vip;
 };
 
-// 懒加载 gRPC Channel 缓存（按
-// server_id）；地址变更时自动重建。无后台轮询、无业务真相缓存。
+struct WorkstationEndpoint {
+  std::string vip;
+  int vport = 0;
+};
+
+// 懒加载 gRPC Channel 缓存（按 server_id）；工作站 VIP
+// 通道单独缓存。无后台轮询。
 class AgentNodeManager {
  public:
   AgentNodeManager();
@@ -28,17 +34,21 @@ class AgentNodeManager {
                                                 const std::string &server_ip,
                                                 int server_port);
 
-  // 已连接且 HealthCheck 为 ONLINE 时返回 stub，否则 nullptr
   std::shared_ptr<Agent::Stub> GetOnlineAgentStubOrNull(
       const std::string &server_id, const std::string &server_ip,
       int server_port);
 
   void EvictServerChannel(const std::string &server_id);
 
-  // 对 stub 执行 HealthCheck，失败时返回 OFFLINE + 0 磁盘用量。
   static ServerLiveStatus FetchServerLiveState(Agent::Stub &stub);
   ServerLiveStatus FetchServerLiveStateForServer(const std::string &server_id,
                                                  Agent::Stub &stub);
+
+  void AddWorkstation(const std::string &workstation_id,
+                      const WorkstationEndpoint &endpoint);
+  void RemoveWorkstation(const std::string &workstation_id);
+  std::shared_ptr<Agent::Stub> GetAgentNodeByWorkstationId(
+      const std::string &workstation_id);
 
  private:
   struct ChannelEntry {
@@ -53,7 +63,9 @@ class AgentNodeManager {
 
   std::unordered_map<std::string, ChannelEntry> server_id_to_channel_;
   std::unordered_map<std::string, CircuitState> server_id_to_circuit_;
+  std::unordered_map<std::string, ChannelEntry> workstation_id_to_channel_;
   std::unique_ptr<std::mutex> mt_ = std::make_unique<std::mutex>();
+  std::unique_ptr<std::mutex> mt_workstation_ = std::make_unique<std::mutex>();
 
   grpc::ChannelArguments args_;
 

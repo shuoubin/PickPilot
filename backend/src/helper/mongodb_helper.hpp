@@ -10,6 +10,11 @@
 
 namespace greenseer {
 
+struct ServerVipUpdate {
+  std::string server_id;
+  std::string vip;
+};
+
 class MongodbHelper {
  public:
   MongodbHelper(const std::string &uri) : pool_(mongocxx::uri(uri)){};
@@ -20,6 +25,7 @@ class MongodbHelper {
                     CreateServerResponse &response);
   bool DeleteServer(const DeleteServerRequest &request,
                     DeleteServerResponse &response);
+  bool UpdateServerVip(const ServerVipUpdate &update);
 
   bool GetServer(const std::string &server_id, ServerInfo &out);
   bool UpdateServerDiskThreshold(const std::string &server_id,
@@ -32,7 +38,6 @@ class MongodbHelper {
   bool DeleteWorkstation(const DeleteWorkstationRequest &request,
                          DeleteWorkstationResponse &response);
 
-  int64_t CountWorkstationsByServerId(const std::string &server_id);
   int64_t CountContainersByWorkstationId(const std::string &workstation_id);
 
   bool CreateContainer(const CreateContainerRequest &request,

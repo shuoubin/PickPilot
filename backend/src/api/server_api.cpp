@@ -10,8 +10,7 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
   if (!mongodb_helper_->ListServers(res)) {
     return crow::status::BAD_REQUEST;
   }
-  // TODO(optimize): server 数量 >= 50 或出现线程创建失败时，
-  // 将 std::async 改为有界并发（线程池或分批探测）。
+
   std::vector<std::future<ServerLiveStatus>> live_status_futures;
   live_status_futures.reserve(res.servers_size());
   for (const auto &server : res.servers()) {
@@ -43,6 +42,16 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
       server->set_disk_usage_percent(0.0);
     }
     server->set_disk_threshold_percent(threshold);
+
+    // VIP 由 Agent HealthCheck 上报；未上报时保留 DB 已有值，避免误清空。
+    if (!live_status.vip.empty()) {
+      const std::string stored_vip = server->vip();
+      server->set_vip(live_status.vip);
+      if (stored_vip != live_status.vip) {
+        mongodb_helper_->UpdateServerVip(
+            ServerVipUpdate{server->id(), live_status.vip});
+      }
+    }
   }
   return crow::status::OK;
 }
@@ -68,10 +77,9 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
 
 crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
                                          DeleteServerResponse &res) {
-  if (mongodb_helper_->CountWorkstationsByServerId(req.id()) > 0) {
-    res.set_message("服务器下有工位，不允许删除");
-    return crow::status::CONFLICT;
-  }
+  // VIP 模型下工位通过 vip/vport 直连 Agent，不再绑定 server_id；
+  // 物理机由 keepalived 管理 VIP 漂移，删除 server 记录仅移除配置与 channel
+  // 缓存。
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }

@@ -29,13 +29,14 @@ const std::string kKeyWorkstationId = "workstation_id";
 const std::string kKeyId = "_id";
 const std::string kKeyName = "name";
 const std::string kKeyIp = "ip";
+const std::string kKeyVip = "vip";
 const std::string kKeyPort = "port";
 const std::string kKeyDescription = "description";
 const std::string kKeyDiskThresholdPercent = "disk_threshold_percent";
 
 constexpr double kDefaultDiskThresholdPercent = 0.8;
 
-const std::string kKeyServerId = "server_id";
+const std::string kKeyVport = "vport";
 const std::string kKeyEnvs = "envs";
 const std::string kKeyAppLink = "app_link";
 
@@ -78,17 +79,20 @@ void ApplyContainerSubdocument(const bsoncxx::document::view &container_view,
   }
 }
 
+// 解析工位文档；缺少 vip/vport 时返回 false（旧数据需先迁移）。
 bool ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
                               const std::string &workstation_id,
                               WorkstationInfo &info) {
-  auto it_server_id = doc_view.find(kKeyServerId);
-  if (it_server_id == doc_view.end()) {
+  auto it_vip = doc_view.find(kKeyVip);
+  auto it_vport = doc_view.find(kKeyVport);
+  if (it_vip == doc_view.end() || it_vport == doc_view.end()) {
     return false;
   }
 
   info.set_id(workstation_id);
   info.set_name(doc_view[kKeyName].get_string().value);
-  info.set_server_id(it_server_id->get_string().value);
+  info.set_vip(it_vip->get_string().value);
+  info.set_vport(it_vport->get_int32().value);
   info.set_app_link(doc_view[kKeyAppLink].get_string().value);
 
   auto it_envs = doc_view.find(kKeyEnvs);
@@ -124,6 +128,10 @@ bool MongodbHelper::ListServers(GetServerResponse &response) {
       server->set_name(doc[kKeyName].get_string());
       server->set_ip(doc[kKeyIp].get_string());
       server->set_port(doc[kKeyPort].get_int32());
+      auto it_vip = doc.find(kKeyVip);
+      if (it_vip != doc.end()) {
+        server->set_vip(it_vip->get_string().value);
+      }
       auto it_dscp = doc.find(kKeyDescription);
       if (it_dscp != doc.end()) {
         server->set_description(it_dscp->get_string());
@@ -177,6 +185,22 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
   }
 }
 
+bool MongodbHelper::UpdateServerVip(const ServerVipUpdate &update) {
+  try {
+    auto client = pool_.acquire();
+    auto db_greenseer = (*client)[kDbGreenseer];
+    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto filter = make_document(kvp(kKeyId, bsoncxx::oid(update.server_id)));
+    auto update_doc =
+        make_document(kvp("$set", make_document(kvp(kKeyVip, update.vip))));
+    auto result = cl_server_info.update_one(filter.view(), update_doc.view());
+    return result.has_value();
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "更新服务器VIP失败: " << e.what();
+    return false;
+  }
+}
+
 bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
   try {
     auto client = pool_.acquire();
@@ -192,6 +216,10 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     out.set_name(doc_view[kKeyName].get_string().value);
     out.set_ip(doc_view[kKeyIp].get_string().value);
     out.set_port(doc_view[kKeyPort].get_int32());
+    auto it_vip = doc_view.find(kKeyVip);
+    if (it_vip != doc_view.end()) {
+      out.set_vip(it_vip->get_string().value);
+    }
     auto it_dscp = doc_view.find(kKeyDescription);
     if (it_dscp != doc_view.end()) {
       out.set_description(it_dscp->get_string().value);
@@ -267,7 +295,7 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
       return false;
     }
     if (!ParseWorkstationDocument(doc->view(), workstation_id, info)) {
-      LOG(WARNING) << "工位缺少 server_id: " << workstation_id;
+      LOG(WARNING) << "工位缺少 vip/vport，请先执行迁移: " << workstation_id;
       return false;
     }
     return true;
@@ -290,7 +318,7 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
           doc[kKeyId].get_oid().value.to_string();
       WorkstationInfo parsed;
       if (!ParseWorkstationDocument(doc, workstation_id, parsed)) {
-        LOG(WARNING) << "跳过缺少 server_id 的工位: " << workstation_id;
+        LOG(WARNING) << "跳过未迁移工位(缺少 vip/vport): " << workstation_id;
         continue;
       }
       *response.add_workstations() = std::move(parsed);
@@ -319,7 +347,8 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     to_insert.append(kvp(kKeyName, request.name()));
     to_insert.append(kvp(kKeyAppLink, request.app_link()));
     to_insert.append(kvp(kKeyEnvs, envs_builder.view()));
-    to_insert.append(kvp(kKeyServerId, request.server_id()));
+    to_insert.append(kvp(kKeyVip, request.vip()));
+    to_insert.append(kvp(kKeyVport, request.vport()));
     if (request.has_description()) {
       to_insert.append(kvp(kKeyDescription, request.description()));
     }
@@ -356,21 +385,6 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
     return false;
-  }
-}
-
-int64_t MongodbHelper::CountWorkstationsByServerId(
-    const std::string &server_id) {
-  try {
-    auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbNecessi];
-    auto cl_workstation_info = db_greenseer[kClWorkstationInfo];
-
-    return cl_workstation_info.count_documents(
-        make_document(kvp(kKeyServerId, server_id)).view());
-  } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
-    return -1;
   }
 }
 

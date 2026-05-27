@@ -9,7 +9,6 @@ namespace greenseer {
 
 namespace {
 
-// TODO(wangjie) 并发探测已经落地，后续可结合线上数据再调整该超时。
 constexpr int kHealthRpcSeconds = 2;
 constexpr int kCircuitBreakerFailureThreshold = 3;
 constexpr int kCircuitBreakerOpenSeconds = 30;
@@ -38,8 +37,6 @@ std::shared_ptr<Agent::Stub> AgentNodeManager::GetStubForServer(
     const std::string &server_id, const std::string &server_ip,
     int server_port) {
   const std::string address = MakeAddress(server_ip, server_port);
-  // TODO(optimize): 若未来引入动态服务发现或高并发冷启动，
-  // 可改为 double-check locking，在锁外创建 channel 以缩短临界区。
   const std::lock_guard channel_mutex_lock(*mt_);
   auto channel_entry = server_id_to_channel_.find(server_id);
   if (channel_entry != server_id_to_channel_.end() &&
@@ -86,6 +83,9 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveState(Agent::Stub &stub) {
   status_out.state = response.status();
   status_out.disk_total_bytes = response.disk_total_bytes();
   status_out.disk_used_bytes = response.disk_used_bytes();
+  if (response.has_vip()) {
+    status_out.vip = response.vip();
+  }
   return status_out;
 }
 
@@ -128,7 +128,50 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveStateForServer(
   status_out.state = response.status();
   status_out.disk_total_bytes = response.disk_total_bytes();
   status_out.disk_used_bytes = response.disk_used_bytes();
+  if (response.has_vip()) {
+    status_out.vip = response.vip();
+  }
   return status_out;
+}
+
+void AgentNodeManager::AddWorkstation(const std::string &workstation_id,
+                                      const WorkstationEndpoint &endpoint) {
+  const std::lock_guard lg_workstation(*mt_workstation_);
+  if (endpoint.vip.empty() || endpoint.vport <= 0) {
+    workstation_id_to_channel_.erase(workstation_id);
+    return;
+  }
+  const std::string address = MakeAddress(endpoint.vip, endpoint.vport);
+  auto channel_entry = workstation_id_to_channel_.find(workstation_id);
+  if (channel_entry != workstation_id_to_channel_.end() &&
+      channel_entry->second.address == address) {
+    return;
+  }
+  auto channel = grpc::CreateCustomChannel(
+      address, grpc::InsecureChannelCredentials(), args_);
+  workstation_id_to_channel_[workstation_id] =
+      ChannelEntry{address, std::move(channel)};
+}
+
+void AgentNodeManager::RemoveWorkstation(const std::string &workstation_id) {
+  const std::lock_guard lg_workstation(*mt_workstation_);
+  workstation_id_to_channel_.erase(workstation_id);
+}
+
+std::shared_ptr<Agent::Stub> AgentNodeManager::GetAgentNodeByWorkstationId(
+    const std::string &workstation_id) {
+  std::shared_ptr<grpc::Channel> channel;
+  {
+    const std::lock_guard lg_workstation(*mt_workstation_);
+    auto channel_it = workstation_id_to_channel_.find(workstation_id);
+    if (channel_it != workstation_id_to_channel_.end()) {
+      channel = channel_it->second.channel;
+    }
+  }
+  if (channel) {
+    return std::make_shared<Agent::Stub>(channel);
+  }
+  return nullptr;
 }
 
 }  // namespace greenseer
