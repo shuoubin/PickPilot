@@ -83,6 +83,7 @@ message ProductionMetrics {
 message HourlyProductionCount {
   int64 time_ms = 1;  // 由 necessi 返回的 hour 字符串解析（本机 localtime）
   ProductionMetrics metrics = 2;
+  string hour_label = 3;  // necessi 原始 hour 墙钟字符串，供前端展示
 }
 
 message ProductionCountResponse {

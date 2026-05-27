@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   message,
@@ -16,7 +16,7 @@ import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
-import ProductionDataModal from "./ProductionDataModal";
+import { ProductionQuerySection } from "./production-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
@@ -47,6 +47,25 @@ const WorkstationComponent: React.FC = () => {
     isWorkstationPending: isPending,
     workstationError: error,
   } = useMonitor();
+
+  const [selectedWorkstationIds, setSelectedWorkstationIds] = useState<
+    string[]
+  >([]);
+
+  useEffect(() => {
+    setSelectedWorkstationIds(rawWorkstations.map((w) => w.id));
+  }, [rawWorkstations]);
+
+  const workstations: WorkstationDisplayInfo[] = useMemo(
+    () =>
+      rawWorkstations.map((w) => ({
+        ...w,
+        imageVersion: w.container?.image ?? "",
+        status: w.container?.status ?? ContainerStatus.UNSPECIFIED,
+      })),
+    [rawWorkstations],
+  );
+
   if (isPending) {
     return <Skeleton active />;
   }
@@ -61,49 +80,30 @@ const WorkstationComponent: React.FC = () => {
     );
   }
 
-  const workstations: WorkstationDisplayInfo[] = rawWorkstations.map((w) => {
-    return {
-      ...w,
-      imageVersion: w.container?.image ?? "",
-      status: w.container?.status ?? ContainerStatus.UNSPECIFIED,
-    };
-  });
-
   return (
     <>
-      <BatchQueryButton />
-      <WorkstationLists workstations={workstations} />
-      <NewWorkstationComponent />
-    </>
-  );
-};
-
-const BatchQueryButton: React.FC = () => {
-  const { workstations } = useMonitor();
-  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
-
-  return (
-    <>
-      <Button
-        type="primary"
-        onClick={() => setIsBatchModalOpen(true)}
-        style={{ marginBottom: 16 }}
-      >
-        一键查询所有工位
-      </Button>
-      <ProductionDataModal
-        workstationIds={workstations.map((w) => w.id)}
-        visible={isBatchModalOpen}
-        onClose={() => setIsBatchModalOpen(false)}
+      <ProductionQuerySection
+        workstations={workstations}
+        selectedWorkstationIds={selectedWorkstationIds}
       />
+      <WorkstationLists
+        workstations={workstations}
+        selectedIds={selectedWorkstationIds}
+        onSelectionChange={setSelectedWorkstationIds}
+      />
+      <NewWorkstationComponent />
     </>
   );
 };
 
 const WorkstationLists = ({
   workstations,
+  selectedIds,
+  onSelectionChange,
 }: {
   workstations: WorkstationDisplayInfo[];
+  selectedIds: string[];
+  onSelectionChange: (ids: string[]) => void;
 }) => {
   const WorksationColumns: TableColumnsType<WorkstationDisplayInfo> = [
     {
@@ -155,6 +155,10 @@ const WorkstationLists = ({
       rowKey={(e: WorkstationDisplayInfo) => e.id}
       columns={WorksationColumns}
       dataSource={workstations}
+      rowSelection={{
+        selectedRowKeys: selectedIds,
+        onChange: (keys) => onSelectionChange(keys as string[]),
+      }}
     />
   );
 };
