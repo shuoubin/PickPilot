@@ -69,6 +69,19 @@ message ModelPublishResult {
   string message = 2;
 }
 
+// ---- 过期数据清理 ----
+
+message CleanOutdatedDataRequest {
+  uint32 retention_days = 1;  // 0 = use server default
+}
+
+message CleanOutdatedDataResult {
+  int32 code = 1;
+  string message = 2;
+  uint64 deleted_files = 3;
+  uint64 freed_bytes = 4;
+}
+
 service Agent {
   rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckResponse) {}
   rpc ListContainerState(google.protobuf.Empty)
@@ -80,4 +93,6 @@ service Agent {
       returns (RestartContainerResult) {}
   rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
   rpc PublishModel(stream ModelPublishChunk) returns (ModelPublishResult) {}
+  rpc CleanOutdatedData(CleanOutdatedDataRequest)
+      returns (CleanOutdatedDataResult) {}
 }
