@@ -244,7 +244,11 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
       container->set_id(item["Id"].s());
       const auto &names = item["Names"];
       if (names.size() > 0) {
-        container->set_name(names[0].s());
+        std::string docker_name = names[0].s();
+        if (!docker_name.empty() && docker_name.front() == '/') {
+          docker_name.erase(docker_name.begin());
+        }
+        container->set_name(docker_name);
       }
       container->set_status(ConvertStringToContainerState(item["State"].s()));
     }
