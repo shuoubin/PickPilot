@@ -28,6 +28,20 @@ constexpr std::string_view kNecessiContainerPathEnvKey =
 constexpr std::string_view kDefaultHostPath = "/data/necessi";
 constexpr std::string_view kDefaultContainerPath = "/workspaces/necessi";
 constexpr std::string_view kNecessiImagePrefix = "yincheng/necessi/release";
+
+// Docker API 返回的 Names 常带前导 '/'，与 MongoDB 中存储的裸名不一致。
+std::string NormalizeDockerContainerName(const std::string &name) {
+  if (!name.empty() && name.front() == '/') {
+    return name.substr(1);
+  }
+  return name;
+}
+
+bool ContainerNamesMatch(const std::string &stored_name,
+                         const std::string &docker_name) {
+  return NormalizeDockerContainerName(stored_name) ==
+         NormalizeDockerContainerName(docker_name);
+}
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
 
 std::string GetEnvWithDefault(const char *key, std::string_view default_value) {
@@ -238,7 +252,7 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
       continue;
     }
     for (const auto &item : state_result.response().containers()) {
-      if (item.name() == container->name()) {
+      if (ContainerNamesMatch(container->name(), item.name())) {
         if (item.status() != container->status()) {
           container->set_status(item.status());
           if (!mongodb_helper_->UpsertWorkstationContainer(workstation.id(),
