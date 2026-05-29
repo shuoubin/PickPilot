@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Alert,
   message,
@@ -51,10 +51,6 @@ const WorkstationComponent: React.FC = () => {
   const [selectedWorkstationIds, setSelectedWorkstationIds] = useState<
     string[]
   >([]);
-
-  useEffect(() => {
-    setSelectedWorkstationIds(rawWorkstations.map((w) => w.id));
-  }, [rawWorkstations]);
 
   const workstations: WorkstationDisplayInfo[] = useMemo(
     () =>
