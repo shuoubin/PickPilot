@@ -162,27 +162,30 @@ grpc::ServerReadReactor<ModelPublishChunk> *AgentServiceImpl::PublishModel(
   return NewModelPublishReactor(response);
 }
 
-ServerUnaryReactor *AgentServiceImpl::CleanOutdatedData(
-    CallbackServerContext *context, const CleanOutdatedDataRequest *request,
-    CleanOutdatedDataResult *result) {
+ServerUnaryReactor *AgentServiceImpl::UpdateDiskThreshold(
+    CallbackServerContext *context, const UpdateDiskThresholdRequest *request,
+    UpdateDiskThresholdResult *result) {
   ServerUnaryReactor *reactor = context->DefaultReactor();
+  LOG(INFO) << "Disk threshold update received: server_id="
+            << request->server_id()
+            << ", threshold=" << request->disk_threshold_percent();
 
   if (!data_cleaner_) {
     result->set_code(1);
     result->set_message("Data cleaner not configured");
+    result->set_effective_threshold_percent(0.0);
     reactor->Finish(Status::OK);
     return reactor;
   }
 
-  auto cleanup_result = data_cleaner_->CleanOnce(request->retention_days());
-  if (cleanup_result.skipped) {
+  if (!data_cleaner_->UpdateThreshold(request->disk_threshold_percent())) {
     result->set_code(2);
-    result->set_message("Cleanup already in progress");
+    result->set_message("Invalid threshold range, expected (0, 1]");
   } else {
     result->set_code(0);
+    result->set_message("Disk cleanup threshold updated");
   }
-  result->set_deleted_files(cleanup_result.deleted_files);
-  result->set_freed_bytes(cleanup_result.freed_bytes);
+  result->set_effective_threshold_percent(data_cleaner_->GetThreshold());
 
   reactor->Finish(Status::OK);
   return reactor;

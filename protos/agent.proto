@@ -69,17 +69,17 @@ message ModelPublishResult {
   string message = 2;
 }
 
-// ---- 过期数据清理 ----
+// ---- 动态更新 agent-node 磁盘清理阈值 ----
 
-message CleanOutdatedDataRequest {
-  uint32 retention_days = 1;  // 0 = use server default
+message UpdateDiskThresholdRequest {
+  string server_id = 1;
+  double disk_threshold_percent = 2;
 }
 
-message CleanOutdatedDataResult {
-  int32 code = 1;
+message UpdateDiskThresholdResult {
+  int32 code = 1;  // 0 = success, other = error
   string message = 2;
-  uint64 deleted_files = 3;
-  uint64 freed_bytes = 4;
+  double effective_threshold_percent = 3;
 }
 
 service Agent {
@@ -93,6 +93,6 @@ service Agent {
       returns (RestartContainerResult) {}
   rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
   rpc PublishModel(stream ModelPublishChunk) returns (ModelPublishResult) {}
-  rpc CleanOutdatedData(CleanOutdatedDataRequest)
-      returns (CleanOutdatedDataResult) {}
+  rpc UpdateDiskThreshold(UpdateDiskThresholdRequest)
+      returns (UpdateDiskThresholdResult) {}
 }

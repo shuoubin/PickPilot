@@ -2,6 +2,7 @@
 #include <grpcpp/grpcpp.h>
 
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -26,18 +27,23 @@ using greenseer::DataCleaner;
 
 namespace {
 
-constexpr uint32_t kDefaultRetentionDays = 3;
-constexpr uint32_t kDefaultCleanupIntervalHours = 12;
+constexpr double kDefaultCleanupThreshold = 0.8;
+constexpr int kDefaultDiskCheckIntervalSeconds = 60;
 constexpr std::string_view kDefaultDataPath = "/data/necessi/data";
 
-uint32_t GetEnvUint(const char *key, uint32_t default_value) {
+double GetEnvDouble(const char *key, double default_value) {
   const char *val = std::getenv(key);
   if (val == nullptr || *val == '\0') {
     return default_value;
   }
   try {
-    auto parsed = std::stoul(val);
-    return static_cast<uint32_t>(parsed);
+    auto parsed = std::stod(val);
+    if (parsed <= 0.0 || parsed > 1.0) {
+      LOG(WARNING) << "Invalid threshold range for " << key << ": " << val
+                   << ", using default " << default_value;
+      return default_value;
+    }
+    return parsed;
   } catch (...) {
     LOG(WARNING) << "Invalid value for " << key << ": " << val
                  << ", using default " << default_value;
@@ -53,6 +59,26 @@ std::string GetEnvStr(const char *key, std::string_view default_value) {
   return std::string(default_value);
 }
 
+int GetEnvInt(const char *key, int default_value) {
+  const char *val = std::getenv(key);
+  if (val == nullptr || *val == '\0') {
+    return default_value;
+  }
+  try {
+    const int parsed = std::stoi(val);
+    if (parsed <= 0) {
+      LOG(WARNING) << "Invalid integer range for " << key << ": " << val
+                   << ", using default " << default_value;
+      return default_value;
+    }
+    return parsed;
+  } catch (...) {
+    LOG(WARNING) << "Invalid value for " << key << ": " << val
+                 << ", using default " << default_value;
+    return default_value;
+  }
+}
+
 }  // namespace
 
 std::unique_ptr<Server> server;
@@ -61,10 +87,10 @@ void RunServer(uint16_t port) {
   std::string const server_address = absl::StrFormat("0.0.0.0:%d", port);
 
   auto data_path = GetEnvStr("NECESSI_DATA_PATH", kDefaultDataPath);
-  auto retention_days =
-      GetEnvUint("DATA_RETENTION_DAYS", kDefaultRetentionDays);
-  auto cleanup_interval =
-      GetEnvUint("DATA_CLEANUP_INTERVAL_HOURS", kDefaultCleanupIntervalHours);
+  auto cleanup_threshold =
+      GetEnvDouble("DISK_CLEANUP_THRESHOLD", kDefaultCleanupThreshold);
+  const auto check_interval_seconds = GetEnvInt(
+      "DISK_CHECK_INTERVAL_SECONDS", kDefaultDiskCheckIntervalSeconds);
 
   auto canonical_path = std::filesystem::weakly_canonical(data_path);
   static constexpr std::array kForbiddenPaths = {
@@ -85,8 +111,10 @@ void RunServer(uint16_t port) {
                  << "the directory is created.";
   }
 
-  auto data_cleaner =
-      std::make_shared<DataCleaner>(canonical_path, retention_days);
+  auto data_cleaner = std::make_shared<DataCleaner>(
+      canonical_path, cleanup_threshold,
+      std::chrono::seconds(check_interval_seconds));
+  data_cleaner->StartMonitoring();
 
   AgentServiceImpl service(data_cleaner);
 
@@ -111,11 +139,7 @@ void RunServer(uint16_t port) {
 
   LOG(INFO) << "Server listening on " << server_address;
 
-  data_cleaner->StartPeriodicCleanup(cleanup_interval);
-
   server->Wait();
-
-  data_cleaner->Stop();
 }
 
 int main(int argc, char **argv) {

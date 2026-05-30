@@ -1,7 +1,9 @@
 #include <cmath>
 #include <future>
+#include <string>
 #include <vector>
 
+#include "absl/log/log.h"
 #include "server.hpp"
 
 namespace greenseer {
@@ -29,19 +31,56 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
 
   for (int i = 0; i < res.servers_size(); ++i) {
     auto *server = res.mutable_servers(i);
+    const std::string server_id = server->id();
     const double threshold = server->disk_threshold_percent();
     const auto live_status = live_status_futures[i].get();
     server->set_status(live_status.state);
     server->set_disk_total_bytes(live_status.disk_total_bytes);
     server->set_disk_used_bytes(live_status.disk_used_bytes);
+    double usage_percent = 0.0;
     if (live_status.disk_total_bytes > 0) {
-      server->set_disk_usage_percent(
-          static_cast<double>(live_status.disk_used_bytes) /
-          static_cast<double>(live_status.disk_total_bytes));
-    } else {
-      server->set_disk_usage_percent(0.0);
+      usage_percent = static_cast<double>(live_status.disk_used_bytes) /
+                      static_cast<double>(live_status.disk_total_bytes);
     }
+    server->set_disk_usage_percent(usage_percent);
     server->set_disk_threshold_percent(threshold);
+
+    bool should_sync_threshold = false;
+    {
+      const std::lock_guard threshold_lock(server_threshold_mutex_);
+      if (live_status.state != ServerState::SERVER_STATE_ONLINE) {
+        server_threshold_synced_.erase(server_id);
+      } else {
+        auto synced = server_threshold_synced_.find(server_id);
+        if (synced == server_threshold_synced_.end() ||
+            std::fabs(synced->second - threshold) > 1e-9) {
+          should_sync_threshold = true;
+        }
+      }
+    }
+
+    if (should_sync_threshold) {
+      UpdateDiskThresholdRequest threshold_request;
+      threshold_request.set_server_id(server_id);
+      threshold_request.set_disk_threshold_percent(threshold);
+
+      UpdateDiskThresholdResult threshold_result;
+      const bool update_ok = agent_node_manager_->UpdateDiskThresholdForServer(
+          server_id, server->ip(), server->port(), threshold_request,
+          &threshold_result);
+      if (update_ok && threshold_result.code() == 0) {
+        const std::lock_guard threshold_lock(server_threshold_mutex_);
+        server_threshold_synced_[server_id] =
+            threshold_result.effective_threshold_percent();
+      } else if (update_ok) {
+        LOG(WARNING) << "Agent-node rejected threshold update, server_id="
+                     << server_id << ", code=" << threshold_result.code()
+                     << ", message=" << threshold_result.message();
+      } else {
+        LOG(WARNING) << "Failed to sync threshold to agent-node, server_id="
+                     << server_id;
+      }
+    }
 
     // VIP 由 Agent HealthCheck 上报；未上报时保留 DB 已有值，避免误清空。
     if (!live_status.vip.empty()) {
@@ -58,12 +97,58 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
 
 crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
                                          UpdateServerResponse &res) {
+  if (req.id().empty()) {
+    res.set_message("字段 id 不能为空");
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.disk_threshold_percent() <= 0.0 ||
+      req.disk_threshold_percent() > 1.0) {
+    res.set_message("disk_threshold_percent 取值范围应为 (0, 1]");
+    return crow::status::BAD_REQUEST;
+  }
+
   if (!mongodb_helper_->UpdateServerDiskThreshold(
           req.id(), req.disk_threshold_percent())) {
     res.set_message("服务器不存在");
     return crow::status::NOT_FOUND;
   }
-  res.set_message("服务器更新成功");
+  ServerInfo server_info;
+  if (!mongodb_helper_->GetServer(req.id(), server_info)) {
+    res.set_message("服务器更新成功（未查询到节点信息，稍后自动重试阈值同步）");
+    return crow::status::OK;
+  }
+
+  UpdateDiskThresholdRequest threshold_request;
+  threshold_request.set_server_id(req.id());
+  threshold_request.set_disk_threshold_percent(req.disk_threshold_percent());
+
+  UpdateDiskThresholdResult threshold_result;
+  const bool update_ok = agent_node_manager_->UpdateDiskThresholdForServer(
+      req.id(), server_info.ip(), server_info.port(), threshold_request,
+      &threshold_result);
+  if (update_ok && threshold_result.code() == 0) {
+    const std::lock_guard threshold_lock(server_threshold_mutex_);
+    server_threshold_synced_[req.id()] =
+        threshold_result.effective_threshold_percent();
+    res.set_message("服务器更新成功");
+    return crow::status::OK;
+  }
+
+  {
+    const std::lock_guard threshold_lock(server_threshold_mutex_);
+    server_threshold_synced_.erase(req.id());
+  }
+  if (update_ok) {
+    res.set_message("服务器更新成功，但 agent-node 未接受阈值更新，将自动重试");
+    LOG(WARNING) << "Agent-node rejected threshold update for server_id="
+                 << req.id() << ", code=" << threshold_result.code()
+                 << ", message=" << threshold_result.message();
+  } else {
+    res.set_message(
+        "服务器更新成功，但 agent-node 当前不可达，将在恢复后自动重试");
+    LOG(WARNING) << "Failed to sync threshold after update, server_id="
+                 << req.id();
+  }
   return crow::status::OK;
 }
 
@@ -84,6 +169,10 @@ crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
     return crow::status::BAD_REQUEST;
   }
   agent_node_manager_->EvictServerChannel(req.id());
+  {
+    const std::lock_guard threshold_lock(server_threshold_mutex_);
+    server_threshold_synced_.erase(req.id());
+  }
   return crow::status::NO_CONTENT;
 }
 
@@ -113,28 +202,12 @@ void Server::RegisterServerAPI() {
       });
 
   CROW_ROUTE((*app_), "/api/server/update")
-      .methods(crow::HTTPMethod::POST)([this](const crow::request &req) {
-        UpdateServerRequest request;
-        UpdateServerResponse response;
-
-        auto json = crow::json::load(req.body);
-        if (!json) {
-          return crow::response(crow::status::BAD_REQUEST);
-        }
-
-        if (json.has("id")) {
-          request.set_id(json["id"].s());
-        }
-        if (request.id().empty()) {
-          return crow::response(crow::status::BAD_REQUEST);
-        }
-        if (json.has("disk_threshold_percent")) {
-          request.set_disk_threshold_percent(
-              json["disk_threshold_percent"].d());
-        }
-
-        auto status = UpdateServerHandler(request, response);
-        return ResponseMessage(response, status);
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<UpdateServerRequest, UpdateServerResponse>(
+            req, [this](const UpdateServerRequest &request,
+                        UpdateServerResponse &response) {
+              return UpdateServerHandler(request, response);
+            });
       });
 }
 
