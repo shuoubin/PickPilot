@@ -10,6 +10,7 @@ namespace greenseer {
 namespace {
 
 constexpr int kHealthRpcSeconds = 2;
+constexpr int kThresholdRpcSeconds = 5;
 constexpr int kCircuitBreakerFailureThreshold = 3;
 constexpr int kCircuitBreakerOpenSeconds = 30;
 
@@ -132,6 +133,27 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveStateForServer(
     status_out.vip = response.vip();
   }
   return status_out;
+}
+
+bool AgentNodeManager::UpdateDiskThresholdForServer(
+    const std::string &server_id, const std::string &server_ip, int server_port,
+    const UpdateDiskThresholdRequest &request,
+    UpdateDiskThresholdResult *result_out) {
+  auto stub = GetStubForServer(server_id, server_ip, server_port);
+  if (!stub) {
+    return false;
+  }
+  auto ctx = DeadlineContextSeconds(kThresholdRpcSeconds);
+  UpdateDiskThresholdResult response;
+  const auto rpc_status =
+      stub->UpdateDiskThreshold(ctx.get(), request, &response);
+  if (!rpc_status.ok()) {
+    return false;
+  }
+  if (result_out != nullptr) {
+    *result_out = response;
+  }
+  return true;
 }
 
 void AgentNodeManager::AddWorkstation(const std::string &workstation_id,

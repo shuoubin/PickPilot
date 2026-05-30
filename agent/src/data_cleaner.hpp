@@ -1,53 +1,58 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace greenseer {
 
 struct CleanupResult {
-  uint64_t deleted_files = 0;
+  uint64_t deleted_entries = 0;
   uint64_t freed_bytes = 0;
   bool skipped = false;
 };
 
 class DataCleaner {
  public:
-  DataCleaner(std::filesystem::path data_root, uint32_t default_retention_days);
+  DataCleaner(std::filesystem::path data_root, double default_threshold,
+              std::chrono::seconds check_interval);
   ~DataCleaner();
 
   DataCleaner(const DataCleaner &) = delete;
   DataCleaner &operator=(const DataCleaner &) = delete;
 
-  // 一次清理，如果retention_days == 0，则使用默认值。
-  // 返回清理结果，包括删除的文件数和释放的磁盘空间。
-  CleanupResult CleanOnce(uint32_t retention_days = 0);
-
-  // 启动周期性清理。
-  void StartPeriodicCleanup(uint32_t interval_hours);
-  // 停止周期性清理。
-  void Stop();
+  // 触发清理。threshold <= 0 时使用当前阈值。
+  CleanupResult CleanOnAlarm(double threshold = 0.0);
+  void StartMonitoring();
+  void StopMonitoring();
+  bool UpdateThreshold(double threshold);
+  double GetThreshold() const;
 
  private:
-  // 周期性清理循环。
-  void PeriodicLoop(uint32_t interval_hours);
-
-  // 删除空目录，从下往上。
-  static void RemoveEmptyDirectories(const std::filesystem::path &root);
+  void MonitorLoop();
+  static double GetDiskUsage();
+  static bool IsDateDirectoryName(std::string_view value);
+  std::vector<std::string> CollectSortedDates() const;
+  CleanupResult DeleteDateBatch(const std::string &date_name) const;
+  double ResolveThreshold(double threshold) const;
+  static uint64_t EstimateDirectorySize(const std::filesystem::path &root);
 
   const std::filesystem::path data_root_;
-  const uint32_t default_retention_days_;
+  const double default_threshold_;
+  const std::chrono::seconds check_interval_;
 
-  std::mutex cleanup_mutex_;
-
-  std::thread worker_;
+  std::atomic<double> current_threshold_;
   std::atomic<bool> stop_requested_{false};
-  std::mutex cv_mutex_;
-  std::condition_variable cv_;
+  std::thread monitor_thread_;
+  std::mutex monitor_mutex_;
+  std::condition_variable monitor_cv_;
+  std::mutex cleanup_mutex_;
 };
 
 }  // namespace greenseer

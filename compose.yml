@@ -68,8 +68,7 @@ services:
           action: sync
           target: /app/bin/AgentNode
     environment:
-      - DATA_RETENTION_DAYS=${DATA_RETENTION_DAYS:-3}
-      - DATA_CLEANUP_INTERVAL_HOURS=${DATA_CLEANUP_INTERVAL_HOURS:-12}
+      - DISK_CLEANUP_THRESHOLD=${DISK_CLEANUP_THRESHOLD:-0.8}
       - NECESSI_DATA_PATH=${NECESSI_DATA_PATH:-/data/necessi/data}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

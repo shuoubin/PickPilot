@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 
 #include "agent.pb.h"
@@ -48,6 +49,8 @@ class Server {
   std::unique_ptr<MongodbHelper> mongodb_helper_;
   std::unique_ptr<AgentNodeManager> agent_node_manager_ =
       std::make_unique<AgentNodeManager>();
+  std::unordered_map<std::string, double> server_threshold_synced_;
+  std::mutex server_threshold_mutex_;
 
   google::protobuf::util::JsonPrintOptions json_print_options_;
 

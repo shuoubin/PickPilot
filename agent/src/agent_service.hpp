@@ -53,10 +53,11 @@ class AgentServiceImpl final : public Agent::CallbackService {
       grpc::CallbackServerContext *context,
       ModelPublishResult *response) override;
 
-  virtual grpc::ServerUnaryReactor *CleanOutdatedData(
+  // 更新磁盘清理阈值（清理由 agent-node 内部定时器触发）
+  virtual grpc::ServerUnaryReactor *UpdateDiskThreshold(
       grpc::CallbackServerContext *context,
-      const CleanOutdatedDataRequest *request,
-      CleanOutdatedDataResult *result) override;
+      const UpdateDiskThresholdRequest *request,
+      UpdateDiskThresholdResult *result) override;
 
   std::shared_ptr<DataCleaner> data_cleaner_;
 };

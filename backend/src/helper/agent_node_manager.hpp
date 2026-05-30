@@ -43,6 +43,10 @@ class AgentNodeManager {
   static ServerLiveStatus FetchServerLiveState(Agent::Stub &stub);
   ServerLiveStatus FetchServerLiveStateForServer(const std::string &server_id,
                                                  Agent::Stub &stub);
+  bool UpdateDiskThresholdForServer(
+      const std::string &server_id, const std::string &server_ip,
+      int server_port, const UpdateDiskThresholdRequest &request,
+      UpdateDiskThresholdResult *result_out = nullptr);
 
   void AddWorkstation(const std::string &workstation_id,
                       const WorkstationEndpoint &endpoint);

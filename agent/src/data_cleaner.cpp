@@ -1,7 +1,11 @@
 #include "data_cleaner.hpp"
 
-#include <algorithm>
+#include <sys/statvfs.h>
+
+#include <cctype>
 #include <chrono>
+#include <set>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -11,95 +15,264 @@ namespace greenseer {
 
 namespace fs = std::filesystem;
 
-DataCleaner::DataCleaner(fs::path data_root, uint32_t default_retention_days)
+namespace {
+constexpr auto kDefaultCheckInterval = std::chrono::seconds(60);
+}  // namespace
+
+DataCleaner::DataCleaner(fs::path data_root, double default_threshold,
+                         std::chrono::seconds check_interval)
     : data_root_(std::move(data_root)),
-      default_retention_days_(default_retention_days) {}
+      default_threshold_(default_threshold),
+      check_interval_(check_interval > std::chrono::seconds::zero()
+                          ? check_interval
+                          : kDefaultCheckInterval),
+      current_threshold_(default_threshold_ > 0.0 && default_threshold_ <= 1.0
+                             ? default_threshold_
+                             : 0.8) {}
 
-DataCleaner::~DataCleaner() { Stop(); }
+DataCleaner::~DataCleaner() { StopMonitoring(); }
 
-CleanupResult DataCleaner::CleanOnce(uint32_t retention_days) {
+CleanupResult DataCleaner::CleanOnAlarm(double threshold) {
   if (!cleanup_mutex_.try_lock()) {
-    LOG(INFO) << "Data cleanup already in progress, skipping";
-    return {.deleted_files = 0, .freed_bytes = 0, .skipped = true};
+    LOG(INFO) << "Data cleanup already in progress, ignore duplicated trigger";
+    return {.deleted_entries = 0, .freed_bytes = 0, .skipped = true};
   }
   const std::lock_guard lock(cleanup_mutex_, std::adopt_lock);
 
-  if (retention_days == 0) {
-    retention_days = default_retention_days_;
-  }
+  const double effective_threshold = threshold > 0.0 && threshold <= 1.0
+                                         ? threshold
+                                         : ResolveThreshold(GetThreshold());
 
-  CleanupResult result;
+  CleanupResult total_result;
 
   std::error_code error;
   if (!fs::exists(data_root_, error) || !fs::is_directory(data_root_, error)) {
     LOG(WARNING) << "Data root does not exist or is not a directory: "
                  << data_root_;
-    return result;
+    return total_result;
   }
 
-  const auto cutoff =
-      fs::file_time_type::clock::now() -
-      std::chrono::hours(static_cast<uint64_t>(retention_days) * 24);
+  while (GetDiskUsage() >= effective_threshold) {
+    const auto sorted_dates = CollectSortedDates();
+    if (sorted_dates.empty()) {
+      LOG(WARNING) << "Disk is still in alarm but no date directory can be "
+                      "deleted under: "
+                   << data_root_;
+      break;
+    }
 
-  struct PendingRemoval {
-    fs::path path;
-    std::uintmax_t size;
-  };
-  std::vector<PendingRemoval> to_remove;
+    const std::string &oldest_date = sorted_dates.front();
+    const CleanupResult round_result = DeleteDateBatch(oldest_date);
+    total_result.deleted_entries += round_result.deleted_entries;
+    total_result.freed_bytes += round_result.freed_bytes;
+    if (round_result.deleted_entries == 0) {
+      LOG(WARNING) << "Failed to delete any entries for date: " << oldest_date
+                   << ", stopping to avoid infinite cleanup loop";
+      break;
+    }
 
-  for (auto it = fs::recursive_directory_iterator(
+    LOG(INFO) << "Deleted one cleanup round for date " << oldest_date
+              << ", removed entries=" << round_result.deleted_entries
+              << ", freed bytes=" << round_result.freed_bytes;
+  }
+
+  LOG(INFO) << "Alarm cleanup finished: deleted "
+            << total_result.deleted_entries << " entries, freed "
+            << total_result.freed_bytes
+            << " bytes, threshold=" << effective_threshold;
+  return total_result;
+}
+
+void DataCleaner::StartMonitoring() {
+  const std::lock_guard monitor_lock(monitor_mutex_);
+  if (monitor_thread_.joinable()) {
+    return;
+  }
+  stop_requested_.store(false);
+  monitor_thread_ = std::thread(&DataCleaner::MonitorLoop, this);
+  LOG(INFO) << "Started disk cleanup monitor, interval="
+            << check_interval_.count()
+            << "s, threshold=" << current_threshold_.load();
+}
+
+void DataCleaner::StopMonitoring() {
+  {
+    const std::lock_guard monitor_lock(monitor_mutex_);
+    if (!monitor_thread_.joinable()) {
+      return;
+    }
+    stop_requested_.store(true);
+  }
+  monitor_cv_.notify_all();
+  monitor_thread_.join();
+  LOG(INFO) << "Stopped disk cleanup monitor";
+}
+
+bool DataCleaner::UpdateThreshold(double threshold) {
+  if (threshold <= 0.0 || threshold > 1.0) {
+    LOG(WARNING) << "Ignore invalid disk cleanup threshold: " << threshold;
+    return false;
+  }
+  current_threshold_.store(threshold);
+  monitor_cv_.notify_all();
+  LOG(INFO) << "Disk cleanup threshold updated to " << threshold;
+  return true;
+}
+
+double DataCleaner::GetThreshold() const { return current_threshold_.load(); }
+
+void DataCleaner::MonitorLoop() {
+  while (!stop_requested_.load()) {
+    const double threshold = current_threshold_.load();
+    const double usage = GetDiskUsage();
+    if (usage >= threshold) {
+      LOG(INFO) << "Disk usage reached threshold, usage=" << usage
+                << ", threshold=" << threshold
+                << ", start cleanup in monitor loop";
+      CleanOnAlarm(threshold);
+    }
+
+    std::unique_lock wait_lock(monitor_mutex_);
+    monitor_cv_.wait_for(wait_lock, check_interval_,
+                         [this] { return stop_requested_.load(); });
+  }
+}
+
+double DataCleaner::GetDiskUsage() {
+  struct statvfs stat {};
+  if (statvfs("/", &stat) != 0) {
+    LOG(WARNING) << "statvfs(/) failed, fallback disk usage=0";
+    return 0.0;
+  }
+  const uint64_t total = stat.f_blocks * stat.f_frsize;
+  if (total == 0) {
+    return 0.0;
+  }
+  const uint64_t available = stat.f_bavail * stat.f_frsize;
+  const uint64_t used = total - available;
+  return static_cast<double>(used) / static_cast<double>(total);
+}
+
+bool DataCleaner::IsDateDirectoryName(std::string_view value) {
+  if (value.size() != 10 || value[4] != '-' || value[7] != '-') {
+    return false;
+  }
+  for (size_t i = 0; i < value.size(); ++i) {
+    if (i == 4 || i == 7) {
+      continue;
+    }
+    if (std::isdigit(static_cast<unsigned char>(value[i])) == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::vector<std::string> DataCleaner::CollectSortedDates() const {
+  std::set<std::string> unique_dates;
+  std::error_code error;
+  for (auto workstation_it = fs::directory_iterator(
            data_root_, fs::directory_options::skip_permission_denied, error);
-       it != fs::recursive_directory_iterator(); it.increment(error)) {
-    if (error) {
-      LOG(WARNING) << "Directory iteration error: " << error.message();
-      error.clear();
-      continue;
-    }
-
-    const auto &entry = *it;
-    if (!entry.is_regular_file(error)) {
-      continue;
-    }
-
-    auto mtime = entry.last_write_time(error);
+       workstation_it != fs::directory_iterator();
+       workstation_it.increment(error)) {
     if (error) {
       error.clear();
       continue;
     }
-
-    if (mtime < cutoff) {
-      auto file_size = entry.file_size(error);
+    if (!workstation_it->is_directory(error)) {
+      continue;
+    }
+    for (auto category_it = fs::directory_iterator(
+             workstation_it->path(),
+             fs::directory_options::skip_permission_denied, error);
+         category_it != fs::directory_iterator();
+         category_it.increment(error)) {
       if (error) {
-        file_size = 0;
         error.clear();
+        continue;
       }
-      to_remove.push_back({entry.path(), file_size});
+      if (!category_it->is_directory(error)) {
+        continue;
+      }
+      for (auto date_it = fs::directory_iterator(
+               category_it->path(),
+               fs::directory_options::skip_permission_denied, error);
+           date_it != fs::directory_iterator(); date_it.increment(error)) {
+        if (error) {
+          error.clear();
+          continue;
+        }
+        if (!date_it->is_directory(error)) {
+          continue;
+        }
+        const std::string date_name = date_it->path().filename().string();
+        if (IsDateDirectoryName(date_name)) {
+          unique_dates.insert(date_name);
+        }
+      }
     }
   }
+  return {unique_dates.begin(), unique_dates.end()};
+}
 
-  for (const auto &item : to_remove) {
-    if (fs::remove(item.path, error)) {
-      result.deleted_files++;
-      result.freed_bytes += item.size;
-    } else if (error) {
-      LOG(WARNING) << "Failed to remove " << item.path << ": "
-                   << error.message();
+CleanupResult DataCleaner::DeleteDateBatch(const std::string &date_name) const {
+  CleanupResult result;
+  std::error_code error;
+  for (auto workstation_it = fs::directory_iterator(
+           data_root_, fs::directory_options::skip_permission_denied, error);
+       workstation_it != fs::directory_iterator();
+       workstation_it.increment(error)) {
+    if (error) {
       error.clear();
+      continue;
+    }
+    if (!workstation_it->is_directory(error)) {
+      continue;
+    }
+    for (auto category_it = fs::directory_iterator(
+             workstation_it->path(),
+             fs::directory_options::skip_permission_denied, error);
+         category_it != fs::directory_iterator();
+         category_it.increment(error)) {
+      if (error) {
+        error.clear();
+        continue;
+      }
+      if (!category_it->is_directory(error)) {
+        continue;
+      }
+      const fs::path target = category_it->path() / date_name;
+      if (!fs::exists(target, error) || !fs::is_directory(target, error)) {
+        continue;
+      }
+      const uint64_t estimated_size = EstimateDirectorySize(target);
+      const auto removed_entries = fs::remove_all(target, error);
+      if (error) {
+        LOG(WARNING) << "Failed to remove date directory " << target << ": "
+                     << error.message();
+        error.clear();
+        continue;
+      }
+      result.deleted_entries += removed_entries;
+      result.freed_bytes += estimated_size;
     }
   }
-
-  RemoveEmptyDirectories(data_root_);
-
-  LOG(INFO) << "Data cleanup finished: deleted " << result.deleted_files
-            << " files, freed " << result.freed_bytes << " bytes"
-            << " (retention=" << retention_days << " days)";
   return result;
 }
 
-void DataCleaner::RemoveEmptyDirectories(const fs::path &root) {
+double DataCleaner::ResolveThreshold(double threshold) const {
+  if (threshold > 0.0 && threshold <= 1.0) {
+    return threshold;
+  }
+  if (default_threshold_ > 0.0 && default_threshold_ <= 1.0) {
+    return default_threshold_;
+  }
+  return 0.8;
+}
+
+uint64_t DataCleaner::EstimateDirectorySize(const fs::path &root) {
+  uint64_t total_size = 0;
   std::error_code error;
-  // 收集目录，然后从下往上删除。
-  std::vector<fs::path> dirs;
   for (auto it = fs::recursive_directory_iterator(
            root, fs::directory_options::skip_permission_denied, error);
        it != fs::recursive_directory_iterator(); it.increment(error)) {
@@ -107,61 +280,17 @@ void DataCleaner::RemoveEmptyDirectories(const fs::path &root) {
       error.clear();
       continue;
     }
-    if (it->is_directory(error)) {
-      dirs.push_back(it->path());
+    if (!it->is_regular_file(error)) {
+      continue;
     }
-  }
-
-  // 从深到浅排序。
-  std::sort(dirs.begin(), dirs.end(),
-            [](const fs::path &lhs, const fs::path &rhs) { return lhs > rhs; });
-
-  for (const auto &dir : dirs) {
-    if (fs::is_empty(dir, error) && !error) {
-      fs::remove(dir, error);
-      if (error) {
-        error.clear();
-      }
+    const auto size = it->file_size(error);
+    if (error) {
+      error.clear();
+      continue;
     }
+    total_size += static_cast<uint64_t>(size);
   }
-}
-
-void DataCleaner::StartPeriodicCleanup(uint32_t interval_hours) {
-  if (worker_.joinable()) {
-    LOG(WARNING) << "Periodic cleanup already running";
-    return;
-  }
-  stop_requested_.store(false);
-  worker_ = std::thread(&DataCleaner::PeriodicLoop, this, interval_hours);
-}
-
-void DataCleaner::Stop() {
-  stop_requested_.store(true);
-  cv_.notify_all();
-  if (worker_.joinable()) {
-    worker_.join();
-  }
-}
-
-void DataCleaner::PeriodicLoop(uint32_t interval_hours) {
-  LOG(INFO) << "Periodic data cleanup started: interval=" << interval_hours
-            << "h, retention=" << default_retention_days_
-            << " days, path=" << data_root_;
-
-  // 立即执行一次清理。
-  CleanOnce();
-
-  while (!stop_requested_.load()) {
-    std::unique_lock lock(cv_mutex_);
-    cv_.wait_for(lock, std::chrono::hours(interval_hours),
-                 [this] { return stop_requested_.load(); });
-    if (stop_requested_.load()) {
-      break;
-    }
-    CleanOnce();
-  }
-
-  LOG(INFO) << "Periodic data cleanup stopped";
+  return total_size;
 }
 
 }  // namespace greenseer
