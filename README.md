@@ -1,113 +1,79 @@
 # greenseer
 
-## Getting started
+necessi 机械臂分拣系统的多服务器集中管控平台：统一管理多台服务器上的 necessi 工位，提供容器编排、模型下发与生产数据查询。
 
-1. 在vscode或者cursor中打开项目文件夹
-2. ctrl+p输入`>Dev Container: Rebuild Container`，开始构建开发容器
-3. ctrl+p输入`>Dev Container: Reopen Folder`可以重新打开容器
+## 文档
 
-## detail
+完整说明见 [Greenseer Wiki](https://jihulab.com/yincheng/greenseer/-/wikis/home)。
 
-### structure
+| 类型     | Wiki 入口                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------ |
+| 快速开始 | [本地开发与联调](https://jihulab.com/yincheng/greenseer/-/wikis/快速开始/home)             |
+| 架构说明 | [系统架构](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/home)                   |
+| 参考手册 | [API · 环境变量 · 目录结构](https://jihulab.com/yincheng/greenseer/-/wikis/参考手册/home)  |
+| 运维发布 | [Compose · CI/CD · 发版 SOP](https://jihulab.com/yincheng/greenseer/-/wikis/运维发布/home) |
+| 规划演进 | [功能状态 · 技术债 · MR](https://jihulab.com/yincheng/greenseer/-/wikis/规划演进/home)     |
+
+## 快速开始
+
+使用 Dev Container 统一开发环境（镜像含 gRPC、mongocxx、Node，基于 Ubuntu 22.04）：
+
+1. 在 VS Code / Cursor 中打开项目
+2. `Ctrl+P` → `>Dev Container: Rebuild Container`
+3. `Ctrl+P` → `>Dev Container: Reopen Folder`
+
+## 本地开发与联调
+
+### 构建
+
+```shell
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -- -j$(nproc)
+cd frontend && npm ci && npm run build
+```
+
+产物：`bin/RobotManager`、`bin/AgentNode`、`public/`。
+
+### 启动
+
+| 组件         | 命令                                               | 说明                                      |
+| ------------ | -------------------------------------------------- | ----------------------------------------- |
+| 前端         | `cd frontend && npm run dev`                       | Vite `:3000`，`/api` 代理到 `:8080`       |
+| RobotManager | `./bin/RobotManager --port=8080 --mongodb_uri=...` | 开发容器内                                |
+| AgentNode    | `./bin/AgentNode --port=50051`                     | 宿主机运行，或挂载 `/var/run/docker.sock` |
+
+MongoDB 连接串替换为真实地址；本地可起 mongo 容器测试。
+
+## 部署
+
+复制 [`.env.example`](.env.example) 为 `.env` 后，选择一种 Compose 组合：
+
+| 场景                   | 命令                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| 仅应用（外部 MongoDB） | `docker compose -f compose.yml up -d --remove-orphans`                                   |
+| 应用 + bundled MongoDB | `docker compose -f compose.yml -f compose.mongodb.yml up -d --remove-orphans`            |
+| 应用 + Nginx LB        | `docker compose -f compose.yml -f compose.nginx.yml --profile lb up -d --remove-orphans` |
+
+单独启停服务：
+
+```shell
+docker compose up -d --remove-orphans robot-manager
+docker compose up -d --remove-orphans agent-node
+```
+
+环境变量与 CI/CD 详见 Wiki [运维发布](https://jihulab.com/yincheng/greenseer/-/wikis/运维发布/home)。
+
+## 架构概览
 
 ```mermaid
-graph TD
-    subgraph 服务器1
-        container1 <--> dockerd1
-        container2 <--> dockerd1
-        container3 <--> dockerd1
-        subgraph Agent1
-            crow1[curl]
-            grpc1[grpc]
-        end
-        dockerd1 <-->|HTTP请求| crow1[curl]
-    end
-
-    subgraph 服务器2
-        container4 <--> dockerd2
-        container5 <--> dockerd2
-        container6 <--> dockerd2
-        subgraph Agent2
-            crow2[curl]
-            grpc2[grpc]
-        end
-        dockerd2 <-->|HTTP请求| crow2[curl]
-    end
-
-    grpc1 <-->|上报状态/执行指令/grpc| grpc_backend
-    grpc2 <-->|上报状态/执行指令/grpc| grpc_backend
-
-    subgraph BackendService
-        crow_backend[CROW]
-        grpc_backend[grpc]
-    end
-
-    BackendService <-->|MongoDB C++ SDK| MongoDB[(MongoDB)]
-    WebUI[Web前端] <-- 托管React静态资源 --> crow_backend
-    crow_backend <-->|HTTP访问| Browser
+flowchart TB
+    Browser[浏览器] -->|HTTP /api| RM[RobotManager]
+    RM --> MongoDB[(MongoDB)]
+    RM -->|gRPC| AN[AgentNode]
+    AN -->|Docker Socket| Docker[Docker / necessi 容器]
+    RM -->|HTTP 代理| Watchdog[necessi watchdog]
 ```
 
-### devcontainer
-
-- `devcontainer`的开发容器环境保证所有人的开发环境一致。
-- 目前开发镜像通过 `.devcontainer/docker-compose.yml` 构建。
-- 当前开发镜像包含 `grpc`、`mongocxx` 的相关开发环境。
-- `grpc` 和 `mongocxx` 的开发包都是在 `ubuntu:22.04` 的基础镜像上构建编译对应源码而来。
-
-## local dev and test
-
-### 前端
-
-```shell
-cd frontend
-npm run dev
-```
-
-现在开发模式会将`http://localhost:8080/api`的请求转发到`http://localhost:3000/api`，方便测试。
-
-### RobotManager
-
-由`backend`构建而来。
-
-```shell
-./bin/RobotManager --port=8080 --mongodb_uri=mongodb://10.0.0.10:27017/?replicaSet=rs0
-```
-
-mongodb的地址替换为真实地址，测试时可以本地起一个mongodb的容器。
-
-### AgentNode
-
-由`agent`构建而来。
-
-```shell
-./bin/AgentNode --port=50051
-```
-
-### More
-
-- RobotManager和Frontend在开发容器中启动
-- AgentNode需要在宿主机启动，或者开发容器挂载`/var/run/docker.sock`
-
-## deploy
-
-### docker compose command
-
-- 创建和启动容器
-
-```shell
-docker compose up -d --remove-orphans
-```
-
-### RobotManager And AgentNode
-
-- RobotManager
-
-```shell
-docker compose up -d --remove-orphans robot-manager
-```
-
-- AgentNode
-
-```shell
-docker compose up -d --remove-orphans robot-manager
-```
+- **RobotManager**：HTTP API、MongoDB 持久化、gRPC 客户端，托管 React 静态资源
+- **AgentNode**：每台服务器一个，管理 Docker 容器、VIP 上报、磁盘清理
+- **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）
