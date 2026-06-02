@@ -85,7 +85,7 @@ message QueryProductionEfficiencyRequest {
   int32 efficiency_split = 4;  // 分钟粒度(1/5/10)，默认由后端处理
 }
 
-message ProductionMetrics {
+message WatchdogProductionMetrics {
   uint32 release_count = 1;
   uint32 failed_count = 2;
   uint32 ng_back_count = 3;
@@ -95,12 +95,12 @@ message ProductionMetrics {
 
 message HourlyProductionCount {
   int64 time_ms = 1;  // 由 necessi 返回的 hour 字符串解析（本机 localtime）
-  ProductionMetrics metrics = 2;
+  WatchdogProductionMetrics metrics = 2;
   string hour_label = 3;  // necessi 原始 hour 墙钟字符串，供前端展示
 }
 
 message ProductionCountResponse {
-  ProductionMetrics total_metrics = 1;
+  WatchdogProductionMetrics total_metrics = 1;
   repeated HourlyProductionCount hourly_counts = 2;
 }
 

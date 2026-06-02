@@ -87,6 +87,10 @@ class Server {
   crow::status QueryProductionEfficiencyHandler(
       const QueryProductionEfficiencyRequest &req,
       ProductionEfficiencyResponse &res);
+  crow::status QueryProductionReportsHandler(
+      const QueryProductionReportsRequest &req, ProductionReportsResponse &res);
+  crow::status QueryProductionPeakHandler(const QueryProductionPeakRequest &req,
+                                          ProductionPeakResponse &res);
 
   // Model publish (multipart)
   void RegisterModelAPI();

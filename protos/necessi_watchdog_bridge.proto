@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package greenseer;
 
-import "grab_data_detail.proto";
+import "necessi_grab_data_detail.proto";
 
 // watchdog web_server::Success 返回的 JSON 外壳（含可选 code 字段）
 message WatchdogHttpCountResponse {
