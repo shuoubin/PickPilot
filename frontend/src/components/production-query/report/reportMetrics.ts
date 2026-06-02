@@ -1,0 +1,126 @@
+export interface ResultCounts {
+  grab_done: number;
+  grab_failed: number;
+  release: number;
+  ng_back: number;
+  over_size_back: number;
+  rolling_back: number;
+}
+
+export interface DerivedMetrics {
+  grabTotal: number;
+  release: number;
+  ngBack: number;
+  overSizeBack: number;
+  rollingBack: number;
+  turnoverRate: string;
+  backRate: string;
+  maxHourlyCapacity: number;
+}
+
+export const SUMMARY_METRIC_HEADERS = [
+  "抓取总数",
+  "供件总量",
+  "多件回退数",
+  "超边回退数",
+  "翻滚回退数",
+  "周转率",
+  "回退率",
+  "单小时最大产能",
+] as const;
+
+/** @deprecated 使用 SUMMARY_METRIC_HEADERS */
+export const METRIC_ROW_LABELS = SUMMARY_METRIC_HEADERS;
+
+export const METRIC_COLUMN_COUNT = SUMMARY_METRIC_HEADERS.length;
+
+export const HOURLY_HEADERS = [
+  "工位",
+  "时间",
+  "抓取总数",
+  "供件总量",
+  "多件回退数",
+  "超边回退数",
+  "翻滚回退数",
+  "周转率",
+  "回退率",
+  "单小时最大产能",
+] as const;
+
+export function emptyResultCounts(): ResultCounts {
+  return {
+    grab_done: 0,
+    grab_failed: 0,
+    release: 0,
+    ng_back: 0,
+    over_size_back: 0,
+    rolling_back: 0,
+  };
+}
+
+function normalizeResultKey(result: string): keyof ResultCounts | null {
+  const key = result.trim().toLowerCase();
+  switch (key) {
+    case "grab_done":
+    case "grab_failed":
+    case "release":
+    case "ng_back":
+    case "over_size_back":
+    case "rolling_back":
+      return key;
+    default:
+      console.warn(`Unknown result key: ${result}`);
+      return null;
+  }
+}
+
+export function addMetricToCounts(
+  counts: ResultCounts,
+  result: string,
+  value: number,
+): void {
+  const key = normalizeResultKey(result);
+  if (key) {
+    counts[key] += value;
+  }
+}
+
+// 由原始数据计算得出周转率、回退率等衍生指标
+export function deriveMetrics(
+  counts: ResultCounts,
+  maxHourlyCapacity: number,
+): DerivedMetrics {
+  const grabTotal = counts.grab_done + counts.grab_failed;
+  const allBack = counts.ng_back + counts.over_size_back + counts.rolling_back;
+  const turnover =
+    grabTotal > 0 ? ((counts.release + allBack) / grabTotal) * 100 : null;
+  const back = grabTotal > 0 ? (allBack / grabTotal) * 100 : null;
+
+  return {
+    grabTotal,
+    release: counts.release,
+    ngBack: counts.ng_back,
+    overSizeBack: counts.over_size_back,
+    rollingBack: counts.rolling_back,
+    turnoverRate: turnover == null ? "-" : `${turnover.toFixed(2)}%`,
+    backRate: back == null ? "-" : `${back.toFixed(2)}%`,
+    maxHourlyCapacity,
+  };
+}
+
+export function derivedToRowValues(m: DerivedMetrics): (string | number)[] {
+  return [
+    m.grabTotal,
+    m.release,
+    m.ngBack,
+    m.overSizeBack,
+    m.rollingBack,
+    m.turnoverRate,
+    m.backRate,
+    m.maxHourlyCapacity,
+  ];
+}
+
+export function formatHourTimeLabel(day: string, hour: string): string {
+  return `${day} ${hour.padStart(2, "0")}点`;
+}
