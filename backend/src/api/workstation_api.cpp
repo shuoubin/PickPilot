@@ -7,8 +7,8 @@
 #include "absl/log/log.h"
 #include "google/protobuf/empty.pb.h"
 #include "google/protobuf/util/json_util.h"
-#include "grab_data_detail.pb.h"
 #include "helper/http_client.hpp"
+#include "necessi_grab_data_detail.pb.h"
 #include "necessi_watchdog_bridge.pb.h"
 #include "server.hpp"
 #include "util/json.hpp"
@@ -498,6 +498,22 @@ crow::status Server::QueryProductionEfficiencyHandler(
   return ParseWatchdogEfficiencyHttpJson(response_body, &res);
 }
 
+crow::status Server::QueryProductionReportsHandler(
+    const QueryProductionReportsRequest &req, ProductionReportsResponse &res) {
+  if (!mongodb_helper_->GetProductionHourlyReports(req, res)) {
+    return crow::status::BAD_REQUEST;
+  }
+  return crow::status::OK;
+}
+
+crow::status Server::QueryProductionPeakHandler(
+    const QueryProductionPeakRequest &req, ProductionPeakResponse &res) {
+  if (!mongodb_helper_->GetProductionPeakReports(req, res)) {
+    return crow::status::BAD_REQUEST;
+  }
+  return crow::status::OK;
+}
+
 void Server::RegisterWorkstationAPI() {
   CROW_ROUTE((*app_), "/api/workstations")
   ([this] {
@@ -552,6 +568,24 @@ void Server::RegisterWorkstationAPI() {
             req, [this](const QueryProductionEfficiencyRequest &req,
                         ProductionEfficiencyResponse &res) {
               return QueryProductionEfficiencyHandler(req, res);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/workstation/production/reports")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<QueryProductionReportsRequest,
+                           ProductionReportsResponse>(
+            req, [this](const QueryProductionReportsRequest &req,
+                        ProductionReportsResponse &res) {
+              return QueryProductionReportsHandler(req, res);
+            });
+      });
+  CROW_ROUTE((*app_), "/api/workstation/production/peak")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<QueryProductionPeakRequest, ProductionPeakResponse>(
+            req, [this](const QueryProductionPeakRequest &req,
+                        ProductionPeakResponse &res) {
+              return QueryProductionPeakHandler(req, res);
             });
       });
 }

@@ -5,15 +5,18 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 #include "absl/log/log.h"
 #include "mongocxx/model/update_one.hpp"
+#include "mongocxx/pipeline.hpp"
 #include "util/timestamp.hpp"
 
 using bsoncxx::builder::basic::array;
 using bsoncxx::builder::basic::document;
 using bsoncxx::builder::basic::kvp;
+using bsoncxx::builder::basic::make_array;
 using bsoncxx::builder::basic::make_document;
 
 namespace greenseer {
@@ -23,6 +26,7 @@ const std::string kDbNecessi = "necessi";
 const std::string kClServerInfo = "server_info";
 const std::string kClWorkstationInfo = "workstation_info";
 const std::string kClWorkstationParameter = "params_manager";
+const std::string kClGrabDataDetail = "grab_data_detail";
 
 const std::string kKeyWorkstationId = "workstation_id";
 
@@ -51,6 +55,24 @@ const std::string kKeyParamType = "param_type";
 const std::string kKeyParamValue = "param_value";
 const std::string kKeyCanModify = "can_modify";
 const std::string kKeyLastUpdate = "last_update";
+
+const std::string kKeyCurrentStampStr = "current_stamp_str";
+const std::string kKeyCurrentStamp = "current_stamp";  // 纳秒
+const std::string kKeyResult = "result";
+const std::string kKeyResultType = "result_type";
+
+const std::string kKeyStartTime = "start_time";
+const std::string kKeyEndTime = "end_time";
+const std::string kKeySliceNumber = "slice_number";
+const std::string kKeyReleaseCount = "release_count";
+
+const std::string kResultRelease = "RELEASE";
+
+const std::string kRecordTypeGrab = "grab";
+const std::string kRecordTypeCheck = "check";
+const std::string kRecordTypeBoarding = "boarding";
+
+const int64_t kNanosecondsPerMinute = 60LL * 1000LL * 100'0000LL;
 
 // 将protobuf的repeated string转换为bson的array
 bsoncxx::builder::basic::array ConvertToBson(
@@ -548,6 +570,191 @@ bool MongodbHelper::UpsertWorkstationParameter(
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "更新工作站参数失败: " << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::GetProductionHourlyReports(
+    const QueryProductionReportsRequest &request,
+    ProductionReportsResponse &response) {
+  try {
+    if (request.workstation_id().empty()) {
+      LOG(ERROR) << "工位ID不能为空";
+      return false;
+    }
+
+    const int64_t start_ts =
+        TimeStringToUnixTimestamp(request.start_time(), true);
+    const int64_t end_ts = TimeStringToUnixTimestamp(request.end_time(), true);
+    if (start_ts < 0 || end_ts < 0) {
+      LOG(ERROR) << "无效的时间格式: " << request.start_time() << " - "
+                 << request.end_time();
+      return false;
+    }
+
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_production_reports = db_necessi[kClGrabDataDetail];
+
+    LOG(INFO) << "Time: " << request.start_time() << " - "
+              << request.end_time();
+
+    const auto filter = make_document(
+        kvp(kKeyWorkstationId, request.workstation_id()),
+        kvp(kKeyCurrentStamp,
+            make_document(kvp("$gte", start_ts), kvp("$lte", end_ts))));
+
+    const auto group_expr = make_document(
+        kvp("_id",
+            make_document(
+                kvp("day", make_document(kvp(
+                               "$substr",
+                               make_array("$" + kKeyCurrentStampStr, 0, 10)))),
+                kvp("hour", make_document(kvp(
+                                "$substr",
+                                make_array("$" + kKeyCurrentStampStr, 11, 2)))),
+                kvp("result", "$" + kKeyResult))),
+        kvp("count", make_document(kvp("$sum", 1))));
+
+    mongocxx::pipeline pipeline;
+    pipeline.match(filter.view());
+    pipeline.group(group_expr.view());
+
+    auto cursor = cl_production_reports.aggregate(pipeline);
+    for (const auto &doc : cursor) {
+      const auto day = doc["_id"]["day"].get_string().value;
+      const auto hour = doc["_id"]["hour"].get_string().value;
+      const auto result = doc["_id"]["result"].get_string().value;
+      const auto count = doc["count"].get_int32().value;
+
+      auto *const metrics = response.add_metrics();
+      metrics->set_day(day);
+      metrics->set_hour(hour);
+      metrics->set_result(result);
+      metrics->set_count(count);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "查询生产数据失败: " << e.what();
+    return false;
+  }
+}
+
+bsoncxx::document::value GetQueryView() {
+  // 查询 result_type 存在的记录
+  auto filter_result_type = make_document(
+      kvp(kKeyResultType,
+          make_document(
+              kvp("$in", make_array(kRecordTypeGrab, kRecordTypeBoarding)))));
+  // 查询 result_type 不存在的记录（兼容旧数据）
+  auto result_type_not_exists = make_document(
+      kvp(kKeyResultType, make_document(kvp("$eq", bsoncxx::types::b_null{}))));
+  return make_document(
+      kvp("$or", make_array(filter_result_type, result_type_not_exists)));
+}
+
+bool MongodbHelper::GetProductionPeakReports(
+    const QueryProductionPeakRequest &request,
+    ProductionPeakResponse &response) {
+  try {
+    if (request.workstation_id().empty()) {
+      LOG(ERROR) << "工位ID不能为空";
+      return false;
+    }
+
+    const int64_t start_ts =
+        TimeStringToUnixTimestamp(request.start_time(), true);
+    const int64_t end_ts = TimeStringToUnixTimestamp(request.end_time(), true);
+    if (start_ts < 0 || end_ts < 0) {
+      LOG(ERROR) << "无效的时间格式: " << request.start_time() << " - "
+                 << request.end_time();
+      return false;
+    }
+
+    const auto interval =
+        request.peak_interval_minutes() * kNanosecondsPerMinute;
+    if (interval <= 0) {
+      LOG(ERROR) << "无效的时间间隔: " << request.peak_interval_minutes();
+      return false;
+    }
+
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_grab_detail = db_necessi[kClGrabDataDetail];
+
+    auto ppl_match = make_document(kvp(
+        "$and",
+        make_array(
+            GetQueryView(), make_document(kvp(kKeyResult, kResultRelease)),
+            make_document(
+                kvp(kKeyCurrentStamp,
+                    make_document(kvp("$gte", start_ts), kvp("$lte", end_ts)))),
+            make_document(kvp(kKeyWorkstationId, request.workstation_id())))));
+
+    auto ppl_add_fields_slice = make_document(kvp(
+        kKeySliceNumber,
+        make_document(kvp(
+            "$floor",
+            make_document(kvp(
+                "$divide",
+                make_array(make_document(kvp(
+                               "$subtract",
+                               make_array("$" + kKeyCurrentStamp, start_ts))),
+                           interval)))))));
+
+    auto ppl_group =
+        make_document(kvp("_id", "$" + kKeySliceNumber),
+                      kvp(kKeyReleaseCount, make_document(kvp("$sum", 1))));
+    auto sort_expr = make_document(kvp(kKeyReleaseCount, -1));
+    auto limit_expr = 1;
+
+    auto make_offset_expr = [interval](auto &&index) {
+      return make_document(kvp("$multiply", make_array(index, interval)));
+    };
+    auto start_offset_expr = make_offset_expr("$_id");
+    auto end_offset_expr =
+        make_offset_expr(make_document(kvp("$add", make_array("$_id", 1))));
+
+    auto make_time_expr = [start_ts](bsoncxx::document::view offset) {
+      return make_document(kvp(
+          "$dateToString",
+          make_document(
+              kvp("date",
+                  make_document(kvp(
+                      "$toDate",
+                      make_document(kvp(
+                          "$divide",
+                          make_array(make_document(kvp(
+                                         "$add", make_array(start_ts, offset))),
+                                     1000000)))))),
+              kvp("format", "%Y-%m-%d_%H:%M"))));
+    };
+
+    auto add_st_fields_expr =
+        make_document(kvp(kKeyStartTime, make_time_expr(start_offset_expr)),
+                      kvp(kKeyEndTime, make_time_expr(end_offset_expr)));
+
+    mongocxx::pipeline pipeline;
+    pipeline.match(ppl_match.view());
+    pipeline.add_fields(ppl_add_fields_slice.view());
+    pipeline.group(ppl_group.view());
+    pipeline.sort(sort_expr.view());
+    pipeline.limit(limit_expr);
+    pipeline.add_fields(add_st_fields_expr.view());
+
+    auto cursor = cl_grab_detail.aggregate(pipeline);
+    for (auto &&doc : cursor) {
+      const int release_count = doc[kKeyReleaseCount].get_int32().value;
+      auto *const item = response.add_peak();
+      item->set_start_time(std::string(doc[kKeyStartTime].get_string().value));
+      item->set_end_time(std::string(doc[kKeyEndTime].get_string().value));
+      item->set_release_count(release_count);
+      item->set_efficiency(release_count * 60.0 /
+                           request.peak_interval_minutes());
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "查询生产数据失败: " << e.what();
     return false;
   }
 }

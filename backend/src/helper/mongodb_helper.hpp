@@ -2,6 +2,7 @@
 #include <string_view>
 
 #include "container.pb.h"
+#include "grab_data_detail.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
 #include "server.pb.h"
@@ -57,6 +58,11 @@ class MongodbHelper {
                                 std::string_view node_name,
                                 std::string_view param_key,
                                 std::string &out_value);
+
+  bool GetProductionHourlyReports(const QueryProductionReportsRequest &request,
+                                  ProductionReportsResponse &response);
+  bool GetProductionPeakReports(const QueryProductionPeakRequest &request,
+                                ProductionPeakResponse &response);
 
  private:
   mongocxx::pool pool_;

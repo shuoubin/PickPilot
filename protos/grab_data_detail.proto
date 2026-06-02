@@ -1,46 +1,43 @@
 syntax = "proto3";
 
-package necessi;
+package greenseer;
 
-// 与 necessi watchdog 聚合接口返回结构对齐，供 greenseer 解析 JSON（见
-// necessi_watchdog_bridge.proto / workstation_api.cpp）。
+// 数据报表相关，前端需要支持导出：
+// 1. 每天中每小时每个工位的指标
+// 2. 每天总指标，可由1得出
+// 3. 每天每个工位上件量最大的n分钟时间段，只能从n分钟边界开始
 
-message HourlyCountEntry {
-  string hour = 1;
-  int32 release_count = 2;
-  int32 failed_count = 3;
-  int32 ng_back_count = 4;
-  int32 oversize_back_count = 5;
-  int32 rolling_back_count = 6;
+message QueryProductionReportsRequest {
+  string workstation_id = 1;
+  string start_time = 2;  // 例：2026-02-09_00:43:05.203
+  string end_time = 3;    // 例：2026-02-09_00:43:05.203
 }
 
-message ProductionCountData {
-  int32 release_count = 1;
-  int32 failed_count = 2;
-  int32 ng_back_count = 3;
-  int32 oversize_back_count = 4;
-  int32 rolling_back_count = 5;
-  repeated HourlyCountEntry hourly_counts = 6;
+message ProductionMetrics {
+  string day = 1;     // YYYY-MM-DD
+  string hour = 2;    // 00-23
+  string result = 3;  // 结果，如release、grab_failed
+  int32 count = 4;
 }
 
-message EfficiencyEntry {
+message ProductionReportsResponse {
+  repeated ProductionMetrics metrics = 1;
+}
+
+message QueryProductionPeakRequest {
+  string workstation_id = 1;
+  string start_time = 2;  // 例：2026-02-09_00:43:05.203
+  string end_time = 3;    // 例：2026-02-09_00:43:05.203
+  int32 peak_interval_minutes = 4;
+}
+
+message ProductionPeak {
   string start_time = 1;
   string end_time = 2;
   int32 release_count = 3;
   double efficiency = 4;
 }
 
-message ProductionEfficiency {
-  repeated EfficiencyEntry items = 1;
-}
-
-message QueryCountRequest {
-  string start_time = 1;
-  string end_time = 2;
-}
-
-message QueryEfficiencyRequest {
-  string start_time = 1;
-  string end_time = 2;
-  int32 efficiency_split = 3;
+message ProductionPeakResponse {
+  repeated ProductionPeak peak = 1;
 }
