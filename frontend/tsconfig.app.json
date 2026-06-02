@@ -15,6 +15,9 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "paths": {
+      "exceljs": ["./src/types/exceljs.d.ts"]
+    },
 
     /* Linting */
     "strict": true,
