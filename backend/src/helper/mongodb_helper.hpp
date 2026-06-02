@@ -53,12 +53,6 @@ class MongodbHelper {
   bool UpsertWorkstationParameter(const std::string &workstation_id,
                                   const std::vector<Parameter> &parameters);
 
-  // 按工位查询参数值（用于生产数据查询时获取该工位 necessi watchdog HTTP 端口）
-  bool GetWorkstationParamValue(const std::string &workstation_id,
-                                std::string_view node_name,
-                                std::string_view param_key,
-                                std::string &out_value);
-
   bool GetProductionHourlyReports(const QueryProductionReportsRequest &request,
                                   ProductionReportsResponse &response);
   bool GetProductionPeakReports(const QueryProductionPeakRequest &request,

@@ -6,7 +6,6 @@ add_executable(RobotManager
     src/main.cpp
     src/server.cpp
     src/helper/agent_node_manager.cpp
-    src/helper/http_client.cpp
     src/helper/mongodb_helper.cpp
     src/api/container_api.cpp
     src/api/workstation_api.cpp

@@ -23,6 +23,7 @@ namespace greenseer {
 
 const std::string kDbGreenseer = "greenseer";
 const std::string kDbNecessi = "necessi";
+
 const std::string kClServerInfo = "server_info";
 const std::string kClWorkstationInfo = "workstation_info";
 const std::string kClWorkstationParameter = "params_manager";
@@ -755,35 +756,6 @@ bool MongodbHelper::GetProductionPeakReports(
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "查询生产数据失败: " << e.what();
-    return false;
-  }
-}
-
-bool MongodbHelper::GetWorkstationParamValue(const std::string &workstation_id,
-                                             std::string_view node_name,
-                                             std::string_view param_key,
-                                             std::string &out_value) {
-  try {
-    auto client = pool_.acquire();
-    auto database = (*client)[kDbNecessi];
-    auto coll = database[kClWorkstationParameter];
-
-    auto filter = make_document(kvp(kKeyWorkstationId, workstation_id),
-                                kvp(kKeyNodeName, node_name),
-                                kvp(kKeyParamKey, param_key));
-    auto result = coll.find_one(filter.view());
-    if (!result) {
-      return false;
-    }
-    auto view = result->view();
-    auto value_it = view.find(kKeyParamValue);
-    if (value_it == view.end()) {
-      return false;
-    }
-    out_value = std::string(value_it->get_string().value);
-    return true;
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "查询工位参数失败: " << e.what();
     return false;
   }
 }
