@@ -11,6 +11,10 @@ import type {
   ProductionCountResponse,
   ProductionEfficiencyResponse,
 } from "../types/production";
+import type {
+  ProductionReportsResponse,
+  QueryProductionReportsRequest,
+} from "../types/productionReport";
 import type { PublishModelAgentsResponse } from "../types/model";
 import { parseEpochMs } from "../utils/parseEpochMs";
 
@@ -316,6 +320,25 @@ export const queryProductionEfficiency = async (
   }
 
   return response.json() as Promise<ProductionEfficiencyResponse>;
+};
+
+export const queryProductionReports = async (
+  request: QueryProductionReportsRequest,
+): Promise<ProductionReportsResponse> => {
+  const response = await fetch("/api/workstation/production/reports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(data.message ?? "查询生产报表失败");
+  }
+
+  return response.json() as Promise<ProductionReportsResponse>;
 };
 
 export const publishModelToAgents = async (params: {

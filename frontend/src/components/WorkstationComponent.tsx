@@ -16,7 +16,7 @@ import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
-import { ProductionQuerySection } from "./production-query";
+import { ProductionExportSection } from "./production-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
@@ -78,7 +78,7 @@ const WorkstationComponent: React.FC = () => {
 
   return (
     <>
-      <ProductionQuerySection
+      <ProductionExportSection
         workstations={workstations}
         selectedWorkstationIds={selectedWorkstationIds}
       />
