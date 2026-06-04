@@ -9,6 +9,7 @@ import {
   getWorkstationActiveHours,
 } from "./buildReportData";
 import {
+  derivedToHourlyRowValues,
   derivedToRowValues,
   formatHourTimeLabel,
   HOURLY_HEADERS,
@@ -140,7 +141,7 @@ export function buildDayHourlySheet(
       rows.push([
         hourIndex === 0 ? wsReport.workstationName : "",
         formatHourTimeLabel(dayReport.day, hour),
-        ...derivedToRowValues(derived),
+        ...derivedToHourlyRowValues(derived),
       ]);
       nextRow += 1;
     });

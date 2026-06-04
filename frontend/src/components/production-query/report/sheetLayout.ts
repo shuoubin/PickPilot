@@ -25,8 +25,6 @@ export const HOURLY_WORKSTATION_COL_WIDTH = 18;
 export const HOURLY_TIME_COL_WIDTH = 18;
 /** 每日明细：各指标列 */
 export const HOURLY_METRIC_COL_WIDTH = 11;
-/** 每日明细：「单小时最大产能」列（表头较长） */
-export const HOURLY_MAX_HOURLY_CAPACITY_COL_WIDTH = 16;
 
 /** 峰值效率表：工位列 */
 export const PEAK_WORKSTATION_COL_WIDTH = 18;
