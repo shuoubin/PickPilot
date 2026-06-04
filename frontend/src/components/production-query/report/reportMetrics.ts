@@ -68,11 +68,6 @@ export function summaryMaxHourlyCapacityCol(): number {
   return SUMMARY_METRIC_START_COL + index;
 }
 
-/** 每日明细表「单小时最大产能」列号（1-based） */
-export function hourlyMaxHourlyCapacityCol(): number {
-  return HOURLY_HEADERS.indexOf("单小时最大产能") + 1;
-}
-
 export const HOURLY_HEADERS = [
   "工位",
   "时间",
@@ -83,7 +78,6 @@ export const HOURLY_HEADERS = [
   "翻滚回退数",
   "周转率",
   "回退率",
-  "单小时最大产能",
 ] as const;
 
 export function emptyResultCounts(): ResultCounts {
@@ -158,6 +152,13 @@ export function derivedToRowValues(m: DerivedMetrics): (string | number)[] {
     m.backRate,
     m.maxHourlyCapacity,
   ];
+}
+
+/** 每日指标表行数据 */
+export function derivedToHourlyRowValues(
+  m: DerivedMetrics,
+): (string | number)[] {
+  return derivedToRowValues(m).slice(0, -1);
 }
 
 export function formatHourTimeLabel(day: string, hour: string): string {

@@ -2,7 +2,6 @@ import ExcelJS from "exceljs";
 import type { ProductionReportBundle } from "./buildReportData";
 import { buildAllSheets } from "./buildExportSheets";
 import {
-  hourlyMaxHourlyCapacityCol,
   hourlyNumericCols,
   summaryMaxHourlyCapacityCol,
   summaryNumericCols,
@@ -13,7 +12,6 @@ import type {
   SheetWithMerges,
 } from "./sheetLayout";
 import {
-  HOURLY_MAX_HOURLY_CAPACITY_COL_WIDTH,
   HOURLY_METRIC_COL_WIDTH,
   HOURLY_TIME_COL_WIDTH,
   HOURLY_WORKSTATION_COL_WIDTH,
@@ -131,14 +129,10 @@ function applyColumnWidths(
     return;
   }
 
-  const maxHourlyCol = hourlyMaxHourlyCapacityCol();
   worksheet.getColumn(1).width = HOURLY_WORKSTATION_COL_WIDTH;
   worksheet.getColumn(2).width = HOURLY_TIME_COL_WIDTH;
   for (let col = 3; col <= columnCount; col += 1) {
-    worksheet.getColumn(col).width =
-      col === maxHourlyCol
-        ? HOURLY_MAX_HOURLY_CAPACITY_COL_WIDTH
-        : HOURLY_METRIC_COL_WIDTH;
+    worksheet.getColumn(col).width = HOURLY_METRIC_COL_WIDTH;
   }
 }
 
