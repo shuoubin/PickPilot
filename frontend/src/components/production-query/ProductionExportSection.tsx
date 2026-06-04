@@ -11,21 +11,13 @@ function ProductionExportSection({
   workstations,
   selectedWorkstationIds,
 }: ProductionExportSectionProps) {
-  const {
-    timeRange,
-    setTimeRange,
-    peakIntervalMinutes,
-    setPeakIntervalMinutes,
-    exporting,
-    exportExcel,
-  } = useProductionExport();
+  const { timeRange, setTimeRange, exporting, exportExcel } =
+    useProductionExport();
 
   return (
     <ProductionExportToolbar
       timeRange={timeRange}
       onTimeRangeChange={setTimeRange}
-      peakIntervalMinutes={peakIntervalMinutes}
-      onPeakIntervalChange={setPeakIntervalMinutes}
       onExportExcel={() => exportExcel(workstations, selectedWorkstationIds)}
       exporting={exporting}
     />

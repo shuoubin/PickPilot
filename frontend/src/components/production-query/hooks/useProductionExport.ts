@@ -18,8 +18,8 @@ import { exportProductionReportExcel } from "../report/exportProductionReport";
 import { formatReportTime } from "../utils/formatReportTime";
 import type { WorkstationRef } from "../types";
 
-const EXPORT_FILENAME_FORMAT = "YYYYMMDDHHmm";
-const DEFAULT_PEAK_INTERVAL_MINUTES = 5;
+const EXPORT_FILENAME_FORMAT = "YYYYMMDD";
+const PEAK_INTERVAL_MINUTES = 5;
 
 function buildExportFilename(prefix: string, start: Dayjs, end: Dayjs): string {
   const startStr = start.format(EXPORT_FILENAME_FORMAT);
@@ -30,12 +30,9 @@ function buildExportFilename(prefix: string, start: Dayjs, end: Dayjs): string {
 export function useProductionExport() {
   const [timeRange, setTimeRange] = useState<[Dayjs, Dayjs] | null>([
     dayjs().startOf("day"),
-    dayjs(),
+    dayjs().endOf("day"),
   ]);
   const [exporting, setExporting] = useState(false);
-  const [peakIntervalMinutes, setPeakIntervalMinutes] = useState(
-    DEFAULT_PEAK_INTERVAL_MINUTES,
-  );
 
   const validate = (selectedWorkstationIds: string[]): boolean => {
     if (selectedWorkstationIds.length === 0) {
@@ -43,15 +40,11 @@ export function useProductionExport() {
       return false;
     }
     if (!timeRange || !timeRange[0] || !timeRange[1]) {
-      message.warning("请选择有效的开始和结束时间！");
+      message.warning("请选择有效的开始和结束日期！");
       return false;
     }
     if (timeRange[0].isAfter(timeRange[1])) {
-      message.warning("开始时间不能晚于结束时间！");
-      return false;
-    }
-    if (!Number.isInteger(peakIntervalMinutes) || peakIntervalMinutes <= 0) {
-      message.warning("峰值窗口须为正整数分钟数！");
+      message.warning("开始日期不能晚于结束日期！");
       return false;
     }
     return true;
@@ -105,7 +98,7 @@ export function useProductionExport() {
           workstation_id: ws.id,
           start_time: startTime,
           end_time: endTime,
-          peak_interval_minutes: peakIntervalMinutes,
+          peak_interval_minutes: PEAK_INTERVAL_MINUTES,
         });
         return { id: ws.id, peaks: res.peak ?? [] };
       }),
@@ -145,7 +138,7 @@ export function useProductionExport() {
         selected,
         metricsByWorkstation,
       );
-      bundle.peakIntervalMinutes = peakIntervalMinutes;
+      bundle.peakIntervalMinutes = PEAK_INTERVAL_MINUTES;
       bundle.peakByWorkstation = peakByWorkstation;
 
       if (bundle.days.length === 0) {
@@ -174,8 +167,6 @@ export function useProductionExport() {
   return {
     timeRange,
     setTimeRange,
-    peakIntervalMinutes,
-    setPeakIntervalMinutes,
     exporting,
     exportExcel,
   };
