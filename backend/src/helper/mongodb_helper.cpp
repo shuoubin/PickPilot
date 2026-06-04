@@ -73,6 +73,8 @@ const std::string kRecordTypeGrab = "grab";
 const std::string kRecordTypeCheck = "check";
 const std::string kRecordTypeBoarding = "boarding";
 
+const std::string kTimezoneDelta = "+08:00";
+
 const int64_t kNanosecondsPerMinute = 60LL * 1000LL * 100'0000LL;
 
 // 将protobuf的repeated string转换为bson的array
@@ -703,18 +705,48 @@ bool MongodbHelper::GetProductionPeakReports(
                                make_array("$" + kKeyCurrentStamp, start_ts))),
                            interval)))))));
 
-    auto ppl_group =
+    auto ppl_group_slice =
         make_document(kvp("_id", "$" + kKeySliceNumber),
                       kvp(kKeyReleaseCount, make_document(kvp("$sum", 1))));
-    auto sort_expr = make_document(kvp(kKeyReleaseCount, -1));
-    auto limit_expr = 1;
+
+    auto sort_slice_desc = make_document(kvp(kKeyReleaseCount, -1));
+
+    auto make_slice_start_ms_expr = [start_ts, interval]() {
+      return make_document(kvp(
+          "$divide",
+          make_array(
+              make_document(kvp(
+                  "$add",
+                  make_array(start_ts,
+                             make_document(kvp(
+                                 "$multiply", make_array("$_id", interval)))))),
+              1000000)));
+    };
+
+    auto add_day_string_expr = make_document(kvp(
+        "day_string",
+        make_document(kvp(
+            "$dateToString",
+            make_document(
+                kvp("format", "%Y-%m-%d"), kvp("timezone", kTimezoneDelta),
+                kvp("date", make_document(kvp(
+                                "$toDate", make_slice_start_ms_expr()))))))));
+
+    auto ppl_group_daily_peak = make_document(
+        kvp("_id", "$day_string"),
+        kvp("peak_slice", make_document(kvp("$first", "$_id"))),
+        kvp(kKeyReleaseCount,
+            make_document(kvp("$first", "$" + kKeyReleaseCount))));
+
+    auto sort_daily_asc = make_document(kvp("_id", 1));
 
     auto make_offset_expr = [interval](auto &&index) {
       return make_document(kvp("$multiply", make_array(index, interval)));
     };
-    auto start_offset_expr = make_offset_expr("$_id");
-    auto end_offset_expr =
-        make_offset_expr(make_document(kvp("$add", make_array("$_id", 1))));
+
+    auto start_offset_expr = make_offset_expr("$peak_slice");
+    auto end_offset_expr = make_offset_expr(
+        make_document(kvp("$add", make_array("$peak_slice", 1))));
 
     auto make_time_expr = [start_ts](bsoncxx::document::view offset) {
       return make_document(kvp(
@@ -728,6 +760,7 @@ bool MongodbHelper::GetProductionPeakReports(
                           make_array(make_document(kvp(
                                          "$add", make_array(start_ts, offset))),
                                      1000000)))))),
+              kvp("timezone", kTimezoneDelta),
               kvp("format", "%Y-%m-%d_%H:%M"))));
     };
 
@@ -738,9 +771,12 @@ bool MongodbHelper::GetProductionPeakReports(
     mongocxx::pipeline pipeline;
     pipeline.match(ppl_match.view());
     pipeline.add_fields(ppl_add_fields_slice.view());
-    pipeline.group(ppl_group.view());
-    pipeline.sort(sort_expr.view());
-    pipeline.limit(limit_expr);
+
+    pipeline.group(ppl_group_slice.view());
+    pipeline.sort(sort_slice_desc.view());
+    pipeline.add_fields(add_day_string_expr.view());
+    pipeline.group(ppl_group_daily_peak.view());
+    pipeline.sort(sort_daily_asc.view());
     pipeline.add_fields(add_st_fields_expr.view());
 
     auto cursor = cl_grab_detail.aggregate(pipeline);

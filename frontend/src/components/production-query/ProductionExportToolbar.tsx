@@ -1,4 +1,4 @@
-import { Button, DatePicker, Flex } from "antd";
+import { Button, DatePicker, Flex, InputNumber } from "antd";
 import { FileExcelOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 
@@ -7,6 +7,8 @@ const { RangePicker } = DatePicker;
 interface ProductionExportToolbarProps {
   timeRange: [Dayjs, Dayjs] | null;
   onTimeRangeChange: (range: [Dayjs, Dayjs] | null) => void;
+  peakIntervalMinutes: number;
+  onPeakIntervalChange: (minutes: number) => void;
   onExportExcel: () => void;
   exporting: boolean;
 }
@@ -14,6 +16,8 @@ interface ProductionExportToolbarProps {
 function ProductionExportToolbar({
   timeRange,
   onTimeRangeChange,
+  peakIntervalMinutes,
+  onPeakIntervalChange,
   onExportExcel,
   exporting,
 }: ProductionExportToolbarProps) {
@@ -27,6 +31,20 @@ function ProductionExportToolbar({
         placeholder={["开始时间", "结束时间"]}
         style={{ width: 380, minWidth: 360, maxWidth: 400, flex: "none" }}
         allowClear
+      />
+      <InputNumber
+        min={1}
+        max={120}
+        precision={0}
+        value={peakIntervalMinutes}
+        onChange={(value) => {
+          if (value != null) {
+            onPeakIntervalChange(value);
+          }
+        }}
+        addonBefore="峰值窗口"
+        addonAfter="分钟"
+        style={{ width: 200, flex: "none" }}
       />
       <Button
         type="primary"
