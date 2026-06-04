@@ -8,28 +8,12 @@ import type {
   GetWorkstationResponse,
 } from "../types/workstation";
 import type {
-  ProductionCountResponse,
-  ProductionEfficiencyResponse,
-} from "../types/production";
-import type {
+  ProductionPeakResponse,
   ProductionReportsResponse,
+  QueryProductionPeakRequest,
   QueryProductionReportsRequest,
 } from "../types/productionReport";
 import type { PublishModelAgentsResponse } from "../types/model";
-import { parseEpochMs } from "../utils/parseEpochMs";
-
-function normalizeProductionCountResponse(
-  raw: ProductionCountResponse,
-): ProductionCountResponse {
-  return {
-    ...raw,
-    hourly_counts:
-      raw.hourly_counts?.map((item) => ({
-        ...item,
-        time_ms: parseEpochMs(item.time_ms),
-      })) ?? [],
-  };
-}
 
 interface Server {
   name: string;
@@ -276,52 +260,6 @@ export const deleteContainer = async (container: {
   return response;
 };
 
-// ---- 生产数据查询 ----
-
-export const queryProductionCount = async (
-  workstation_id: string,
-  start_time_ms: number,
-  end_time_ms: number,
-): Promise<ProductionCountResponse> => {
-  const response = await fetch("/api/workstation/production/counts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workstation_id, start_time_ms, end_time_ms }),
-  });
-
-  if (!response.ok) {
-    throw new Error("查询产量数据失败");
-  }
-
-  return normalizeProductionCountResponse(
-    (await response.json()) as ProductionCountResponse,
-  );
-};
-
-export const queryProductionEfficiency = async (
-  workstation_id: string,
-  start_time_ms: number,
-  end_time_ms: number,
-  efficiency_split: number,
-): Promise<ProductionEfficiencyResponse> => {
-  const response = await fetch("/api/workstation/production/efficiency", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      workstation_id,
-      start_time_ms,
-      end_time_ms,
-      efficiency_split,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error("查询效率数据失败");
-  }
-
-  return response.json() as Promise<ProductionEfficiencyResponse>;
-};
-
 export const queryProductionReports = async (
   request: QueryProductionReportsRequest,
 ): Promise<ProductionReportsResponse> => {
@@ -339,6 +277,25 @@ export const queryProductionReports = async (
   }
 
   return response.json() as Promise<ProductionReportsResponse>;
+};
+
+export const queryProductionPeak = async (
+  request: QueryProductionPeakRequest,
+): Promise<ProductionPeakResponse> => {
+  const response = await fetch("/api/workstation/production/peak", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(data.message ?? "查询生产峰值失败");
+  }
+
+  return response.json() as Promise<ProductionPeakResponse>;
 };
 
 export const publishModelToAgents = async (params: {

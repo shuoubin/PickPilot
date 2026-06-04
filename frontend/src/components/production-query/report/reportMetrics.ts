@@ -34,6 +34,45 @@ export const METRIC_ROW_LABELS = SUMMARY_METRIC_HEADERS;
 
 export const METRIC_COLUMN_COUNT = SUMMARY_METRIC_HEADERS.length;
 
+/** 总指标表首列（日期）之后的指标列起始列号（1-based，与 Excel 一致） */
+export const SUMMARY_METRIC_START_COL = 2;
+
+const NUMERIC_METRIC_HEADERS = new Set<string>([
+  "抓取总数",
+  "供件总量",
+  "多件回退数",
+  "超边回退数",
+  "翻滚回退数",
+  "单小时最大产能",
+]);
+
+/** 总指标表中应右对齐的列号（1-based） */
+export function summaryNumericCols(): number[] {
+  return SUMMARY_METRIC_HEADERS.flatMap((header, index) =>
+    NUMERIC_METRIC_HEADERS.has(header)
+      ? [SUMMARY_METRIC_START_COL + index]
+      : [],
+  );
+}
+
+/** 每日明细表中应右对齐的列号（1-based） */
+export function hourlyNumericCols(): number[] {
+  return HOURLY_HEADERS.flatMap((header, index) =>
+    NUMERIC_METRIC_HEADERS.has(header) ? [index + 1] : [],
+  );
+}
+
+/** 总指标表「单小时最大产能」列号（1-based） */
+export function summaryMaxHourlyCapacityCol(): number {
+  const index = SUMMARY_METRIC_HEADERS.indexOf("单小时最大产能");
+  return SUMMARY_METRIC_START_COL + index;
+}
+
+/** 每日明细表「单小时最大产能」列号（1-based） */
+export function hourlyMaxHourlyCapacityCol(): number {
+  return HOURLY_HEADERS.indexOf("单小时最大产能") + 1;
+}
+
 export const HOURLY_HEADERS = [
   "工位",
   "时间",

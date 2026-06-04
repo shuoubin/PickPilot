@@ -1,4 +1,7 @@
-import type { ProductionReportMetric } from "../../../types/productionReport";
+import type {
+  ProductionPeak,
+  ProductionReportMetric,
+} from "../../../types/productionReport";
 import type { WorkstationRef } from "../types";
 import {
   addMetricToCounts,
@@ -26,11 +29,19 @@ export interface DayAggregateReport {
   byWorkstation: WorkstationDayReport[];
 }
 
+export interface WorkstationPeakReport {
+  workstationId: string;
+  workstationName: string;
+  peaks: ProductionPeak[];
+}
+
 export interface ProductionReportBundle {
   workstations: WorkstationRef[];
   days: DayAggregateReport[];
   /** day -> workstationId -> daily metrics */
   summaryByDay: Map<DayKey, Map<WorkstationKey, WorkstationDayReport>>;
+  peakIntervalMinutes?: number;
+  peakByWorkstation?: WorkstationPeakReport[];
 }
 
 function ingestMetrics(
@@ -88,17 +99,6 @@ function buildDayReport(
   };
 }
 
-function sortedHours(hourly: Map<HourKey, ResultCounts>): string[] {
-  const hours = new Set<string>();
-  for (let h = 0; h < 24; h += 1) {
-    hours.add(String(h).padStart(2, "0"));
-  }
-  for (const key of hourly.keys()) {
-    hours.add(key.padStart(2, "0"));
-  }
-  return [...hours].sort();
-}
-
 export function buildProductionReportBundle(
   workstations: WorkstationRef[],
   metricsByWorkstation: Map<string, ProductionReportMetric[]>,
@@ -150,15 +150,32 @@ export function buildProductionReportBundle(
   return { workstations, days, summaryByDay };
 }
 
-export function getSortedDayHours(dayReport: DayAggregateReport): string[] {
-  return sortedHours(dayReport.hourly);
-}
-
 export function getHourCounts(
   hourly: Map<HourKey, ResultCounts>,
   hour: string,
 ): ResultCounts {
   return hourly.get(hour.padStart(2, "0")) ?? emptyResultCounts();
+}
+
+export function isCountsEmpty(counts: ResultCounts): boolean {
+  return (
+    counts.grab_done === 0 &&
+    counts.grab_failed === 0 &&
+    counts.release === 0 &&
+    counts.ng_back === 0 &&
+    counts.over_size_back === 0 &&
+    counts.rolling_back === 0
+  );
+}
+
+/** 工位当日有非零数据的小时（升序） */
+export function getWorkstationActiveHours(
+  hourly: Map<HourKey, ResultCounts>,
+): string[] {
+  return [...hourly.entries()]
+    .filter(([, counts]) => !isCountsEmpty(counts))
+    .map(([hour]) => hour.padStart(2, "0"))
+    .sort();
 }
 
 // 小时数据累加，返回某天数据
