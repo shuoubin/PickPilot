@@ -178,23 +178,22 @@ export function getWorkstationActiveHours(
     .sort();
 }
 
-// 小时数据累加，返回某天数据
+// 小时数据累加，返回某天汇总指标；单小时最大产能取各工位单小时最大值中的最大值
 export function getAggregatedDailyDerived(dayReport: DayAggregateReport) {
   const daily = emptyResultCounts();
-  let maxHourlyRelease = 0;
 
   for (const counts of dayReport.hourly.values()) {
     mergeCounts(daily, counts);
-    if (counts.release > maxHourlyRelease) {
-      maxHourlyRelease = counts.release;
+  }
+
+  let maxHourlyRelease = 0;
+  for (const wsReport of dayReport.byWorkstation) {
+    if (wsReport.maxHourlyRelease > maxHourlyRelease) {
+      maxHourlyRelease = wsReport.maxHourlyRelease;
     }
   }
 
   return deriveMetrics(daily, maxHourlyRelease);
-}
-
-export function getDailyDerived(report: WorkstationDayReport) {
-  return deriveMetrics(report.daily, report.maxHourlyRelease);
 }
 
 /** 每小时行：该小时供件量即单小时产能 */
