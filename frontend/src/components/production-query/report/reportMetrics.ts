@@ -26,7 +26,7 @@ export const SUMMARY_METRIC_HEADERS = [
   "翻滚回退数",
   "周转率",
   "回退率",
-  "单小时最大产能",
+  "单小时单台最大产能",
 ] as const;
 
 /** @deprecated 使用 SUMMARY_METRIC_HEADERS */
@@ -43,7 +43,7 @@ const NUMERIC_METRIC_HEADERS = new Set<string>([
   "多件回退数",
   "超边回退数",
   "翻滚回退数",
-  "单小时最大产能",
+  "单小时单台最大产能",
 ]);
 
 /** 总指标表中应右对齐的列号（1-based） */
@@ -62,9 +62,9 @@ export function hourlyNumericCols(): number[] {
   );
 }
 
-/** 总指标表「单小时最大产能」列号（1-based） */
+/** 总指标表“单小时单台最大产能“列号（1-based） */
 export function summaryMaxHourlyCapacityCol(): number {
-  const index = SUMMARY_METRIC_HEADERS.indexOf("单小时最大产能");
+  const index = SUMMARY_METRIC_HEADERS.indexOf("单小时单台最大产能");
   return SUMMARY_METRIC_START_COL + index;
 }
 

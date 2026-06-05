@@ -178,7 +178,7 @@ export function getWorkstationActiveHours(
     .sort();
 }
 
-// 小时数据累加，返回某天汇总指标；单小时最大产能取各工位单小时最大值中的最大值
+// 小时数据累加，返回某天汇总指标；单小时单台最大产能取各工位单小时最大值中的最大值
 export function getAggregatedDailyDerived(dayReport: DayAggregateReport) {
   const daily = emptyResultCounts();
 
