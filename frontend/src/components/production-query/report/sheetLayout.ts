@@ -16,8 +16,8 @@ export interface SheetWithMerges {
 export const SUMMARY_DATE_COL_WIDTH = 14;
 /** 总指标表：各指标列 */
 export const SUMMARY_METRIC_COL_WIDTH = 11;
-/** 总指标表：「单小时最大产能」列（表头较长） */
-export const SUMMARY_MAX_HOURLY_CAPACITY_COL_WIDTH = 16;
+/** 总指标表：单小时单台最大产能 */
+export const SUMMARY_MAX_HOURLY_CAPACITY_COL_WIDTH = 20;
 
 /** 每日明细：工位列 */
 export const HOURLY_WORKSTATION_COL_WIDTH = 18;
