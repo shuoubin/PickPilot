@@ -102,7 +102,9 @@ export function buildSummarySheet(
   for (const dayReport of bundle.days) {
     rows.push([
       dayReport.day,
-      ...derivedToRowValues(getAggregatedDailyDerived(dayReport)),
+      ...derivedToRowValues(
+        getAggregatedDailyDerived(dayReport, bundle.bottomScanPosByWorkstation),
+      ),
     ]);
   }
 
@@ -113,6 +115,7 @@ const HOURLY_METRIC_EMPTY_CELLS = HOURLY_HEADERS.length - 2;
 
 export function buildDayHourlySheet(
   dayReport: ProductionReportBundle["days"][number],
+  bottomScanPosByWorkstation: ProductionReportBundle["bottomScanPosByWorkstation"],
 ): SheetWithMerges {
   const rows: SheetMatrix = [[...HOURLY_HEADERS]];
   const merges: CellRange[] = [];
@@ -137,7 +140,9 @@ export function buildDayHourlySheet(
 
     activeHours.forEach((hour, hourIndex) => {
       const counts = getHourCounts(wsReport.hourly, hour);
-      const derived = getHourlyDerived(counts);
+      const bottomScanPos =
+        bottomScanPosByWorkstation.get(wsReport.workstationId) ?? "TAIL";
+      const derived = getHourlyDerived(counts, bottomScanPos);
       rows.push([
         hourIndex === 0 ? wsReport.workstationName : "",
         formatHourTimeLabel(dayReport.day, hour),
@@ -173,7 +178,7 @@ export function buildAllSheets(
   }
 
   for (const day of bundle.days) {
-    sheets.push(buildDayHourlySheet(day));
+    sheets.push(buildDayHourlySheet(day, bundle.bottomScanPosByWorkstation));
   }
 
   return sheets;

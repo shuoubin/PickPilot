@@ -1,3 +1,5 @@
+import type { BottomScanPos } from "../../../types/productionReport";
+
 export interface ResultCounts {
   grab_done: number;
   grab_failed: number;
@@ -118,15 +120,31 @@ export function addMetricToCounts(
   }
 }
 
+export function parseBottomScanPos(value?: string | null): BottomScanPos {
+  return value?.toUpperCase() === "HEAD" ? "HEAD" : "TAIL";
+}
+
+/** 周转率分子：HEAD=release，TAIL=release+回退 */
+export function turnoverNumerator(
+  counts: ResultCounts,
+  bottomScanPos: BottomScanPos,
+): number {
+  const allBack = counts.ng_back + counts.over_size_back + counts.rolling_back;
+  return bottomScanPos === "HEAD" ? counts.release : counts.release + allBack;
+}
+
 // 由原始数据计算得出周转率、回退率等衍生指标
 export function deriveMetrics(
   counts: ResultCounts,
   maxHourlyCapacity: number,
+  bottomScanPos: BottomScanPos = "TAIL",
 ): DerivedMetrics {
   const grabTotal = counts.grab_done + counts.grab_failed;
   const allBack = counts.ng_back + counts.over_size_back + counts.rolling_back;
   const turnover =
-    grabTotal > 0 ? ((counts.release + allBack) / grabTotal) * 100 : null;
+    grabTotal > 0
+      ? (turnoverNumerator(counts, bottomScanPos) / grabTotal) * 100
+      : null;
   const back = grabTotal > 0 ? (allBack / grabTotal) * 100 : null;
 
   return {

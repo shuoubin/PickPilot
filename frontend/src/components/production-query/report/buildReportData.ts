@@ -1,4 +1,5 @@
 import type {
+  BottomScanPos,
   ProductionPeak,
   ProductionReportMetric,
 } from "../../../types/productionReport";
@@ -7,6 +8,7 @@ import {
   addMetricToCounts,
   deriveMetrics,
   emptyResultCounts,
+  turnoverNumerator,
   type ResultCounts,
 } from "./reportMetrics";
 
@@ -40,6 +42,7 @@ export interface ProductionReportBundle {
   days: DayAggregateReport[];
   /** day -> workstationId -> daily metrics */
   summaryByDay: Map<DayKey, Map<WorkstationKey, WorkstationDayReport>>;
+  bottomScanPosByWorkstation: Map<WorkstationKey, BottomScanPos>;
   peakIntervalMinutes?: number;
   peakByWorkstation?: WorkstationPeakReport[];
 }
@@ -102,6 +105,7 @@ function buildDayReport(
 export function buildProductionReportBundle(
   workstations: WorkstationRef[],
   metricsByWorkstation: Map<string, ProductionReportMetric[]>,
+  bottomScanPosByWorkstation: Map<string, BottomScanPos> = new Map(),
 ): ProductionReportBundle {
   const store = new Map<string, Map<DayKey, Map<HourKey, ResultCounts>>>();
 
@@ -147,7 +151,7 @@ export function buildProductionReportBundle(
     days.push({ day, hourly: aggregateHourly, byWorkstation });
   }
 
-  return { workstations, days, summaryByDay };
+  return { workstations, days, summaryByDay, bottomScanPosByWorkstation };
 }
 
 export function getHourCounts(
@@ -178,8 +182,32 @@ export function getWorkstationActiveHours(
     .sort();
 }
 
+function aggregateTurnoverRate(
+  byWorkstation: WorkstationDayReport[],
+  bottomScanPosByWorkstation: Map<WorkstationKey, BottomScanPos>,
+): string {
+  let numerator = 0;
+  let grabTotal = 0;
+
+  for (const wsReport of byWorkstation) {
+    const wsGrabTotal = wsReport.daily.grab_done + wsReport.daily.grab_failed;
+    if (wsGrabTotal === 0) {
+      continue;
+    }
+    const bottomScanPos =
+      bottomScanPosByWorkstation.get(wsReport.workstationId) ?? "TAIL";
+    numerator += turnoverNumerator(wsReport.daily, bottomScanPos);
+    grabTotal += wsGrabTotal;
+  }
+
+  return grabTotal > 0 ? `${((numerator / grabTotal) * 100).toFixed(2)}%` : "-";
+}
+
 // 小时数据累加，返回某天汇总指标；单小时单台最大产能取各工位单小时最大值中的最大值
-export function getAggregatedDailyDerived(dayReport: DayAggregateReport) {
+export function getAggregatedDailyDerived(
+  dayReport: DayAggregateReport,
+  bottomScanPosByWorkstation: Map<WorkstationKey, BottomScanPos>,
+) {
   const daily = emptyResultCounts();
 
   for (const counts of dayReport.hourly.values()) {
@@ -193,10 +221,18 @@ export function getAggregatedDailyDerived(dayReport: DayAggregateReport) {
     }
   }
 
-  return deriveMetrics(daily, maxHourlyRelease);
+  const metrics = deriveMetrics(daily, maxHourlyRelease);
+  metrics.turnoverRate = aggregateTurnoverRate(
+    dayReport.byWorkstation,
+    bottomScanPosByWorkstation,
+  );
+  return metrics;
 }
 
 /** 每小时行：该小时供件量即单小时产能 */
-export function getHourlyDerived(counts: ResultCounts) {
-  return deriveMetrics(counts, counts.release);
+export function getHourlyDerived(
+  counts: ResultCounts,
+  bottomScanPos: BottomScanPos = "TAIL",
+) {
+  return deriveMetrics(counts, counts.release, bottomScanPos);
 }

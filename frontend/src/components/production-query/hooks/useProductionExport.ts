@@ -7,6 +7,7 @@ import {
   queryProductionReports,
 } from "../../../api/MonitorAPI";
 import type {
+  BottomScanPos,
   ProductionPeak,
   ProductionReportMetric,
 } from "../../../types/productionReport";
@@ -14,6 +15,7 @@ import {
   buildProductionReportBundle,
   type WorkstationPeakReport,
 } from "../report/buildReportData";
+import { parseBottomScanPos } from "../report/reportMetrics";
 import { exportProductionReportExcel } from "../report/exportProductionReport";
 import { formatReportTime } from "../utils/formatReportTime";
 import type { WorkstationRef } from "../types";
@@ -53,7 +55,10 @@ export function useProductionExport() {
   const fetchReports = async (
     workstations: WorkstationRef[],
     selectedIds: string[],
-  ): Promise<Map<string, ProductionReportMetric[]>> => {
+  ): Promise<{
+    metricsByWorkstation: Map<string, ProductionReportMetric[]>;
+    bottomScanPosByWorkstation: Map<string, BottomScanPos>;
+  }> => {
     const selected = workstations.filter((w) => selectedIds.includes(w.id));
     const startTime = formatReportTime(timeRange![0]);
     const endTime = formatReportTime(timeRange![1]);
@@ -65,23 +70,30 @@ export function useProductionExport() {
           start_time: startTime,
           end_time: endTime,
         });
-        return { id: ws.id, metrics: res.metrics ?? [] };
+        return {
+          id: ws.id,
+          metrics: res.metrics ?? [],
+          bottomScanPos: parseBottomScanPos(res.bottom_scan_pos),
+        };
       }),
     );
 
-    const map = new Map<string, ProductionReportMetric[]>();
+    const metricsByWorkstation = new Map<string, ProductionReportMetric[]>();
+    const bottomScanPosByWorkstation = new Map<string, BottomScanPos>();
     results.forEach((result, index) => {
       const ws = selected[index];
       if (result.status === "fulfilled") {
-        map.set(ws.id, result.value.metrics);
+        metricsByWorkstation.set(ws.id, result.value.metrics);
+        bottomScanPosByWorkstation.set(ws.id, result.value.bottomScanPos);
       } else {
         console.error(`工位 ${ws.name} 报表查询失败:`, result.reason);
         message.warning(`工位 ${ws.name} 数据获取失败`);
-        map.set(ws.id, []);
+        metricsByWorkstation.set(ws.id, []);
+        bottomScanPosByWorkstation.set(ws.id, "TAIL");
       }
     });
 
-    return map;
+    return { metricsByWorkstation, bottomScanPosByWorkstation };
   };
 
   const fetchPeaks = async (
@@ -130,13 +142,17 @@ export function useProductionExport() {
     setExporting(true);
     try {
       const selected = workstations.filter((w) => selectedIds.includes(w.id));
-      const [metricsByWorkstation, peakByWorkstation] = await Promise.all([
+      const [
+        { metricsByWorkstation, bottomScanPosByWorkstation },
+        peakByWorkstation,
+      ] = await Promise.all([
         fetchReports(workstations, selectedIds),
         fetchPeaks(workstations, selectedIds),
       ]);
       const bundle = buildProductionReportBundle(
         selected,
         metricsByWorkstation,
+        bottomScanPosByWorkstation,
       );
       bundle.peakIntervalMinutes = PEAK_INTERVAL_MINUTES;
       bundle.peakByWorkstation = peakByWorkstation;

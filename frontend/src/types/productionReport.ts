@@ -5,8 +5,12 @@ export interface ProductionReportMetric {
   count: number;
 }
 
+/** 底扫位置：HEAD=前端，TAIL=末端 */
+export type BottomScanPos = "HEAD" | "TAIL";
+
 export interface ProductionReportsResponse {
   metrics: ProductionReportMetric[];
+  bottom_scan_pos?: string;
 }
 
 export interface QueryProductionReportsRequest {

@@ -61,6 +61,7 @@ const std::string kKeyCurrentStampStr = "current_stamp_str";
 const std::string kKeyCurrentStamp = "current_stamp";  // 纳秒
 const std::string kKeyResult = "result";
 const std::string kKeyResultType = "result_type";
+const std::string kKeyBottomScanPos = "bottom_scan_pos";
 
 const std::string kKeyStartTime = "start_time";
 const std::string kKeyEndTime = "end_time";
@@ -70,12 +71,10 @@ const std::string kKeyReleaseCount = "release_count";
 const std::string kResultRelease = "RELEASE";
 
 const std::string kRecordTypeGrab = "grab";
-const std::string kRecordTypeCheck = "check";
 const std::string kRecordTypeBoarding = "boarding";
 
-const std::string kTimezoneDelta = "+08:00";
-
-const int64_t kNanosecondsPerMinute = 60LL * 1000LL * 100'0000LL;
+const std::string kDefaultDateFormat = "%Y-%m-%d_%H:%M:%S.%L";
+const int kMillisecondsPerMinute = 60 * 1000;
 
 // 将protobuf的repeated string转换为bson的array
 bsoncxx::builder::basic::array ConvertToBson(
@@ -577,6 +576,19 @@ bool MongodbHelper::UpsertWorkstationParameter(
   }
 }
 
+bsoncxx::document::value GetQueryView() {
+  // 查询 result_type 存在的记录
+  auto filter_result_type = make_document(
+      kvp(kKeyResultType,
+          make_document(
+              kvp("$in", make_array(kRecordTypeGrab, kRecordTypeBoarding)))));
+  // 查询 result_type 不存在的记录（兼容旧数据）
+  auto result_type_not_exists = make_document(
+      kvp(kKeyResultType, make_document(kvp("$eq", bsoncxx::types::b_null{}))));
+  return make_document(
+      kvp("$or", make_array(filter_result_type, result_type_not_exists)));
+}
+
 bool MongodbHelper::GetProductionHourlyReports(
     const QueryProductionReportsRequest &request,
     ProductionReportsResponse &response) {
@@ -602,10 +614,13 @@ bool MongodbHelper::GetProductionHourlyReports(
     LOG(INFO) << "Time: " << request.start_time() << " - "
               << request.end_time();
 
-    const auto filter = make_document(
-        kvp(kKeyWorkstationId, request.workstation_id()),
-        kvp(kKeyCurrentStamp,
-            make_document(kvp("$gte", start_ts), kvp("$lte", end_ts))));
+    const auto filter = make_document(kvp(
+        "$and", make_array(GetQueryView(),
+                           make_document(
+                               kvp(kKeyWorkstationId, request.workstation_id()),
+                               kvp(kKeyCurrentStamp,
+                                   make_document(kvp("$gte", start_ts),
+                                                 kvp("$lte", end_ts)))))));
 
     const auto group_expr = make_document(
         kvp("_id",
@@ -636,24 +651,25 @@ bool MongodbHelper::GetProductionHourlyReports(
       metrics->set_result(result);
       metrics->set_count(count);
     }
+
+    auto cl_workstation_info = db_necessi[kClWorkstationInfo];
+    const auto workstation_doc = cl_workstation_info.find_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(request.workstation_id()))));
+    if (workstation_doc) {
+      auto view = workstation_doc->view();
+      auto it_bottom_scan_pos = view.find(kKeyBottomScanPos);
+      if (it_bottom_scan_pos == view.end()) {
+        response.set_bottom_scan_pos("TAIL");
+      } else {
+        response.set_bottom_scan_pos(it_bottom_scan_pos->get_string().value);
+      }
+    }
+
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "查询生产数据失败: " << e.what();
     return false;
   }
-}
-
-bsoncxx::document::value GetQueryView() {
-  // 查询 result_type 存在的记录
-  auto filter_result_type = make_document(
-      kvp(kKeyResultType,
-          make_document(
-              kvp("$in", make_array(kRecordTypeGrab, kRecordTypeBoarding)))));
-  // 查询 result_type 不存在的记录（兼容旧数据）
-  auto result_type_not_exists = make_document(
-      kvp(kKeyResultType, make_document(kvp("$eq", bsoncxx::types::b_null{}))));
-  return make_document(
-      kvp("$or", make_array(filter_result_type, result_type_not_exists)));
 }
 
 bool MongodbHelper::GetProductionPeakReports(
@@ -665,21 +681,24 @@ bool MongodbHelper::GetProductionPeakReports(
       return false;
     }
 
-    const int64_t start_ts =
-        TimeStringToUnixTimestamp(request.start_time(), true);
-    const int64_t end_ts = TimeStringToUnixTimestamp(request.end_time(), true);
-    if (start_ts < 0 || end_ts < 0) {
-      LOG(ERROR) << "无效的时间格式: " << request.start_time() << " - "
-                 << request.end_time();
-      return false;
-    }
+    auto make_date_long = [](std::string_view time_str,
+                             std::string_view format = kDefaultDateFormat) {
+      return make_document(
+          kvp("$toLong",
+              make_document(kvp("$dateFromString",
+                                make_document(kvp("dateString", time_str),
+                                              kvp("format", format))))));
+    };
 
     const auto interval =
-        request.peak_interval_minutes() * kNanosecondsPerMinute;
+        request.peak_interval_minutes() * kMillisecondsPerMinute;
     if (interval <= 0) {
       LOG(ERROR) << "无效的时间间隔: " << request.peak_interval_minutes();
       return false;
     }
+
+    const auto start_ts = make_date_long(request.start_time());
+    const auto end_ts = make_date_long(request.end_time());
 
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
@@ -689,21 +708,22 @@ bool MongodbHelper::GetProductionPeakReports(
         "$and",
         make_array(
             GetQueryView(), make_document(kvp(kKeyResult, kResultRelease)),
-            make_document(
-                kvp(kKeyCurrentStamp,
-                    make_document(kvp("$gte", start_ts), kvp("$lte", end_ts)))),
+            make_document(kvp(kKeyCurrentStampStr,
+                              make_document(kvp("$gte", request.start_time()),
+                                            kvp("$lte", request.end_time())))),
             make_document(kvp(kKeyWorkstationId, request.workstation_id())))));
 
+    auto current_time_long = make_date_long("$" + kKeyCurrentStampStr);
     auto ppl_add_fields_slice = make_document(kvp(
         kKeySliceNumber,
         make_document(kvp(
             "$floor",
             make_document(kvp(
                 "$divide",
-                make_array(make_document(kvp(
-                               "$subtract",
-                               make_array("$" + kKeyCurrentStamp, start_ts))),
-                           interval)))))));
+                make_array(
+                    make_document(kvp("$subtract",
+                                      make_array(current_time_long, start_ts))),
+                    interval)))))));
 
     auto ppl_group_slice =
         make_document(kvp("_id", "$" + kKeySliceNumber),
@@ -711,16 +731,11 @@ bool MongodbHelper::GetProductionPeakReports(
 
     auto sort_slice_desc = make_document(kvp(kKeyReleaseCount, -1));
 
-    auto make_slice_start_ms_expr = [start_ts, interval]() {
+    auto make_slice_start_ms_expr = [&start_ts, interval]() {
       return make_document(kvp(
-          "$divide",
-          make_array(
-              make_document(kvp(
-                  "$add",
-                  make_array(start_ts,
+          "$add", make_array(start_ts,
                              make_document(kvp(
-                                 "$multiply", make_array("$_id", interval)))))),
-              1000000)));
+                                 "$multiply", make_array("$_id", interval))))));
     };
 
     auto add_day_string_expr = make_document(kvp(
@@ -728,7 +743,7 @@ bool MongodbHelper::GetProductionPeakReports(
         make_document(kvp(
             "$dateToString",
             make_document(
-                kvp("format", "%Y-%m-%d"), kvp("timezone", kTimezoneDelta),
+                kvp("format", "%Y-%m-%d"),
                 kvp("date", make_document(kvp(
                                 "$toDate", make_slice_start_ms_expr()))))))));
 
@@ -754,13 +769,8 @@ bool MongodbHelper::GetProductionPeakReports(
           make_document(
               kvp("date",
                   make_document(kvp(
-                      "$toDate",
-                      make_document(kvp(
-                          "$divide",
-                          make_array(make_document(kvp(
-                                         "$add", make_array(start_ts, offset))),
-                                     1000000)))))),
-              kvp("timezone", kTimezoneDelta),
+                      "$toDate", make_document(kvp(
+                                     "$add", make_array(start_ts, offset)))))),
               kvp("format", "%Y-%m-%d_%H:%M"))));
     };
 

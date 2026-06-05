@@ -22,6 +22,7 @@ message ProductionMetrics {
 
 message ProductionReportsResponse {
   repeated ProductionMetrics metrics = 1;
+  string bottom_scan_pos = 2;  // 底扫位置，HEAD或TAIL
 }
 
 message QueryProductionPeakRequest {
