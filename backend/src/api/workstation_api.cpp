@@ -223,6 +223,9 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
     create_req.add_env(env);
   }
   create_req.add_env("WORKSTATION_ID=" + info.id());
+  if (info.has_bottom_scan_pos()) {
+    create_req.add_env("BOTTOM_SCAN_POS=" + info.bottom_scan_pos());
+  }
 
   CreateContainerResponse create_res;
   crow::status status = CreateContainerHandler(create_req, create_res);

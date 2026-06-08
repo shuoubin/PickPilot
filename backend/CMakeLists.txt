@@ -15,6 +15,11 @@ add_executable(RobotManager
     src/util/json.cpp
 )
 
+target_compile_definitions(RobotManager PRIVATE
+    CROW_STATIC_DIRECTORY="./public/"
+    CROW_STATIC_ENDPOINT="/public/<path>"
+)
+
 target_include_directories(RobotManager PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/third_party/crow

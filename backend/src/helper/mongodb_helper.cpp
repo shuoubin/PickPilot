@@ -49,6 +49,7 @@ const std::string kKeyContainerName = "name";
 const std::string kKeyContainerImage = "image";
 const std::string kKeyContainerStatus = "status";
 const std::string kKeyContainer = "container";
+const std::string kKeyBottomScanPos = "bottom_scan_pos";
 
 const std::string kKeyNodeName = "node_name";
 const std::string kKeyParamKey = "param_key";
@@ -61,7 +62,6 @@ const std::string kKeyCurrentStampStr = "current_stamp_str";
 const std::string kKeyCurrentStamp = "current_stamp";  // 纳秒
 const std::string kKeyResult = "result";
 const std::string kKeyResultType = "result_type";
-const std::string kKeyBottomScanPos = "bottom_scan_pos";
 
 const std::string kKeyStartTime = "start_time";
 const std::string kKeyEndTime = "end_time";
@@ -119,21 +119,24 @@ bool ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
   info.set_vport(it_vport->get_int32().value);
   info.set_app_link(doc_view[kKeyAppLink].get_string().value);
 
-  auto it_envs = doc_view.find(kKeyEnvs);
-  if (it_envs != doc_view.end() && it_envs->type() == bsoncxx::type::k_array) {
-    for (const auto &env : it_envs->get_array().value) {
+  auto iter = doc_view.find(kKeyEnvs);
+  if (iter != doc_view.end() && iter->type() == bsoncxx::type::k_array) {
+    for (const auto &env : iter->get_array().value) {
       info.add_envs(env.get_string().value);
     }
   }
-  auto it_desc = doc_view.find(kKeyDescription);
-  if (it_desc != doc_view.end()) {
-    info.set_description(it_desc->get_string().value);
+  iter = doc_view.find(kKeyDescription);
+  if (iter != doc_view.end()) {
+    info.set_description(iter->get_string().value);
   }
-  auto it_container = doc_view.find(kKeyContainer);
-  if (it_container != doc_view.end() &&
-      it_container->type() == bsoncxx::type::k_document) {
-    ApplyContainerSubdocument(it_container->get_document().view(),
+  iter = doc_view.find(kKeyContainer);
+  if (iter != doc_view.end() && iter->type() == bsoncxx::type::k_document) {
+    ApplyContainerSubdocument(iter->get_document().view(),
                               info.mutable_container());
+  }
+  iter = doc_view.find(kKeyBottomScanPos);
+  if (iter != doc_view.end()) {
+    info.set_bottom_scan_pos(iter->get_string().value);
   }
   return true;
 }
@@ -373,6 +376,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     to_insert.append(kvp(kKeyEnvs, envs_builder.view()));
     to_insert.append(kvp(kKeyVip, request.vip()));
     to_insert.append(kvp(kKeyVport, request.vport()));
+    to_insert.append(kvp(kKeyBottomScanPos, request.bottom_scan_pos()));
     if (request.has_description()) {
       to_insert.append(kvp(kKeyDescription, request.description()));
     }
