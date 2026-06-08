@@ -22,31 +22,4 @@ std::string GetCurrentTimeString() {
   return time_string.str();
 }
 
-int64_t TimeStringToUnixTimestamp(const std::string &time_string,
-                                  bool nanosec) {
-  struct tm time = {};
-  std::istringstream sstm(time_string);
-  sstm >> std::get_time(&time, "%Y-%m-%d_%H:%M:%S");
-  if (sstm.fail()) {
-    return -1;
-  }
-  time.tm_isdst = -1;
-  auto result = static_cast<int64_t>(mktime(&time)) * 1000;
-
-  const auto ms_pos = time_string.find_last_of('.');
-  if (ms_pos != std::string::npos) {
-    const auto ms_str = time_string.substr(ms_pos + 1);
-    try {
-      result += std::stoi(ms_str);
-    } catch (const std::exception &e) {
-    }
-  }
-
-  if (nanosec) {
-    result *= 1000000;
-  }
-
-  return result;
-}
-
 }  // namespace greenseer
