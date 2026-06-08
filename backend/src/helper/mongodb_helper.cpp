@@ -598,15 +598,6 @@ bool MongodbHelper::GetProductionHourlyReports(
       return false;
     }
 
-    const int64_t start_ts =
-        TimeStringToUnixTimestamp(request.start_time(), true);
-    const int64_t end_ts = TimeStringToUnixTimestamp(request.end_time(), true);
-    if (start_ts < 0 || end_ts < 0) {
-      LOG(ERROR) << "无效的时间格式: " << request.start_time() << " - "
-                 << request.end_time();
-      return false;
-    }
-
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
     auto cl_production_reports = db_necessi[kClGrabDataDetail];
@@ -615,12 +606,13 @@ bool MongodbHelper::GetProductionHourlyReports(
               << request.end_time();
 
     const auto filter = make_document(kvp(
-        "$and", make_array(GetQueryView(),
-                           make_document(
-                               kvp(kKeyWorkstationId, request.workstation_id()),
-                               kvp(kKeyCurrentStamp,
-                                   make_document(kvp("$gte", start_ts),
-                                                 kvp("$lte", end_ts)))))));
+        "$and",
+        make_array(GetQueryView(),
+                   make_document(
+                       kvp(kKeyWorkstationId, request.workstation_id()),
+                       kvp(kKeyCurrentStampStr,
+                           make_document(kvp("$gte", request.start_time()),
+                                         kvp("$lte", request.end_time())))))));
 
     const auto group_expr = make_document(
         kvp("_id",
