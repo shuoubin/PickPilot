@@ -1,4 +1,5 @@
 import type { ContainerInfo } from "./container";
+import type { BottomScanPos } from "./productionReport";
 
 export interface WorkstationInfo {
   id: string;
@@ -8,6 +9,7 @@ export interface WorkstationInfo {
   vport?: number;
   app_link: string;
   container?: ContainerInfo;
+  bottom_scan_pos?: BottomScanPos;
 }
 
 export interface Param {
@@ -26,6 +28,7 @@ export interface CreateWorkstationRequest {
   params: Param[];
   envs: string[];
   config_json?: string;
+  bottom_scan_pos: BottomScanPos;
 }
 
 export interface GetWorkstationResponse {

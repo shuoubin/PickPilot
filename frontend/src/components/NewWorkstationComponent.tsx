@@ -12,10 +12,12 @@ import {
   Space,
   InputNumber,
   message,
+  Select,
   Upload,
 } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createWorkstation } from "../api/MonitorAPI";
+import type { BottomScanPos } from "../types/productionReport";
 import type { CreateWorkstationRequest } from "../types/workstation";
 
 interface NewWorkstationFormValues {
@@ -28,6 +30,7 @@ interface NewWorkstationFormValues {
   backend_port: number;
   mongo_db_url: string;
   mongo_db_name: string;
+  bottom_scan_pos: BottomScanPos;
   config_json?: string;
 }
 
@@ -79,6 +82,7 @@ const NewWorkstationComponent: React.FC = () => {
             type: 2,
           },
         ],
+        bottom_scan_pos: values.bottom_scan_pos,
       };
       if (values.config_json) {
         req.config_json = values.config_json;
@@ -155,6 +159,7 @@ const NewWorkstationComponent: React.FC = () => {
             mongo_db_url:
               "mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0",
             mongo_db_name: "necessi",
+            bottom_scan_pos: "TAIL",
           }}
         >
           <Row gutter={16}>
@@ -273,6 +278,20 @@ const NewWorkstationComponent: React.FC = () => {
                 rules={[{ required: true, message: "请输入MONGO_DB_NAME" }]}
               >
                 <Input placeholder="请输入MONGO_DB_NAME" />
+              </Form.Item>
+            </Col>
+            <Col span={10}>
+              <Form.Item
+                name="bottom_scan_pos"
+                label="底扫位置"
+                rules={[{ required: true, message: "请选择底扫位置" }]}
+              >
+                <Select
+                  options={[
+                    { value: "HEAD", label: "前端 (HEAD)" },
+                    { value: "TAIL", label: "末端 (TAIL)" },
+                  ]}
+                />
               </Form.Item>
             </Col>
           </Row>

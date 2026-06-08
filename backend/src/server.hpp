@@ -1,8 +1,4 @@
 #pragma once
-// 静态文件目录
-#define CROW_STATIC_DIRECTORY "./public/"
-#define CROW_STATIC_ENDPOINT "/public/<path>"
-
 #include <atomic>
 #include <chrono>
 #include <cstdint>
