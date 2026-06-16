@@ -2,6 +2,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -15,6 +16,9 @@ struct ServerLiveStatus {
   ServerState state = ServerState::SERVER_STATE_OFFLINE;
   uint64_t disk_total_bytes = 0;
   uint64_t disk_used_bytes = 0;
+  std::optional<double> cpu_usage_percent;
+  std::optional<uint64_t> memory_total_bytes;
+  std::optional<uint64_t> memory_used_bytes;
   std::string vip;
 };
 

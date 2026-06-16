@@ -44,6 +44,15 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
     }
     server->set_disk_usage_percent(usage_percent);
     server->set_disk_threshold_percent(threshold);
+    if (live_status.cpu_usage_percent.has_value()) {
+      server->set_cpu_usage_percent(*live_status.cpu_usage_percent);
+    }
+    if (live_status.memory_total_bytes.has_value()) {
+      server->set_memory_total_bytes(*live_status.memory_total_bytes);
+    }
+    if (live_status.memory_used_bytes.has_value()) {
+      server->set_memory_used_bytes(*live_status.memory_used_bytes);
+    }
 
     bool should_sync_threshold = false;
     {

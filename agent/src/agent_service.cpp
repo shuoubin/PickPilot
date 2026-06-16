@@ -1,15 +1,23 @@
 #include "agent_service.hpp"
 
+#include <arpa/inet.h>
 #include <grpcpp/support/server_callback.h>
-#include <sys/statvfs.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <atomic>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
+#include <vector>
 
 #include "absl/log/log.h"
 #include "model_publish_rpc.hpp"
+#include "system_usage.hpp"
 
 using grpc::CallbackServerContext;
 using grpc::ServerUnaryReactor;
@@ -17,10 +25,12 @@ using grpc::Status;
 
 namespace greenseer {
 
-AgentServiceImpl::AgentServiceImpl(std::shared_ptr<DataCleaner> data_cleaner)
-    : data_cleaner_(std::move(data_cleaner)) {}
+AgentServiceImpl::AgentServiceImpl() { CpuUsageCollector::GetInstance(); }
 
-namespace {
+AgentServiceImpl::AgentServiceImpl(std::shared_ptr<DataCleaner> data_cleaner)
+    : data_cleaner_(std::move(data_cleaner)) {
+  CpuUsageCollector::GetInstance();
+}
 
 std::string Trim(std::string value) {
   auto is_ws = [](char character) {
@@ -65,9 +75,6 @@ std::optional<std::string> ResolveCurrentVip() {
   has_logged_read_failure.store(false);
   return vip;
 }
-
-}  // namespace
-
 ServerUnaryReactor *AgentServiceImpl::HealthCheck(
     CallbackServerContext *context, const google::protobuf::Empty * /*request*/,
     HealthCheckResponse *response) {
@@ -76,15 +83,17 @@ ServerUnaryReactor *AgentServiceImpl::HealthCheck(
     response->set_vip(*vip);
   }
 
-  struct statvfs stat {};
-  if (statvfs("/", &stat) == 0) {
-    uint64_t const total = stat.f_blocks * stat.f_frsize;
-    uint64_t const available = stat.f_bavail * stat.f_frsize;
-    uint64_t const used = total - available;
+  const DiskUsageCollector disk_usage_collector;
+  const ByteUsageStats disk = greenseer::DiskUsageCollector::Collect();
+  response->set_disk_total_bytes(disk.total_bytes);
+  response->set_disk_used_bytes(disk.used_bytes);
 
-    response->set_disk_total_bytes(total);
-    response->set_disk_used_bytes(used);
-  }
+  response->set_cpu_usage_percent(CpuUsageCollector::GetLatestUsage());
+
+  const MemoryUsageCollector memory_usage_collector;
+  const ByteUsageStats memory = greenseer::MemoryUsageCollector::Collect();
+  response->set_memory_total_bytes(memory.total_bytes);
+  response->set_memory_used_bytes(memory.used_bytes);
 
   ServerUnaryReactor *reactor = context->DefaultReactor();
   reactor->Finish(Status::OK);

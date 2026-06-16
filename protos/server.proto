@@ -20,6 +20,9 @@ message ServerInfo {
   double disk_usage_percent = 9;
   double disk_threshold_percent = 10;
   optional string vip = 11;
+  optional double cpu_usage_percent = 12;
+  optional uint64 memory_total_bytes = 13;
+  optional uint64 memory_used_bytes = 14;
 }
 
 message GetServerResponse {
