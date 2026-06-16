@@ -28,7 +28,6 @@ export interface CreateWorkstationRequest {
   params: Param[];
   envs: string[];
   config_json?: string;
-  bottom_scan_pos: BottomScanPos;
 }
 
 export interface GetWorkstationResponse {

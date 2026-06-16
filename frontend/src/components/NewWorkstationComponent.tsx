@@ -73,6 +73,7 @@ const NewWorkstationComponent: React.FC = () => {
           `BACKEND_PORT=${values.backend_port}`,
           `MONGO_DB_URL=${values.mongo_db_url}`,
           `MONGO_DB_NAME=${values.mongo_db_name}`,
+          `BOTTOM_SCAN_POS=${values.bottom_scan_pos}`,
         ],
         params: [
           {
@@ -82,7 +83,6 @@ const NewWorkstationComponent: React.FC = () => {
             type: 2,
           },
         ],
-        bottom_scan_pos: values.bottom_scan_pos,
       };
       if (values.config_json) {
         req.config_json = values.config_json;

@@ -49,7 +49,6 @@ const std::string kKeyContainerName = "name";
 const std::string kKeyContainerImage = "image";
 const std::string kKeyContainerStatus = "status";
 const std::string kKeyContainer = "container";
-const std::string kKeyBottomScanPos = "bottom_scan_pos";
 
 const std::string kKeyNodeName = "node_name";
 const std::string kKeyParamKey = "param_key";
@@ -133,10 +132,6 @@ bool ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
   if (iter != doc_view.end() && iter->type() == bsoncxx::type::k_document) {
     ApplyContainerSubdocument(iter->get_document().view(),
                               info.mutable_container());
-  }
-  iter = doc_view.find(kKeyBottomScanPos);
-  if (iter != doc_view.end()) {
-    info.set_bottom_scan_pos(iter->get_string().value);
   }
   return true;
 }
@@ -376,7 +371,6 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     to_insert.append(kvp(kKeyEnvs, envs_builder.view()));
     to_insert.append(kvp(kKeyVip, request.vip()));
     to_insert.append(kvp(kKeyVport, request.vport()));
-    to_insert.append(kvp(kKeyBottomScanPos, request.bottom_scan_pos()));
     if (request.has_description()) {
       to_insert.append(kvp(kKeyDescription, request.description()));
     }
@@ -652,12 +646,18 @@ bool MongodbHelper::GetProductionHourlyReports(
     const auto workstation_doc = cl_workstation_info.find_one(
         make_document(kvp(kKeyId, bsoncxx::oid(request.workstation_id()))));
     if (workstation_doc) {
-      auto view = workstation_doc->view();
-      auto it_bottom_scan_pos = view.find(kKeyBottomScanPos);
-      if (it_bottom_scan_pos == view.end()) {
+      const auto view = workstation_doc->view();
+      auto iter = view.find(kKeyEnvs);
+      if (iter == view.end()) {
         response.set_bottom_scan_pos("TAIL");
       } else {
-        response.set_bottom_scan_pos(it_bottom_scan_pos->get_string().value);
+        for (const auto &env : iter->get_array().value) {
+          constexpr std::string_view kBottomScanKey = "BOTTOM_SCAN_POS=";
+          const auto str = env.get_string().value;
+          if (str.substr(0, kBottomScanKey.size()) == kBottomScanKey) {
+            response.set_bottom_scan_pos(str.substr(kBottomScanKey.size()));
+          }
+        }
       }
     }
 
