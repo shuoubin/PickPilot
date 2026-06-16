@@ -84,6 +84,15 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveState(Agent::Stub &stub) {
   status_out.state = response.status();
   status_out.disk_total_bytes = response.disk_total_bytes();
   status_out.disk_used_bytes = response.disk_used_bytes();
+  if (response.has_cpu_usage_percent()) {
+    status_out.cpu_usage_percent = response.cpu_usage_percent();
+  }
+  if (response.has_memory_total_bytes()) {
+    status_out.memory_total_bytes = response.memory_total_bytes();
+  }
+  if (response.has_memory_used_bytes()) {
+    status_out.memory_used_bytes = response.memory_used_bytes();
+  }
   if (response.has_vip()) {
     status_out.vip = response.vip();
   }
@@ -129,6 +138,15 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveStateForServer(
   status_out.state = response.status();
   status_out.disk_total_bytes = response.disk_total_bytes();
   status_out.disk_used_bytes = response.disk_used_bytes();
+  if (response.has_cpu_usage_percent()) {
+    status_out.cpu_usage_percent = response.cpu_usage_percent();
+  }
+  if (response.has_memory_total_bytes()) {
+    status_out.memory_total_bytes = response.memory_total_bytes();
+  }
+  if (response.has_memory_used_bytes()) {
+    status_out.memory_used_bytes = response.memory_used_bytes();
+  }
   if (response.has_vip()) {
     status_out.vip = response.vip();
   }

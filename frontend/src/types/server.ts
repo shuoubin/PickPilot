@@ -28,6 +28,9 @@ export interface ServerInfo {
   disk_used_bytes?: string; // uint64 serialized as string
   disk_usage_percent?: number;
   disk_threshold_percent?: number;
+  cpu_usage_percent?: number;
+  memory_total_bytes?: string; // uint64 serialized as string
+  memory_used_bytes?: string; // uint64 serialized as string
 }
 
 export interface GetServerResponse {

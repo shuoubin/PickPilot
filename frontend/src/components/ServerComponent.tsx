@@ -114,13 +114,22 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
   };
 
   const formatBytes = (bytes?: string) => {
-    if (!bytes) return "0 B";
+    const value = Number(bytes ?? 0);
+    if (!Number.isFinite(value) || value <= 0) return "0 B";
+
     const k = 1024;
     const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(parseInt(bytes)) / Math.log(k));
-    return (
-      parseFloat((parseInt(bytes) / Math.pow(k, i)).toFixed(2)) + " " + sizes[i]
+    const i = Math.min(
+      Math.floor(Math.log(value) / Math.log(k)),
+      sizes.length - 1,
     );
+    return `${parseFloat((value / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+  };
+
+  const formatProgressPercent = (usagePercent?: number) => {
+    const percent = Number(usagePercent ?? 0) * 100;
+    if (!Number.isFinite(percent)) return 0;
+    return parseFloat(Math.min(Math.max(percent, 0), 100).toFixed(1));
   };
 
   const ServerColumns: TableColumnsType<ServerInfo> = [
@@ -138,6 +147,54 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
           text={ConvertToServerStatus(status)}
         />
       ),
+    },
+    {
+      title: "CPU 使用率",
+      key: "cpu",
+      render: (_: unknown, record: ServerInfo) => {
+        if (record.status !== ServerStatus.ONLINE) return "-";
+        if (record.cpu_usage_percent == null) return "-";
+        const percent = formatProgressPercent(record.cpu_usage_percent);
+        const status = percent >= 90 ? "exception" : "normal";
+
+        return (
+          <div style={{ width: 120 }}>
+            <Progress percent={percent} status={status} size="small" />
+          </div>
+        );
+      },
+    },
+    {
+      title: "内存使用率",
+      key: "memory",
+      render: (_: unknown, record: ServerInfo) => {
+        if (record.status !== ServerStatus.ONLINE) return "-";
+        if (
+          record.memory_total_bytes == null ||
+          record.memory_used_bytes == null
+        ) {
+          return "-";
+        }
+        const memoryTotalBytes = Number(record.memory_total_bytes);
+        const memoryUsedBytes = Number(record.memory_used_bytes);
+        if (memoryTotalBytes <= 0) {
+          return "-";
+        }
+        const percent = formatProgressPercent(
+          memoryUsedBytes / memoryTotalBytes,
+        );
+        const status = percent >= 90 ? "exception" : "normal";
+
+        return (
+          <div style={{ width: 150 }}>
+            <Progress percent={percent} status={status} size="small" />
+            <div style={{ fontSize: "12px", color: "#888" }}>
+              {formatBytes(record.memory_used_bytes)} /{" "}
+              {formatBytes(record.memory_total_bytes)}
+            </div>
+          </div>
+        );
+      },
     },
     {
       title: "磁盘使用率",

@@ -1,6 +1,7 @@
 #pragma once
 #include <grpcpp/grpcpp.h>
 
+#include <cstdint>
 #include <memory>
 
 #include "agent.grpc.pb.h"
@@ -11,7 +12,7 @@ namespace greenseer {
 
 class AgentServiceImpl final : public Agent::CallbackService {
  public:
-  AgentServiceImpl() = default;
+  AgentServiceImpl();
   explicit AgentServiceImpl(std::shared_ptr<DataCleaner> data_cleaner);
 
  private:

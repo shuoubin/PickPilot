@@ -11,6 +11,9 @@ message HealthCheckResponse {
   uint64 disk_total_bytes = 2;
   uint64 disk_used_bytes = 3;
   optional string vip = 4;
+  optional double cpu_usage_percent = 5;
+  optional uint64 memory_total_bytes = 6;
+  optional uint64 memory_used_bytes = 7;
 }
 
 message ListContainerStateResponse {
