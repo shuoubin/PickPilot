@@ -10,6 +10,7 @@
 #include "google/protobuf/util/json_util.h"
 #include "grab_data_detail.pb.h"
 #include "server.hpp"
+#include "util/curl_raii.hpp"
 #include "util/json.hpp"
 
 namespace greenseer {
@@ -20,8 +21,24 @@ constexpr std::string_view kConfigMutableFile =
     "configs/workstation-parameter-mutable.json";
 constexpr std::string_view kConfigImmutableFile =
     "configs/workstation-parameter-immutable.json";
+
 constexpr std::string_view kWatchdogNode = "watchdog_node";
-constexpr std::string_view kNecessiImagePrefix = "yincheng/necessi/release";
+
+constexpr std::string_view kDefaultHostPath = "/data/necessi";
+constexpr std::string_view kDefaultContainerPath = "/workspaces/necessi";
+
+constexpr std::string_view kNecessiJihuPrefix =
+    "registry.jihulab.com/yincheng/necessi/release";
+constexpr std::string_view kNecessiJihuRegistry = "registry.jihulab.com";
+
+constexpr std::string_view kUrlJihuAuth =
+    "https://jihulab.com/jwt/"
+    "auth?service=container_registry&scope=repository:yincheng/necessi/"
+    "release:pull";
+constexpr std::string_view kUrlJihuTagList =
+    "https://registry.jihulab.com/v2/yincheng/necessi/release/tags/list";
+
+constexpr int kGrpcPullImageTimeoutSeconds = 600;
 
 // Docker API 返回的 Names 常带前导 '/'，与 MongoDB 中存储的裸名不一致。
 std::string NormalizeDockerContainerName(const std::string &name) {
@@ -187,7 +204,7 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
 
   CreateContainerRequest create_req;
   create_req.set_name(container_name);
-  create_req.set_image(std::string(kNecessiImagePrefix) + ":" + version);
+  create_req.set_image(std::string(kNecessiJihuPrefix) + ":" + version);
   create_req.set_workstation_id(req.workstation_id());
   create_req.set_network(NETWORK_MODE_HOST);
   create_req.set_gpus("all");
@@ -227,10 +244,205 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   start_req.set_workstation_id(req.workstation_id());
   StartContainerResponse start_res;
   status = StartContainerHandler(start_req, start_res);
-  if (status != crow::status::OK) {
+  if (status != crow::status::OK && status != crow::status::NO_CONTENT) {
     res.set_message(start_res.message());
-    LOG(ERROR) << "启动 necessi 容器失败: " << start_res.message();
+    LOG(ERROR) << "启动necessi容器失败: " << status << " "
+               << start_res.message();
     return status;
+  }
+
+  return crow::status::OK;
+}
+
+std::string Server::MakeDockerAuthJson() {
+  using bsoncxx::builder::basic::kvp;
+  const auto doc = bsoncxx::builder::basic::make_document(
+      kvp("username", absl::GetFlag(FLAGS_necessi_jihu_username)),
+      kvp("password", absl::GetFlag(FLAGS_necessi_jihu_password)),
+      kvp("serveraddress", kNecessiJihuRegistry.data()));
+  return bsoncxx::to_json(doc);
+}
+
+namespace {
+size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
+                                 void *userp) {
+  static_cast<std::string *>(userp)->append(static_cast<char *>(contents),
+                                            size * nmemb);
+  return size * nmemb;
+}
+
+bool IsStringMatchVersionPattern(std::string_view ver) {
+  if (ver.empty()) {
+    return false;
+  }
+  char last{};
+  for (const auto chr : ver) {
+    if (chr == '.') {
+      if (last == '.') {
+        return false;
+      }
+    } else if (chr < '0' || chr > '9') {
+      return false;
+    }
+    last = chr;
+  }
+  return ver.front() != '.' && ver.back() != '.';
+}
+}  // namespace
+
+crow::status Server::RequestRemoteVersion(
+    const GetNecessiVersionListRequest & /*req*/,
+    GetNecessiVersionListResponse &res) {
+  // 请求token
+
+  UniquePtrCurl const curl{curl_easy_init()};
+  if (!curl) {
+    LOG(ERROR) << "curl_easy_init 失败";
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  const auto username = absl::GetFlag(FLAGS_necessi_jihu_username);
+  const auto password = absl::GetFlag(FLAGS_necessi_jihu_password);
+  if (username.empty() || password.empty()) {
+    LOG(ERROR) << "未设置极狐用户名和密码";
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  std::string response;
+
+  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuAuth.data());
+  curl_easy_setopt(curl.get(), CURLOPT_USERNAME, username.data());
+  curl_easy_setopt(curl.get(), CURLOPT_PASSWORD, password.data());
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
+                   ImageVersionWriteFunction);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, kHttpTimeoutSeconds);
+
+  CURLcode ret = curl_easy_perform(curl.get());
+  if (ret != CURLE_OK) {
+    LOG(ERROR) << "请求" << kUrlJihuAuth
+               << "失败， CURL返回: " << curl_easy_strerror(ret);
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  std::string auth{"Authorization: Bearer "};
+  try {
+    const bsoncxx::document::value doc = bsoncxx::from_json(response);
+    auth.append(doc["token"].get_string().value);
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "Exception: " << e.what();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  // 携带token请求列表
+
+  curl_easy_reset(curl.get());
+  response.clear();
+  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuTagList.data());
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
+                   ImageVersionWriteFunction);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, kHttpTimeoutSeconds);
+  curl_slist *const headers = curl_slist_append(nullptr, auth.c_str());
+  curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
+  ret = curl_easy_perform(curl.get());
+  curl_slist_free_all(headers);
+  if (ret != CURLE_OK) {
+    LOG(ERROR) << "请求" << kUrlJihuTagList
+               << "失败， CURL返回: " << curl_easy_strerror(ret);
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  try {
+    const bsoncxx::document::value doc = bsoncxx::from_json(response);
+    for (const auto &tag : doc["tags"].get_array().value) {
+      const auto tag_str = tag.get_string().value;
+      if (IsStringMatchVersionPattern(tag_str)) {
+        auto *const ver = res.add_list();
+        ver->set_is_local(false);
+        ver->set_version(tag_str);
+      }
+    }
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "Exception: " << e.what();
+    res.clear_list();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  return crow::status::OK;
+}
+
+crow::status Server::ListNecessiVersionHandler(
+    const GetNecessiVersionListRequest &req,
+    GetNecessiVersionListResponse &res) {
+  auto ret = RequestRemoteVersion(req, res);
+  bool remote_failed = false;
+  if (ret != crow::status::OK) {
+    LOG(ERROR) << "RequestRemoteVersion failed";
+    res.set_message("获取远程镜像列表失败");
+    remote_failed = true;
+  }
+
+  const auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
+  if (!agent_client) {
+    return crow::status::NOT_FOUND;
+  }
+  auto context = std::make_unique<grpc::ClientContext>();
+  context->set_deadline(std::chrono::system_clock::now() +
+                        std::chrono::seconds(kGrpcPullImageTimeoutSeconds));
+  ListDockerImageRequest request;
+  request.set_prefix_filter(kNecessiJihuPrefix);
+  ListDockerImageResult result;
+  const grpc::Status status =
+      agent_client->ListImage(context.get(), request, &result);
+  if (!status.ok()) {
+    LOG(ERROR) << "获取本地镜像列表失败: " << status.error_code() << " "
+               << status.error_message();
+    if (remote_failed) {
+      res.set_message("获取镜像列表失败");
+      return crow::status::INTERNAL_SERVER_ERROR;
+    }
+    res.set_message("获取本地镜像列表失败");
+  }
+
+  for (const auto &ver_str : result.tag()) {
+    if (ver_str.size() <= kNecessiJihuPrefix.size() + 1) {
+      continue;
+    }
+    const std::string_view view{ver_str};
+    const auto tag = view.substr(kNecessiJihuPrefix.size() + 1);
+    if (IsStringMatchVersionPattern(tag)) {
+      auto *const ver = res.add_list();
+      ver->set_is_local(true);
+      ver->set_version(tag);
+    }
+  }
+
+  return crow::status::OK;
+}
+
+crow::status Server::PullNecessiVersionHandler(
+    const PullNecessiVersionRequest &req,
+    PullNecessiVersionResponse & /*res*/) {
+  const auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
+  if (!agent_client) {
+    return crow::status::NOT_FOUND;
+  }
+  auto context = CreateGrpcClientContext();
+  CreateDockerImageRequest request;
+  request.set_image(kNecessiJihuPrefix);
+  request.set_tag(req.version());
+  request.set_auth(MakeDockerAuthJson());
+  CreateDockerImageResult result;
+  const grpc::Status status =
+      agent_client->CreateImage(context.get(), request, &result);
+  if (!status.ok()) {
+    LOG(ERROR) << "拉取镜像失败: " << status.error_code() << " "
+               << status.error_message();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  if (result.code() != crow::status::OK) {
+    LOG(ERROR) << "拉取镜像失败, Agent返回: " << result.code();
+    return crow::status::INTERNAL_SERVER_ERROR;
   }
 
   return crow::status::OK;
@@ -285,6 +497,28 @@ void Server::RegisterWorkstationAPI() {
             req, [this](const UpdateNecessiRequest &req,
                         UpdateNecessiResponse &res) {
               return UpdateNecessiHandler(req, res);
+            });
+      });
+
+  // 镜像版本列表
+  CROW_ROUTE((*app_), "/api/necessi/version")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<GetNecessiVersionListRequest,
+                           GetNecessiVersionListResponse>(
+            req, [this](const GetNecessiVersionListRequest &req,
+                        GetNecessiVersionListResponse &res) {
+              return ListNecessiVersionHandler(req, res);
+            });
+      });
+
+  // 拉取镜像
+  CROW_ROUTE((*app_), "/api/necessi/pull")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<PullNecessiVersionRequest,
+                           PullNecessiVersionResponse>(
+            req, [this](const PullNecessiVersionRequest &req,
+                        PullNecessiVersionResponse &res) {
+              return PullNecessiVersionHandler(req, res);
             });
       });
 

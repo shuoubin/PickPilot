@@ -5,7 +5,11 @@ import type {
 } from "../types/server";
 import type {
   CreateWorkstationRequest,
+  GetNecessiVersionListRequest,
+  GetNecessiVersionListResponse,
   GetWorkstationResponse,
+  PullNecessiVersionRequest,
+  PullNecessiVersionResponse,
 } from "../types/workstation";
 import type {
   ProductionPeakResponse,
@@ -120,6 +124,48 @@ export const deleteWorkstation = async (workstation: { id: string }) => {
   }
 
   return response;
+};
+
+export const getNecessiVersionList = async (
+  request: GetNecessiVersionListRequest,
+): Promise<GetNecessiVersionListResponse> => {
+  const response = await fetch("/api/necessi/version", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(data.message ?? "获取镜像列表失败");
+  }
+
+  return response.json() as Promise<GetNecessiVersionListResponse>;
+};
+
+export const pullNecessiVersion = async (
+  request: PullNecessiVersionRequest,
+): Promise<PullNecessiVersionResponse> => {
+  const response = await fetch("/api/necessi/pull", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(data.message ?? "拉取镜像失败");
+  }
+
+  return response.json() as Promise<PullNecessiVersionResponse>;
 };
 
 export const updateNecessi = async (data: {

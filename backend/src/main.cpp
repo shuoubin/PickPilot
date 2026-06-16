@@ -21,6 +21,8 @@ ABSL_FLAG(std::string, necessi_host_path, "/data/necessi",
 ABSL_FLAG(
     std::string, necessi_container_path, "/workspaces/necessi",
     "Container base path for necessi workstation container volume mounts");
+ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
+ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
 
 std::unique_ptr<greenseer::Server> server;
 

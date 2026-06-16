@@ -33,3 +33,26 @@ export interface CreateWorkstationRequest {
 export interface GetWorkstationResponse {
   workstations: WorkstationInfo[];
 }
+
+export interface NecessiVersion {
+  version: string;
+  is_local: boolean;
+}
+
+export interface GetNecessiVersionListRequest {
+  workstation_id: string;
+}
+
+export interface GetNecessiVersionListResponse {
+  list: NecessiVersion[];
+  message?: string;
+}
+
+export interface PullNecessiVersionRequest {
+  workstation_id: string;
+  version: string;
+}
+
+export interface PullNecessiVersionResponse {
+  message?: string;
+}

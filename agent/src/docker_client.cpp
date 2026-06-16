@@ -100,7 +100,8 @@ std::string UrlFormat(const std::string &url, const UrlParams &url_params) {
 int DockerClient::PerformRequest(const std::string &endpoint,
                                  const std::string &method,
                                  const std::string &post_data,
-                                 std::string *response) {
+                                 std::string *response,
+                                 const std::string &auth) {
   std::string response_data;
 
   // 获取线程本地的CURL句柄
@@ -148,6 +149,11 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   struct curl_slist *headers = nullptr;
   if ((method == "POST" || method == "PUT") && !post_data.empty()) {
     headers = curl_slist_append(headers, "Content-Type: application/json");
+  }
+  if (!auth.empty()) {
+    const auto base64 = crow::utility::base64encode(auth, auth.size());
+    headers = curl_slist_append(
+        headers, (std::string("X-Registry-Auth: ") + base64).c_str());
   }
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 
@@ -401,6 +407,45 @@ void DockerClient::DeleteContainer(const DeleteContainerRequest &container_info,
     const crow::json::rvalue data = crow::json::load(response);
     resp->set_message(data["message"].s());
   }
+}
+
+void DockerClient::ListImage(const ListDockerImageRequest &req,
+                             ListDockerImageResult &result) {
+  const std::string endpoint = UrlFormat(kDockerEndpointImageList, {});
+
+  std::string response;
+  const int http_status_code = PerformRequest(endpoint, "GET", "", &response);
+
+  result.set_code(http_status_code);
+  if (http_status_code == crow::status::OK) {
+    const crow::json::rvalue data = crow::json::load(response);
+    for (const auto &item : data) {
+      const auto tags = item["RepoTags"];
+      for (const auto &tag : tags) {
+        const auto tag_str_crow = tag.s();
+        const std::string_view tag_str{tag_str_crow.begin(),
+                                       tag_str_crow.size()};
+        if (req.has_prefix_filter()) {
+          if (req.prefix_filter() !=
+              tag_str.substr(0, req.prefix_filter().size())) {
+            continue;
+          }
+        }
+        result.add_tag()->assign(tag_str);
+      }
+    }
+  }
+}
+
+void DockerClient::CreateImage(const CreateDockerImageRequest &req,
+                               CreateDockerImageResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointImageCreate,
+                {{"fromImage", req.image()}, {"tag", req.tag()}});
+
+  const int http_status_code =
+      PerformRequest(endpoint, "POST", "", nullptr, req.auth());
+  result.set_code(http_status_code);
 }
 
 }  // namespace greenseer

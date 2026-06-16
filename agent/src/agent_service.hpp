@@ -50,6 +50,16 @@ class AgentServiceImpl final : public Agent::CallbackService {
       const DeleteContainerRequest *request,
       DeleteContainerResult *result) override;
 
+  virtual grpc::ServerUnaryReactor *ListImage(
+      grpc::CallbackServerContext *context,
+      const ListDockerImageRequest *request,
+      ListDockerImageResult *result) override;
+
+  virtual grpc::ServerUnaryReactor *CreateImage(
+      grpc::CallbackServerContext *context,
+      const CreateDockerImageRequest *request,
+      CreateDockerImageResult *result) override;
+
   grpc::ServerReadReactor<ModelPublishChunk> *PublishModel(
       grpc::CallbackServerContext *context,
       ModelPublishResult *response) override;

@@ -66,3 +66,24 @@ message UpdateNecessiResponse {
   string container_id = 1;
   optional string message = 2;
 }
+
+message GetNecessiVersionListRequest {
+  string workstation_id = 1;
+}
+
+message NecessiVersion {
+  string version = 1;
+  bool is_local = 2;
+}
+message GetNecessiVersionListResponse {
+  repeated NecessiVersion list = 1;
+  optional string message = 2;
+}
+
+message PullNecessiVersionRequest {
+  string version = 1;
+  string workstation_id = 2;
+}
+message PullNecessiVersionResponse {
+  optional string message = 1;
+}
