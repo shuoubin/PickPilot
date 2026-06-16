@@ -6,6 +6,7 @@
 #include "absl/log/globals.h"
 #include "absl/log/initialize.h"
 #include "absl/log/log.h"
+#include "flags.hpp"
 #include "grpcpp/grpcpp.h"
 #include "mongocxx/instance.hpp"
 #include "mongocxx/pool.hpp"
@@ -15,6 +16,11 @@
 ABSL_FLAG(uint16_t, port, 8080, "Server port for the service");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://10.0.0.12:27017/",
           "MongoDB connection URI");
+ABSL_FLAG(std::string, necessi_host_path, "/data/necessi",
+          "Host base path for necessi workstation container volume mounts");
+ABSL_FLAG(
+    std::string, necessi_container_path, "/workspaces/necessi",
+    "Container base path for necessi workstation container volume mounts");
 
 std::unique_ptr<greenseer::Server> server;
 

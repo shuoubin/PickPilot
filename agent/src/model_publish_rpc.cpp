@@ -2,13 +2,13 @@
 
 #include <grpcpp/support/server_callback.h>
 
-#include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include "absl/flags/flag.h"
 #include "crow/common.h"
+#include "flags.hpp"
 #include "grpcpp/grpcpp.h"
 
 namespace fs = std::filesystem;
@@ -17,14 +17,6 @@ using grpc::ServerReadReactor;
 using grpc::Status;
 
 namespace {
-
-fs::path ModelsRootFromEnv() {
-  const char *env_ptr = std::getenv("NECESSI_MODELS_PATH");
-  if (env_ptr != nullptr && std::strlen(env_ptr) != 0U) {
-    return fs::path(env_ptr);
-  }
-  return fs::path("/data/necessi/models");
-}
 
 bool IsSafeFilename(const std::string &name) {
   if (name.empty()) {
@@ -88,7 +80,7 @@ class ModelPublishRpcReactor final
         FinishWithOutcome();
         return;
       }
-      const fs::path root = ModelsRootFromEnv();
+      const fs::path root(absl::GetFlag(FLAGS_necessi_models_path));
       std::error_code mkdir_err;
       fs::create_directories(root, mkdir_err);
       if (mkdir_err) {
