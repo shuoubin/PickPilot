@@ -20,7 +20,6 @@ message WorkstationInfo {
   string vip = 7;
   int32 vport = 8;
   optional WorkstationContainerInfo container = 9;
-  optional string bottom_scan_pos = 10;
 }
 
 message GetWorkstationResponse {
@@ -43,7 +42,6 @@ message CreateWorkstationRequest {
   optional string config_json = 7;
   string vip = 8;
   int32 vport = 9;
-  string bottom_scan_pos = 10;
 }
 
 message CreateWorkstationResponse {
