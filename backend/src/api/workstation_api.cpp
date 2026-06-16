@@ -1,10 +1,11 @@
 #include <array>
 #include <cstdint>
-#include <cstdlib>
 #include <ctime>
 #include <string_view>
 
+#include "absl/flags/flag.h"
 #include "absl/log/log.h"
+#include "flags.hpp"
 #include "google/protobuf/empty.pb.h"
 #include "google/protobuf/util/json_util.h"
 #include "grab_data_detail.pb.h"
@@ -20,11 +21,6 @@ constexpr std::string_view kConfigMutableFile =
 constexpr std::string_view kConfigImmutableFile =
     "configs/workstation-parameter-immutable.json";
 constexpr std::string_view kWatchdogNode = "watchdog_node";
-constexpr std::string_view kNecessiHostPathEnvKey = "NECESSI_HOST_PATH";
-constexpr std::string_view kNecessiContainerPathEnvKey =
-    "NECESSI_CONTAINER_PATH";
-constexpr std::string_view kDefaultHostPath = "/data/necessi";
-constexpr std::string_view kDefaultContainerPath = "/workspaces/necessi";
 constexpr std::string_view kNecessiImagePrefix = "yincheng/necessi/release";
 
 // Docker API 返回的 Names 常带前导 '/'，与 MongoDB 中存储的裸名不一致。
@@ -41,14 +37,6 @@ bool ContainerNamesMatch(const std::string &stored_name,
          NormalizeDockerContainerName(docker_name);
 }
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
-
-std::string GetEnvWithDefault(const char *key, std::string_view default_value) {
-  const char *env_ptr = std::getenv(key);
-  if (env_ptr != nullptr) {
-    return std::string(env_ptr);
-  }
-  return std::string(default_value);
-}
 
 }  // namespace
 
@@ -205,10 +193,9 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   create_req.set_gpus("all");
 
   // Volumes
-  const std::string host_base =
-      GetEnvWithDefault(kNecessiHostPathEnvKey.data(), kDefaultHostPath);
-  const std::string container_base = GetEnvWithDefault(
-      kNecessiContainerPathEnvKey.data(), kDefaultContainerPath);
+  const std::string host_base = absl::GetFlag(FLAGS_necessi_host_path);
+  const std::string container_base =
+      absl::GetFlag(FLAGS_necessi_container_path);
 
   create_req.add_volumes(host_base + "/data/" + info.name() + ":" +
                          container_base + "/data/" + info.id());
