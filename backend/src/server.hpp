@@ -24,6 +24,7 @@ namespace greenseer {
 
 constexpr int kGrpcTimeout = 10;
 constexpr int kGrpcPublishModelTimeoutSeconds = 600;
+constexpr int64_t kHttpTimeoutSeconds = 10;
 
 inline std::unique_ptr<grpc::ClientContext> CreateGrpcClientContext() {
   auto context = std::make_unique<grpc::ClientContext>();
@@ -76,6 +77,18 @@ class Server {
                                         DeleteWorkstationResponse &res);
   crow::status UpdateNecessiHandler(const UpdateNecessiRequest &req,
                                     UpdateNecessiResponse &res);
+
+  static std::string MakeDockerAuthJson();
+
+  static crow::status RequestRemoteVersion(
+      const GetNecessiVersionListRequest &req,
+      GetNecessiVersionListResponse &res);
+  crow::status ListNecessiVersionHandler(
+      const GetNecessiVersionListRequest &req,
+      GetNecessiVersionListResponse &res);
+
+  crow::status PullNecessiVersionHandler(const PullNecessiVersionRequest &req,
+                                         PullNecessiVersionResponse &res);
 
   crow::status QueryProductionReportsHandler(
       const QueryProductionReportsRequest &req, ProductionReportsResponse &res);

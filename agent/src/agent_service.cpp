@@ -166,6 +166,28 @@ ServerUnaryReactor *AgentServiceImpl::DeleteContainer(
   return reactor;
 }
 
+ServerUnaryReactor *AgentServiceImpl::ListImage(
+    CallbackServerContext *context, const ListDockerImageRequest *request,
+    ListDockerImageResult *result) {
+  auto &docker_client = DockerClient::GetInstance();
+  docker_client.ListImage(*request, *result);
+
+  ServerUnaryReactor *reactor = context->DefaultReactor();
+  reactor->Finish(Status::OK);
+  return reactor;
+}
+
+grpc::ServerUnaryReactor *AgentServiceImpl::CreateImage(
+    grpc::CallbackServerContext *context,
+    const CreateDockerImageRequest *request, CreateDockerImageResult *result) {
+  auto &docker_client = DockerClient::GetInstance();
+  docker_client.CreateImage(*request, *result);
+
+  ServerUnaryReactor *reactor = context->DefaultReactor();
+  reactor->Finish(Status::OK);
+  return reactor;
+}
+
 grpc::ServerReadReactor<ModelPublishChunk> *AgentServiceImpl::PublishModel(
     grpc::CallbackServerContext * /*context*/, ModelPublishResult *response) {
   return NewModelPublishReactor(response);

@@ -1,5 +1,5 @@
 "use client";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   message,
@@ -8,7 +8,7 @@ import {
   Button,
   Space,
   Modal,
-  Input,
+  Select,
   Badge,
   Collapse,
 } from "antd";
@@ -17,10 +17,12 @@ import type { WorkstationInfo } from "../types/workstation";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
 import { ProductionExportSection } from "./production-query";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
   deleteWorkstation,
+  getNecessiVersionList,
+  pullNecessiVersion,
   restartContainer,
   startContainer,
   stopContainer,
@@ -40,6 +42,37 @@ interface WorkstationDisplayInfo extends WorkstationInfo {
 
 const getContainerIdentifier = (container: ContainerInfo): string =>
   container.name || container.id;
+
+const extractImageTag = (image?: string): string => {
+  if (!image) {
+    return "";
+  }
+  const colonIndex = image.lastIndexOf(":");
+  return colonIndex >= 0 ? image.slice(colonIndex + 1) : image;
+};
+
+const encodeVersionOption = (isLocal: boolean, version: string): string =>
+  `${isLocal ? "l" : "r"}/${version}`;
+
+const parseVersionOption = (
+  optionValue: string,
+): { version: string; isLocal: boolean } | null => {
+  const slashIndex = optionValue.indexOf("/");
+  if (slashIndex != 1) {
+    console.warn("parseVersionOption input error: ", optionValue);
+    return null;
+  }
+  const scope = optionValue.slice(0, slashIndex);
+  const version = optionValue.slice(slashIndex + 1);
+  if (scope === "l") {
+    return { isLocal: true, version };
+  }
+  if (scope === "r") {
+    return { isLocal: false, version };
+  }
+  console.warn("parseVersionOption input error: ", optionValue);
+  return null;
+};
 
 const WorkstationComponent: React.FC = () => {
   const {
@@ -168,6 +201,68 @@ const WorkstationActionButtons = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [version, setVersion] = useState<string>("");
 
+  const {
+    data: versionListData,
+    isPending: isVersionListPending,
+    isError: isVersionListError,
+    error: versionListError,
+  } = useQuery({
+    queryKey: ["necessiVersionList", workstation.id],
+    queryFn: () => getNecessiVersionList({ workstation_id: workstation.id }),
+    enabled: isModalOpen,
+  });
+
+  const versionOptions = useMemo(() => {
+    const list = versionListData?.list ?? [];
+    const localVersions = list.filter((item) => item.is_local);
+    const remoteVersions = list.filter((item) => !item.is_local);
+    const groups: {
+      label: string;
+      options: { value: string; label: string }[];
+    }[] = [];
+
+    if (localVersions.length > 0) {
+      groups.push({
+        label: "本地镜像",
+        options: localVersions.map((item) => ({
+          value: encodeVersionOption(true, item.version),
+          label: item.version,
+        })),
+      });
+    }
+    if (remoteVersions.length > 0) {
+      groups.push({
+        label: "远程镜像",
+        options: remoteVersions.map((item) => ({
+          value: encodeVersionOption(false, item.version),
+          label: item.version,
+        })),
+      });
+    }
+    return groups;
+  }, [versionListData]);
+
+  useEffect(() => {
+    if (!isModalOpen || !versionListData || version) {
+      return;
+    }
+    const currentTag = extractImageTag(workstation.container?.image);
+    if (!currentTag) {
+      return;
+    }
+    const local = versionListData.list.find(
+      (item) => item.is_local && item.version === currentTag,
+    );
+    const remote = versionListData.list.find(
+      (item) => !item.is_local && item.version === currentTag,
+    );
+    if (local) {
+      setVersion(encodeVersionOption(true, currentTag));
+    } else if (remote) {
+      setVersion(encodeVersionOption(false, currentTag));
+    }
+  }, [isModalOpen, versionListData, version, workstation.container?.image]);
+
   const startContainerMutation = useMutation({
     mutationFn: startContainer,
     onSuccess: () => {
@@ -217,13 +312,28 @@ const WorkstationActionButtons = ({
   });
 
   const updateMutation = useMutation({
-    mutationFn: updateNecessi,
+    mutationFn: async (data: {
+      workstation_id: string;
+      version: string;
+      isLocal: boolean;
+    }) => {
+      if (!data.isLocal) {
+        await pullNecessiVersion({
+          workstation_id: data.workstation_id,
+          version: data.version,
+        });
+      }
+      return updateNecessi({
+        workstation_id: data.workstation_id,
+        version: data.version,
+      });
+    },
     onSuccess: () => {
       message.success("更新necessi成功");
       setIsModalOpen(false);
     },
     onError: (error) => {
-      message.error("更新necessi失败: " + error.message);
+      message.error(error.message);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
@@ -250,9 +360,14 @@ const WorkstationActionButtons = ({
     deleteContainerMutation.isPending || deleteMutation.isPending;
 
   const handleOk = () => {
+    const parsed = parseVersionOption(version);
+    if (!parsed) {
+      return;
+    }
     updateMutation.mutate({
       workstation_id: workstation.id,
-      version: version,
+      version: parsed.version,
+      isLocal: parsed.isLocal,
     });
   };
 
@@ -315,6 +430,7 @@ const WorkstationActionButtons = ({
       <Button
         type="link"
         onClick={() => {
+          setVersion("");
           setIsModalOpen(true);
         }}
         disabled={isCurrentActionPending}
@@ -367,13 +483,37 @@ const WorkstationActionButtons = ({
         onOk={handleOk}
         onCancel={() => setIsModalOpen(false)}
         confirmLoading={updateMutation.isPending}
+        okButtonProps={{ disabled: !version || isVersionListPending }}
       >
-        <Input
-          value={version}
-          onChange={(e) => {
-            setVersion(e.target.value);
-          }}
-          placeholder="请输入版本号，例如: latest, 1.0.0"
+        {isVersionListError ? (
+          <Alert
+            type="error"
+            showIcon
+            message={
+              versionListError instanceof Error
+                ? versionListError.message
+                : "获取镜像列表失败"
+            }
+            style={{ marginBottom: 12 }}
+          />
+        ) : versionListData?.message ? (
+          <Alert
+            type="warning"
+            showIcon
+            message={versionListData.message}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
+        <Select
+          style={{ width: "100%" }}
+          value={version || undefined}
+          onChange={setVersion}
+          placeholder="请选择镜像版本"
+          loading={isVersionListPending}
+          showSearch
+          optionFilterProp="label"
+          options={versionOptions}
+          notFoundContent={isVersionListPending ? "加载中..." : "暂无可用镜像"}
         />
       </Modal>
     </Space>

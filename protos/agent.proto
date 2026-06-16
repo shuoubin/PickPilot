@@ -56,6 +56,23 @@ message DeleteContainerResult {
   DeleteContainerResponse response = 2;
 }
 
+message ListDockerImageRequest {
+  optional string prefix_filter = 1;
+}
+message ListDockerImageResult {
+  int32 code = 1;
+  repeated string tag = 2;
+}
+
+message CreateDockerImageRequest {
+  string image = 1;
+  string tag = 2;
+  string auth = 3;  // Server::MakeDockerAuthJson
+}
+message CreateDockerImageResult {
+  int32 code = 1;
+}
+
 // ---- 模型发布（client streaming：首包 meta，后续 data）----
 
 message ModelPublishMeta {
@@ -95,7 +112,9 @@ service Agent {
   rpc RestartContainer(RestartContainerRequest)
       returns (RestartContainerResult) {}
   rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
+  rpc ListImage(ListDockerImageRequest) returns (ListDockerImageResult) {}
   rpc PublishModel(stream ModelPublishChunk) returns (ModelPublishResult) {}
   rpc UpdateDiskThreshold(UpdateDiskThresholdRequest)
       returns (UpdateDiskThresholdResult) {}
+  rpc CreateImage(CreateDockerImageRequest) returns (CreateDockerImageResult) {}
 }

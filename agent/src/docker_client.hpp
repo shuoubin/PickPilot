@@ -24,6 +24,10 @@ const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
 const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
 const std::string kDockerEndpointDelete = "/containers/{id}";
 
+const std::string kDockerEndpointImageList = "/images/json";
+const std::string kDockerEndpointImageCreate =
+    "/images/create?fromImage={fromImage}&tag={tag}";
+
 const std::string kDockerContainerStateCreated = "created";
 const std::string kDockerContainerStateRestarting = "restarting";
 const std::string kDockerContainerStateRunning = "running";
@@ -68,7 +72,8 @@ class DockerClient {
   DockerClient &operator=(const DockerClient &) = delete;
 
   int PerformRequest(const std::string &endpoint, const std::string &method,
-                     const std::string &post_data, std::string *response);
+                     const std::string &post_data, std::string *response,
+                     const std::string &auth = {});
 
  public:
   // 析构函数
@@ -99,6 +104,14 @@ class DockerClient {
   // 删除容器
   void DeleteContainer(const DeleteContainerRequest &container_info,
                        DeleteContainerResult &result);
+
+  // 获取镜像列表
+  void ListImage(const ListDockerImageRequest &req,
+                 ListDockerImageResult &result);
+
+  // 拉取镜像
+  void CreateImage(const CreateDockerImageRequest &req,
+                   CreateDockerImageResult &result);
 };
 
 }  // namespace greenseer
