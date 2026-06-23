@@ -38,9 +38,16 @@ class AgentNodeManager {
                                                 const std::string &server_ip,
                                                 int server_port);
 
+  // VIP 模型过渡：按 vip + 固定 Agent 端口连接。
+  std::shared_ptr<Agent::Stub> GetStubForServer(const std::string &server_id,
+                                                const std::string &server_vip);
+
   std::shared_ptr<Agent::Stub> GetOnlineAgentStubOrNull(
       const std::string &server_id, const std::string &server_ip,
       int server_port);
+
+  std::shared_ptr<Agent::Stub> GetOnlineAgentStubOrNull(
+      const std::string &server_id, const std::string &server_vip);
 
   void EvictServerChannel(const std::string &server_id);
 
@@ -50,6 +57,11 @@ class AgentNodeManager {
   bool UpdateDiskThresholdForServer(
       const std::string &server_id, const std::string &server_ip,
       int server_port, const UpdateDiskThresholdRequest &request,
+      UpdateDiskThresholdResult *result_out = nullptr);
+
+  bool UpdateDiskThresholdForServer(
+      const std::string &server_id, const std::string &server_vip,
+      const UpdateDiskThresholdRequest &request,
       UpdateDiskThresholdResult *result_out = nullptr);
 
   void AddWorkstation(const std::string &workstation_id,

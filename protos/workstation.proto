@@ -13,13 +13,11 @@ message WorkstationContainerInfo {
 message WorkstationInfo {
   string id = 1;
   string name = 2;
-  reserved 3;
-  string app_link = 4;
-  repeated string envs = 5;
-  optional string description = 6;
-  string vip = 7;
-  int32 vport = 8;
-  optional WorkstationContainerInfo container = 9;
+  string site_id = 3;
+  repeated string envs = 4;
+  string vip = 5;
+  optional WorkstationContainerInfo container = 6;
+  optional string description = 7;
 }
 
 message GetWorkstationResponse {
@@ -34,14 +32,12 @@ message Param {
 }
 message CreateWorkstationRequest {
   string name = 1;
-  reserved 2;
-  string app_link = 3;
-  repeated string envs = 4;
+  string site_id = 2;
+  repeated string envs = 3;
+  string vip = 4;
   repeated Param params = 5;
   optional string description = 6;
   optional string config_json = 7;
-  string vip = 8;
-  int32 vport = 9;
 }
 
 message CreateWorkstationResponse {

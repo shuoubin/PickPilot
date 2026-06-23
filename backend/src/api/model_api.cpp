@@ -194,8 +194,8 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
 
   for (const ServerInfo *srv_ptr : sorted) {
     std::shared_ptr<Agent::Stub> const stub_shared =
-        agent_node_manager_->GetOnlineAgentStubOrNull(
-            srv_ptr->id(), srv_ptr->ip(), srv_ptr->port());
+        agent_node_manager_->GetOnlineAgentStubOrNull(srv_ptr->id(),
+                                                      srv_ptr->vip());
     if (!stub_shared) {
       AppendPublishServerResult(&response, srv_ptr->id(), false,
                                 "代理节点离线");

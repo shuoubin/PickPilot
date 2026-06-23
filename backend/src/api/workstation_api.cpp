@@ -137,16 +137,16 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
 
 crow::status Server::CreateWorkstationHandler(
     const CreateWorkstationRequest &req, CreateWorkstationResponse &res) {
-  if (req.vip().empty() || req.vport() <= 0) {
-    res.set_message("创建工位时必须提供有效的vip和vport");
+  if (req.vip().empty()) {
+    res.set_message("创建工位时必须提供有效的vip");
     return crow::status::BAD_REQUEST;
   }
   if (!mongodb_helper_->CreateWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
-  agent_node_manager_->AddWorkstation(
-      workstation_id, WorkstationEndpoint{req.vip(), req.vport()});
+  agent_node_manager_->AddWorkstation(workstation_id,
+                                      WorkstationEndpoint{req.vip(), 50051});
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
