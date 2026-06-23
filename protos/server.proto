@@ -11,18 +11,16 @@ enum ServerState {
 message ServerInfo {
   string id = 1;
   string name = 2;
-  string ip = 3;
-  int32 port = 4;
-  optional string description = 5;
-  ServerState status = 6;
-  uint64 disk_total_bytes = 7;
-  uint64 disk_used_bytes = 8;
-  double disk_usage_percent = 9;
-  double disk_threshold_percent = 10;
-  optional string vip = 11;
-  optional double cpu_usage_percent = 12;
-  optional uint64 memory_total_bytes = 13;
-  optional uint64 memory_used_bytes = 14;
+  string vip = 3;
+  optional string description = 4;
+  ServerState status = 5;
+  uint64 disk_total_bytes = 6;
+  uint64 disk_used_bytes = 7;
+  double disk_usage_percent = 8;
+  double disk_threshold_percent = 9;
+  optional double cpu_usage_percent = 10;
+  optional uint64 memory_total_bytes = 11;
+  optional uint64 memory_used_bytes = 12;
 }
 
 message GetServerResponse {
@@ -40,9 +38,8 @@ message UpdateServerResponse {
 
 message CreateServerRequest {
   string name = 1;
-  string ip = 2;
-  int32 port = 3;
-  optional string description = 4;
+  string vip = 2;
+  optional string description = 3;
 }
 
 message CreateServerResponse {

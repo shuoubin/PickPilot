@@ -23,13 +23,12 @@ std::shared_ptr<Agent::Stub> Server::GetAgentStubForWorkstation(
   if (!mongodb_helper_->GetWorkstation(workstation_id, workstation)) {
     return nullptr;
   }
-  if (workstation.vip().empty() || workstation.vport() <= 0) {
-    LOG(WARNING) << "工作站缺少 vip/vport: " << workstation_id;
+  if (workstation.vip().empty()) {
+    LOG(WARNING) << "工作站缺少 vip: " << workstation_id;
     return nullptr;
   }
   agent_node_manager_->AddWorkstation(
-      workstation_id,
-      WorkstationEndpoint{workstation.vip(), workstation.vport()});
+      workstation_id, WorkstationEndpoint{workstation.vip(), 50051});
   return agent_node_manager_->GetAgentNodeByWorkstationId(workstation_id);
 }
 

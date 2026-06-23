@@ -16,8 +16,8 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
   std::vector<std::future<ServerLiveStatus>> live_status_futures;
   live_status_futures.reserve(res.servers_size());
   for (const auto &server : res.servers()) {
-    auto stub = agent_node_manager_->GetStubForServer(server.id(), server.ip(),
-                                                      server.port());
+    auto stub =
+        agent_node_manager_->GetStubForServer(server.id(), server.vip());
     live_status_futures.push_back(std::async(
         std::launch::async,
         [this, server_id = server.id(), stub = std::move(stub)]() mutable {
@@ -75,8 +75,7 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
 
       UpdateDiskThresholdResult threshold_result;
       const bool update_ok = agent_node_manager_->UpdateDiskThresholdForServer(
-          server_id, server->ip(), server->port(), threshold_request,
-          &threshold_result);
+          server_id, server->vip(), threshold_request, &threshold_result);
       if (update_ok && threshold_result.code() == 0) {
         const std::lock_guard threshold_lock(server_threshold_mutex_);
         server_threshold_synced_[server_id] =
@@ -133,8 +132,7 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
 
   UpdateDiskThresholdResult threshold_result;
   const bool update_ok = agent_node_manager_->UpdateDiskThresholdForServer(
-      req.id(), server_info.ip(), server_info.port(), threshold_request,
-      &threshold_result);
+      req.id(), server_info.vip(), threshold_request, &threshold_result);
   if (update_ok && threshold_result.code() == 0) {
     const std::lock_guard threshold_lock(server_threshold_mutex_);
     server_threshold_synced_[req.id()] =
@@ -171,9 +169,6 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
 
 crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
                                          DeleteServerResponse &res) {
-  // VIP 模型下工位通过 vip/vport 直连 Agent，不再绑定 server_id；
-  // 物理机由 keepalived 管理 VIP 漂移，删除 server 记录仅移除配置与 channel
-  // 缓存。
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }

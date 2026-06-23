@@ -13,6 +13,7 @@ constexpr int kHealthRpcSeconds = 2;
 constexpr int kThresholdRpcSeconds = 5;
 constexpr int kCircuitBreakerFailureThreshold = 3;
 constexpr int kCircuitBreakerOpenSeconds = 30;
+constexpr int kDefaultAgentNodePort = 50051;
 
 std::unique_ptr<grpc::ClientContext> DeadlineContextSeconds(int seconds) {
   auto ctx = std::make_unique<grpc::ClientContext>();
@@ -35,6 +36,11 @@ std::string AgentNodeManager::MakeAddress(const std::string &host_ip,
 }
 
 std::shared_ptr<Agent::Stub> AgentNodeManager::GetStubForServer(
+    const std::string &server_id, const std::string &server_vip) {
+  return GetStubForServer(server_id, server_vip, kDefaultAgentNodePort);
+}
+
+std::shared_ptr<Agent::Stub> AgentNodeManager::GetStubForServer(
     const std::string &server_id, const std::string &server_ip,
     int server_port) {
   const std::string address = MakeAddress(server_ip, server_port);
@@ -50,6 +56,11 @@ std::shared_ptr<Agent::Stub> AgentNodeManager::GetStubForServer(
   server_id_to_channel_[server_id] = ChannelEntry{address, std::move(channel)};
   return std::make_shared<Agent::Stub>(
       server_id_to_channel_[server_id].channel);
+}
+
+std::shared_ptr<Agent::Stub> AgentNodeManager::GetOnlineAgentStubOrNull(
+    const std::string &server_id, const std::string &server_vip) {
+  return GetOnlineAgentStubOrNull(server_id, server_vip, kDefaultAgentNodePort);
 }
 
 std::shared_ptr<Agent::Stub> AgentNodeManager::GetOnlineAgentStubOrNull(
@@ -151,6 +162,14 @@ ServerLiveStatus AgentNodeManager::FetchServerLiveStateForServer(
     status_out.vip = response.vip();
   }
   return status_out;
+}
+
+bool AgentNodeManager::UpdateDiskThresholdForServer(
+    const std::string &server_id, const std::string &server_vip,
+    const UpdateDiskThresholdRequest &request,
+    UpdateDiskThresholdResult *result_out) {
+  return UpdateDiskThresholdForServer(
+      server_id, server_vip, kDefaultAgentNodePort, request, result_out);
 }
 
 bool AgentNodeManager::UpdateDiskThresholdForServer(
