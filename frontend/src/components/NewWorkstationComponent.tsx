@@ -23,8 +23,8 @@ import type { CreateWorkstationRequest } from "../types/workstation";
 interface NewWorkstationFormValues {
   name: string;
   description: string;
+  site_id: string;
   vip: string;
-  vport: number;
   ros_domain_id: number;
   app_port: number;
   backend_port: number;
@@ -41,10 +41,10 @@ const NewWorkstationComponent: React.FC = () => {
   const mutation = useMutation({
     mutationFn: createWorkstation,
     onSuccess: () => {
-      message.success("创建工作站成功");
+      message.success("创建工位成功");
     },
     onError: (error) => {
-      console.error("创建工作站失败:", error);
+      console.error("创建工位失败:", error);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
@@ -64,9 +64,8 @@ const NewWorkstationComponent: React.FC = () => {
       const req: CreateWorkstationRequest = {
         name: values.name,
         description: values.description,
+        site_id: values.site_id,
         vip: values.vip,
-        vport: values.vport,
-        app_link: `http://${values.vip}:${values.app_port}`,
         envs: [
           `ROS_DOMAIN_ID=${values.ros_domain_id}`,
           `APP_PORT=${values.app_port}`,
@@ -114,7 +113,7 @@ const NewWorkstationComponent: React.FC = () => {
         添加
       </Button>
       <Drawer
-        title="添加一个工作站"
+        title="添加一个工位"
         size="large"
         onClose={onClose}
         open={open}
@@ -152,7 +151,6 @@ const NewWorkstationComponent: React.FC = () => {
           form={form}
           layout="vertical"
           initialValues={{
-            vport: 50051,
             ros_domain_id: 200,
             app_port: 5000,
             backend_port: 18010,
@@ -167,14 +165,22 @@ const NewWorkstationComponent: React.FC = () => {
               <Form.Item
                 name="name"
                 label="名称"
-                rules={[{ required: true, message: "请输入工作站名称" }]}
+                rules={[{ required: true, message: "请输入工位名称" }]}
               >
-                <Input
-                  style={{ width: "100%" }}
-                  placeholder="请输入工作站名称"
-                />
+                <Input style={{ width: "100%" }} placeholder="请输入工位名称" />
               </Form.Item>
             </Col>
+            <Col span={10}>
+              <Form.Item
+                name="site_id"
+                label="场地代码"
+                rules={[{ required: true, message: "请输入场地代码" }]}
+              >
+                <Input style={{ width: "100%" }} placeholder="请输入场地代码" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={10}>
               <Form.Item
                 name="vip"
@@ -213,20 +219,6 @@ const NewWorkstationComponent: React.FC = () => {
           <Row gutter={16}>
             <Col span={10}>
               <Form.Item
-                name="vport"
-                label="VPort"
-                rules={[{ required: true, message: "请输入VPort" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入VPort"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
-              <Form.Item
                 name="ros_domain_id"
                 label="ROS_DOMAIN_ID"
                 rules={[{ required: true, message: "请输入ROS_DOMAIN_ID" }]}
@@ -239,8 +231,6 @@ const NewWorkstationComponent: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
             <Col span={10}>
               <Form.Item
                 name="app_port"
@@ -255,6 +245,8 @@ const NewWorkstationComponent: React.FC = () => {
                 />
               </Form.Item>
             </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={10}>
               <Form.Item
                 name="backend_port"
@@ -269,8 +261,6 @@ const NewWorkstationComponent: React.FC = () => {
                 />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
             <Col span={10}>
               <Form.Item
                 name="mongo_db_name"
@@ -280,6 +270,8 @@ const NewWorkstationComponent: React.FC = () => {
                 <Input placeholder="请输入MONGO_DB_NAME" />
               </Form.Item>
             </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={10}>
               <Form.Item
                 name="bottom_scan_pos"
@@ -311,12 +303,9 @@ const NewWorkstationComponent: React.FC = () => {
               <Form.Item
                 name="description"
                 label="描述"
-                rules={[{ required: false, message: "请输入工作站描述" }]}
+                rules={[{ required: false, message: "请输入工位描述" }]}
               >
-                <Input
-                  style={{ width: "100%" }}
-                  placeholder="请输入工作站描述"
-                />
+                <Input style={{ width: "100%" }} placeholder="请输入工位描述" />
               </Form.Item>
             </Col>
           </Row>

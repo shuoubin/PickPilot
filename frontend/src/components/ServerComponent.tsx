@@ -134,9 +134,12 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
 
   const ServerColumns: TableColumnsType<ServerInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
-    { title: "IP", dataIndex: "ip", key: "ip" },
-    { title: "端口", dataIndex: "port", key: "port" },
-    { title: "VIP", dataIndex: "vip", key: "vip" },
+    {
+      title: "VIP",
+      dataIndex: "vip",
+      key: "vip",
+      render: (vip: string) => vip || "-",
+    },
     {
       title: "状态",
       dataIndex: "status",
@@ -240,7 +243,12 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
         </div>
       ),
     },
-    { title: "描述", dataIndex: "description", key: "description" },
+    {
+      title: "描述",
+      dataIndex: "description",
+      key: "description",
+      render: (description: string | undefined) => description || "-",
+    },
   ];
 
   return (
