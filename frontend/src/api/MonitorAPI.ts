@@ -1,4 +1,5 @@
 import type {
+  CreateServerRequest,
   DeleteServerRequest,
   DeleteServerResponse,
   UpdateServerRequest,
@@ -19,16 +20,7 @@ import type {
 } from "../types/productionReport";
 import type { PublishModelAgentsResponse } from "../types/model";
 
-interface Server {
-  name: string;
-  ip: string;
-  port: number;
-  interface?: string;
-  description?: string;
-}
-
-// API 函数
-export const createServer = async (server: Server) => {
+export const createServer = async (server: CreateServerRequest) => {
   const response = await fetch("/api/server", {
     method: "POST",
     headers: {

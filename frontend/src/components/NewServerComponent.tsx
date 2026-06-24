@@ -1,20 +1,10 @@
 "use client";
 import React, { useState } from "react";
 import { PlusOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  Button,
-  Col,
-  Drawer,
-  Form,
-  Input,
-  InputNumber,
-  Row,
-  Space,
-  message,
-} from "antd";
+import { Alert, Button, Drawer, Form, Input, Space, message } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createServer } from "../api/MonitorAPI";
+import type { CreateServerRequest } from "../types/server";
 
 const NewServerComponent: React.FC = () => {
   const queryClient = useQueryClient();
@@ -43,7 +33,14 @@ const NewServerComponent: React.FC = () => {
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
-      mutation.mutate(values);
+      const req: CreateServerRequest = {
+        name: values.name,
+        vip: values.vip,
+      };
+      if (values.description) {
+        req.description = values.description;
+      }
+      mutation.mutate(req);
     } catch (error) {
       console.error("验证失败" + error);
     }
@@ -91,60 +88,46 @@ const NewServerComponent: React.FC = () => {
         }
       >
         <Form form={form} layout="vertical">
-          <Row gutter={16}>
-            <Col span={10}>
-              <Form.Item
-                name="name"
-                label="名称"
-                rules={[{ required: true, message: "请输入服务器名称" }]}
-              >
-                <Input
-                  style={{ width: "100%" }}
-                  placeholder="请输入服务器名称"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item
-                name="ip"
-                label="IP地址"
-                rules={[{ required: true, message: "请输入服务器IP地址" }]}
-              >
-                <Input
-                  style={{ width: "100%" }}
-                  placeholder="请输入服务器IP地址"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={5}>
-              <Form.Item
-                name="port"
-                label="端口"
-                rules={[{ required: true, message: "请输入服务器端口" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入服务器端口"
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={23}>
-              <Form.Item
-                name="description"
-                label="描述"
-                rules={[{ required: false, message: "请输入服务器描述" }]}
-              >
-                <Input
-                  style={{ width: "100%" }}
-                  placeholder="请输入服务器描述"
-                />
-              </Form.Item>
-            </Col>
-          </Row>
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: "请输入服务器名称" }]}
+          >
+            <Input placeholder="请输入服务器名称" />
+          </Form.Item>
+          <Form.Item
+            name="vip"
+            label="VIP"
+            rules={[
+              { required: true, message: "请输入VIP地址" },
+              {
+                validator: (_, value: string | undefined) => {
+                  if (!value) {
+                    return Promise.resolve();
+                  }
+                  const parts = value.split(".");
+                  if (parts.length !== 4) {
+                    return Promise.reject(new Error("请输入合法的IPv4地址"));
+                  }
+                  const isValid = parts.every((part) => {
+                    if (!/^\d+$/.test(part)) {
+                      return false;
+                    }
+                    const num = Number(part);
+                    return num >= 0 && num <= 255;
+                  });
+                  return isValid
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("请输入合法的IPv4地址"));
+                },
+              },
+            ]}
+          >
+            <Input placeholder="请输入VIP地址" />
+          </Form.Item>
+          <Form.Item name="description" label="描述">
+            <Input placeholder="请输入服务器描述（可选）" />
+          </Form.Item>
         </Form>
       </Drawer>
     </>

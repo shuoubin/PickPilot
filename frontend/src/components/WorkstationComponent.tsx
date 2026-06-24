@@ -34,6 +34,7 @@ import {
   ConvertToContainerStatus,
   type ContainerInfo,
 } from "../types/container";
+import { buildWorkstationAppLink } from "../utils/workstationEnv";
 
 interface WorkstationDisplayInfo extends WorkstationInfo {
   imageVersion?: string;
@@ -102,7 +103,7 @@ const WorkstationComponent: React.FC = () => {
   if (error) {
     return (
       <Alert
-        message={"获取工作站信息失败" + error.message}
+        message={"获取工位信息失败" + error.message}
         type="error"
         showIcon
       />
@@ -140,22 +141,29 @@ const WorkstationLists = ({
       dataIndex: "name",
       key: "name",
       render(value, record) {
+        const appLink = buildWorkstationAppLink(record.vip, record.envs);
+        if (!appLink) {
+          return value;
+        }
         return (
-          <a href={record.app_link} target="_blank">
+          <a href={appLink} target="_blank" rel="noreferrer">
             {value}
           </a>
         );
       },
     },
     {
-      title: "虚拟地址",
+      title: "站点 ID",
+      dataIndex: "site_id",
+      key: "site_id",
+      render: (siteId: string | undefined, record) =>
+        siteId || record.vip || "-",
+    },
+    {
+      title: "VIP",
+      dataIndex: "vip",
       key: "vip",
-      render: (_, record) => {
-        if (!record.vip) {
-          return "-";
-        }
-        return record.vport ? `${record.vip}:${record.vport}` : record.vip;
-      },
+      render: (vip: string | undefined) => vip || "-",
     },
     { title: "镜像版本", dataIndex: "imageVersion", key: "imageVersion" },
     {
@@ -342,10 +350,10 @@ const WorkstationActionButtons = ({
   const deleteMutation = useMutation({
     mutationFn: deleteWorkstation,
     onSuccess: () => {
-      message.success("删除工作站成功");
+      message.success("删除工位成功");
     },
     onError: (error) => {
-      message.error("删除工作站失败: " + error.message);
+      message.error("删除工位失败: " + error.message);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
@@ -469,7 +477,7 @@ const WorkstationActionButtons = ({
                   confirm={() => {
                     deleteMutation.mutate({ id: workstation.id });
                   }}
-                  label="删除工作站"
+                  label="删除工位"
                 />
               </Space>
             ),

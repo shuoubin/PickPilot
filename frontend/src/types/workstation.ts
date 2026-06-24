@@ -4,11 +4,11 @@ import type { BottomScanPos } from "./productionReport";
 export interface WorkstationInfo {
   id: string;
   name: string;
-  description: string;
-  vip?: string;
-  vport?: number;
-  app_link: string;
+  site_id: string;
+  envs?: string[];
+  vip: string;
   container?: ContainerInfo;
+  description?: string;
   bottom_scan_pos?: BottomScanPos;
 }
 
@@ -21,12 +21,11 @@ export interface Param {
 
 export interface CreateWorkstationRequest {
   name: string;
-  description: string;
-  vip: string;
-  vport: number;
-  app_link: string;
-  params: Param[];
+  site_id: string;
   envs: string[];
+  vip: string;
+  params: Param[];
+  description?: string;
   config_json?: string;
 }
 

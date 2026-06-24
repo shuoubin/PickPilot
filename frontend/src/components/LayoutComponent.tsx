@@ -55,7 +55,7 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
             {
               key: "2",
               icon: <ProductOutlined />,
-              label: <a href="#workstation">工作站</a>,
+              label: <a href="#workstation">工位</a>,
             },
             {
               key: "3",

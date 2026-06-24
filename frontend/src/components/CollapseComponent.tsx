@@ -34,7 +34,7 @@ const CollapseComponent: React.FC = () => {
         {
           id: "workstation",
           key: "2",
-          label: "工作站",
+          label: "工位",
           children: <WorkstationComponent />,
           style: panelStyle,
         },
