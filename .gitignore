@@ -91,3 +91,5 @@ node_modules/
 
 # Compose / local deployment secrets (see .env.example)
 .env
+
+certs/

@@ -11,3 +11,5 @@ services:
     volumes:
       - ..:/workspace
     command: sleep infinity
+    ports:
+      - 50052:50052

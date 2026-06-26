@@ -17,5 +17,5 @@ COPY configs ./configs
 
 
 # 声明端口
-EXPOSE 8080
+EXPOSE 8080 50052
 ENTRYPOINT ["./bin/RobotManager"]
