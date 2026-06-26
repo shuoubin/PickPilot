@@ -1,29 +1,35 @@
-#include <grpcpp/ext/proto_server_reflection_plugin.h>
-#include <grpcpp/grpcpp.h>
-#include <pthread.h>
-
 #include <array>
+#include <atomic>
 #include <chrono>
-#include <csignal>
 #include <filesystem>
 #include <memory>
 #include <string>
-#include <thread>
 
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
 #include "absl/log/globals.h"
 #include "absl/log/initialize.h"
 #include "absl/log/log.h"
-#include "absl/strings/str_format.h"
-#include "agent_service.hpp"
 #include "data_cleaner.hpp"
 #include "flags.hpp"
+#include "tunnel_client.hpp"
 
-using grpc::Server;
-using grpc::ServerBuilder;
-
-ABSL_FLAG(uint16_t, port, 50051, "Server port for the service");
+ABSL_FLAG(std::string, backend_host, "127.0.0.1", "Backend tunnel server host");
+ABSL_FLAG(uint16_t, backend_port, 50052, "Backend tunnel server port");
+ABSL_FLAG(std::string, tls_ca, "", "CA certificate for backend TLS");
+ABSL_FLAG(std::string, tls_client_cert, "", "Client certificate for mTLS");
+ABSL_FLAG(std::string, tls_client_key, "", "Client private key for mTLS");
+ABSL_FLAG(std::string, tls_server_name, "",
+          "Override TLS hostname check (dev only; e.g. robot-manager when "
+          "connecting by IP)");
+ABSL_FLAG(bool, tls_insecure, false,
+          "Disable TLS for tunnel (development only)");
+ABSL_FLAG(int, heartbeat_idle_seconds, 15,
+          "Send heartbeat after this many idle seconds");
+ABSL_FLAG(int, reconnect_initial_ms, 1000,
+          "Initial reconnect backoff in milliseconds");
+ABSL_FLAG(int, reconnect_max_ms, 8000,
+          "Maximum reconnect backoff in milliseconds");
 ABSL_FLAG(std::string, necessi_data_path, "/data/necessi/data",
           "Data directory monitored for disk cleanup");
 ABSL_FLAG(double, disk_cleanup_threshold, 0.8,
@@ -32,6 +38,9 @@ ABSL_FLAG(int, disk_check_interval_seconds, 60,
           "Interval in seconds between disk usage checks");
 ABSL_FLAG(std::string, necessi_models_path, "/data/necessi/models",
           "Root directory for published model files");
+ABSL_FLAG(std::string, debug_vip, "",
+          "Override VIP for development; empty reads /run/agent-vip");
+ABSL_FLAG(int, reconnect_count, 10, "Reconnect retry count");
 
 namespace {
 
@@ -52,116 +61,40 @@ void ValidateAndNormalizeFlags() {
 
 }  // namespace
 
-using greenseer::AgentServiceImpl;
-using greenseer::DataCleaner;
-
-std::unique_ptr<Server> server;
-std::shared_ptr<DataCleaner> data_cleaner;
-
-void BlockShutdownSignals() {
-  sigset_t blocked;
-  sigemptyset(&blocked);
-  sigaddset(&blocked, SIGINT);
-  sigaddset(&blocked, SIGTERM);
-  if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) != 0) {
-    PLOG(FATAL) << "pthread_sigmask failed";
-  }
-}
-
-void WatchShutdownSignals() {
-  sigset_t wait_mask;
-  sigemptyset(&wait_mask);
-  sigaddset(&wait_mask, SIGINT);
-  sigaddset(&wait_mask, SIGTERM);
-
-  int received = 0;
-  if (sigwait(&wait_mask, &received) != 0) {
-    return;
-  }
-
-  LOG(INFO) << "Received signal: " << received;
-  if (data_cleaner) {
-    data_cleaner->StopMonitoring();
-  }
-  if (server) {
-    server->Shutdown();
-  }
-}
-
-void RunServer(uint16_t port) {
-  std::string const server_address = absl::StrFormat("0.0.0.0:%d", port);
-
-  const auto data_path = absl::GetFlag(FLAGS_necessi_data_path);
-  const auto cleanup_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
-  const auto check_interval_seconds =
-      absl::GetFlag(FLAGS_disk_check_interval_seconds);
-
-  auto canonical_path = std::filesystem::weakly_canonical(data_path);
-  static constexpr std::array kForbiddenPaths = {
-      "/",     "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/proc",
-      "/root", "/run", "/sbin", "/sys", "/tmp", "/usr",  "/var", "/data",
-  };
-  for (const auto *forbidden : kForbiddenPaths) {
-    if (canonical_path == std::filesystem::path(forbidden)) {
-      LOG(ERROR) << "necessi_data_path is set to a dangerous path: "
-                 << data_path << " (resolved: " << canonical_path
-                 << "). Refusing to start data cleanup.";
-      return;
-    }
-  }
-  if (!std::filesystem::is_directory(canonical_path)) {
-    LOG(WARNING) << "necessi_data_path does not exist or is not a directory: "
-                 << canonical_path << ". Data cleanup will be skipped until "
-                 << "the directory is created.";
-  }
-
-  data_cleaner = std::make_shared<DataCleaner>(
-      canonical_path, cleanup_threshold,
-      std::chrono::seconds(check_interval_seconds));
-  data_cleaner->StartMonitoring();
-
-  AgentServiceImpl service(data_cleaner);
-
-  grpc::reflection::InitProtoReflectionServerBuilderPlugin();
-  ServerBuilder builder;
-
-  builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
-
-  builder.RegisterService(&service);
-
-  // grpc keepalive 配置
-  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS,
-                             10 * 60 * 1000);  // 10 min
-  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS,
-                             20 * 1000);  // 20 sec
-  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
-  builder.AddChannelArgument(
-      GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS,
-      10 * 1000);  // 10 sec
-
-  server = builder.BuildAndStart();
-
-  LOG(INFO) << "Server listening on " << server_address;
-
-  std::thread shutdown_watcher(WatchShutdownSignals);
-  server->Wait();
-
-  LOG(INFO) << "Server stopped, shutting down";
-  if (shutdown_watcher.joinable()) {
-    shutdown_watcher.join();
-  }
-  server.reset();
-  data_cleaner.reset();
-}
-
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
   absl::ParseCommandLine(argc, argv);
   absl::InitializeLog();
   absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);
   absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
   ValidateAndNormalizeFlags();
-  BlockShutdownSignals();
 
-  RunServer(absl::GetFlag(FLAGS_port));
+  greenseer::TunnelClientOptions options{};
+  options.backend_host = absl::GetFlag(FLAGS_backend_host);
+  options.backend_port = absl::GetFlag(FLAGS_backend_port);
+  options.tls_ca = absl::GetFlag(FLAGS_tls_ca);
+  options.tls_client_cert = absl::GetFlag(FLAGS_tls_client_cert);
+  options.tls_client_key = absl::GetFlag(FLAGS_tls_client_key);
+  options.tls_server_name = absl::GetFlag(FLAGS_tls_server_name);
+  options.use_tls = !absl::GetFlag(FLAGS_tls_insecure);
+  options.heartbeat_idle_seconds = absl::GetFlag(FLAGS_heartbeat_idle_seconds);
+  options.reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
+  options.reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
+  options.debug_vip = absl::GetFlag(FLAGS_debug_vip);
+  options.reconnect_count = absl::GetFlag(FLAGS_reconnect_count);
+  options.necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
+  options.disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
+  options.disk_check_interval =
+      absl::GetFlag(FLAGS_disk_check_interval_seconds);
+
+  if (options.use_tls &&
+      (options.tls_ca.empty() || options.tls_client_cert.empty() ||
+       options.tls_client_key.empty())) {
+    LOG(ERROR) << "Tunnel mTLS requires --tls_ca, --tls_client_cert, and "
+                  "--tls_client_key (or --tls_insecure for dev)";
+    return 1;
+  }
+
+  greenseer::TunnelClient client{std::move(options)};
+  client.RunUntilDisconnected();
   return 0;
 }
