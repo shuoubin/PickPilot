@@ -1,11 +1,14 @@
 #include <grpcpp/ext/proto_server_reflection_plugin.h>
 #include <grpcpp/grpcpp.h>
+#include <pthread.h>
 
 #include <array>
 #include <chrono>
+#include <csignal>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
@@ -53,6 +56,37 @@ using greenseer::AgentServiceImpl;
 using greenseer::DataCleaner;
 
 std::unique_ptr<Server> server;
+std::shared_ptr<DataCleaner> data_cleaner;
+
+void BlockShutdownSignals() {
+  sigset_t blocked;
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGINT);
+  sigaddset(&blocked, SIGTERM);
+  if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) != 0) {
+    PLOG(FATAL) << "pthread_sigmask failed";
+  }
+}
+
+void WatchShutdownSignals() {
+  sigset_t wait_mask;
+  sigemptyset(&wait_mask);
+  sigaddset(&wait_mask, SIGINT);
+  sigaddset(&wait_mask, SIGTERM);
+
+  int received = 0;
+  if (sigwait(&wait_mask, &received) != 0) {
+    return;
+  }
+
+  LOG(INFO) << "Received signal: " << received;
+  if (data_cleaner) {
+    data_cleaner->StopMonitoring();
+  }
+  if (server) {
+    server->Shutdown();
+  }
+}
 
 void RunServer(uint16_t port) {
   std::string const server_address = absl::StrFormat("0.0.0.0:%d", port);
@@ -81,7 +115,7 @@ void RunServer(uint16_t port) {
                  << "the directory is created.";
   }
 
-  auto data_cleaner = std::make_shared<DataCleaner>(
+  data_cleaner = std::make_shared<DataCleaner>(
       canonical_path, cleanup_threshold,
       std::chrono::seconds(check_interval_seconds));
   data_cleaner->StartMonitoring();
@@ -109,7 +143,15 @@ void RunServer(uint16_t port) {
 
   LOG(INFO) << "Server listening on " << server_address;
 
+  std::thread shutdown_watcher(WatchShutdownSignals);
   server->Wait();
+
+  LOG(INFO) << "Server stopped, shutting down";
+  if (shutdown_watcher.joinable()) {
+    shutdown_watcher.join();
+  }
+  server.reset();
+  data_cleaner.reset();
 }
 
 int main(int argc, char **argv) {
@@ -118,6 +160,7 @@ int main(int argc, char **argv) {
   absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);
   absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
   ValidateAndNormalizeFlags();
+  BlockShutdownSignals();
 
   RunServer(absl::GetFlag(FLAGS_port));
   return 0;
