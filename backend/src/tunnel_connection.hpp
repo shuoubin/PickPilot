@@ -27,6 +27,7 @@ class TunnelServer;
 class TunnelConnection final
     : public std::enable_shared_from_this<TunnelConnection> {
   constexpr static int kGrpcTimeout = 10;
+  constexpr static int kGrpcPublishModelTimeoutSeconds = 600;
 
  public:
   using Stream = grpc::ServerReaderWriter<ServerMessage, ClientMessage>;
@@ -81,6 +82,20 @@ class TunnelConnection final
   std::optional<UpdateDiskThresholdResult> UpdateDiskThreshold(
       const UpdateDiskThresholdRequest& request,
       std::chrono::milliseconds timeout = std::chrono::seconds(5));
+
+  ModelPublishResult PublishModel(
+      const std::string& absolute_file_path, std::monostate,
+      const std::string& basename,
+      std::chrono::milliseconds timeout =
+          std::chrono::seconds(kGrpcPublishModelTimeoutSeconds));
+
+  std::optional<ListDockerImageResult> ListImage(
+      const ListDockerImageRequest& req,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+
+  std::optional<CreateDockerImageResult> CreateImage(
+      const CreateDockerImageRequest& req,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   //==========               ==========
 

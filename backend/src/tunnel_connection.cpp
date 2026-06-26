@@ -1,4 +1,5 @@
 #include <utility>
+#include <vector>
 
 #include "absl/log/log.h"
 #include "crow.h"
@@ -168,4 +169,102 @@ std::optional<UpdateDiskThresholdResult> TunnelConnection::UpdateDiskThreshold(
   }
   return reply->update_disk_threshold();
 }
+
+namespace {
+
+ModelPublishResult MakePublishError(int code, std::string message) {
+  ModelPublishResult result;
+  result.set_code(code);
+  result.set_message(std::move(message));
+  return result;
+}
+
+}  // namespace
+
+ModelPublishResult TunnelConnection::PublishModel(
+    const std::string& absolute_file_path, std::monostate /*unused*/,
+    const std::string& basename, std::chrono::milliseconds timeout) {
+  const uint64_t msg_id = pending_.NextId();
+  auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto cancel_guard = pending_.MakeCancelGuard(msg_id);
+
+  ServerMessage meta_msg;
+  meta_msg.set_id(msg_id);
+  meta_msg.mutable_publish_model_meta()->set_filename(basename);
+  if (!Send(meta_msg)) {
+    return MakePublishError(
+        static_cast<int32_t>(crow::status::INTERNAL_SERVER_ERROR),
+        "发送元数据失败");
+  }
+
+  std::ifstream input_stream(absolute_file_path, std::ios::binary);
+  if (!input_stream) {
+    return MakePublishError(
+        static_cast<int32_t>(crow::status::INTERNAL_SERVER_ERROR),
+        "读取临时模型文件失败");
+  }
+
+  constexpr auto kReadChunkBytes = static_cast<std::streamsize>(256 * 1024);
+  std::vector<char> buf(static_cast<size_t>(kReadChunkBytes));
+  while (true) {
+    input_stream.read(buf.data(), kReadChunkBytes);
+    const auto chunk_gcount = input_stream.gcount();
+    if (chunk_gcount <= 0) {
+      break;
+    }
+    ServerMessage chunk_msg;
+    chunk_msg.set_id(msg_id);
+    chunk_msg.mutable_publish_model_chunk()->set_data(
+        buf.data(), static_cast<size_t>(chunk_gcount));
+    if (!Send(chunk_msg)) {
+      return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
+                              "发送模型分片失败");
+    }
+  }
+
+  ServerMessage end_msg;
+  end_msg.set_id(msg_id);
+  end_msg.mutable_publish_model_end();
+  if (!Send(end_msg)) {
+    return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
+                            "写入模型结束标记失败");
+  }
+
+  if (future.wait_for(timeout) != std::future_status::ready) {
+    return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
+                            "等待模型发布回复超时");
+  }
+  ClientMessage const reply = future.get();
+  cancel_guard.Disable();
+  if (reply.payload_case() != ClientMessage::kPublishModel) {
+    return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
+                            "模型发布回复类型错误");
+  }
+  return reply.publish_model();
+}
+
+std::optional<ListDockerImageResult> TunnelConnection::ListImage(
+    const ListDockerImageRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_list_image() = req;
+  auto reply = SendWaitReceive(request, ClientMessage::kListImage, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->list_image();
+}
+
+std::optional<CreateDockerImageResult> TunnelConnection::CreateImage(
+    const CreateDockerImageRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_create_image() = req;
+  auto reply = SendWaitReceive(request, ClientMessage::kCreateImage, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->create_image();
+}
+
 }  // namespace greenseer
