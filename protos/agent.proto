@@ -84,6 +84,10 @@ message ModelPublishChunk {
   bytes data = 2;             // 首包可为空；后续分包为文件内容
 }
 
+message ModelPublishEnd {
+  bool error = 1;
+}
+
 message ModelPublishResult {
   int32 code = 1;
   string message = 2;
@@ -117,4 +121,61 @@ service Agent {
   rpc UpdateDiskThreshold(UpdateDiskThresholdRequest)
       returns (UpdateDiskThresholdResult) {}
   rpc CreateImage(CreateDockerImageRequest) returns (CreateDockerImageResult) {}
+}
+
+// ---- Tunnel protocol (coexists with legacy Agent service) ----
+
+message HealthCheckRequest {
+  ServerState status = 1;
+  uint64 disk_total_bytes = 2;
+  uint64 disk_used_bytes = 3;
+  string vip = 4;
+  optional double cpu_usage_percent = 5;
+  optional uint64 memory_total_bytes = 6;
+  optional uint64 memory_used_bytes = 7;
+}
+
+service TunnelService {
+  rpc Connect(stream ClientMessage) returns (stream ServerMessage);
+}
+
+message Register {
+  HealthCheckRequest health_check = 1;
+}
+
+message ServerMessage {
+  uint64 id = 1;
+  oneof payload {
+    google.protobuf.Empty health_check = 10;
+    google.protobuf.Empty list_container_state = 11;
+    CreateContainerRequest create_container = 12;
+    StartContainerRequest start_container = 13;
+    StopContainerRequest stop_container = 14;
+    RestartContainerRequest restart_container = 15;
+    DeleteContainerRequest delete_container = 16;
+    UpdateDiskThresholdRequest update_disk_threshold = 17;
+    ModelPublishMeta publish_model_meta = 18;
+    ModelPublishChunk publish_model_chunk = 19;
+    ModelPublishEnd publish_model_end = 22;
+    ListDockerImageRequest list_image = 20;
+    CreateDockerImageRequest create_image = 21;
+  }
+}
+
+message ClientMessage {
+  uint64 id = 1;
+  oneof payload {
+    Register register = 2;
+    HealthCheckRequest health_check = 10;
+    ListContainerStateResult list_container_state = 11;
+    CreateContainerResult create_container = 12;
+    StartContainerResult start_container = 13;
+    StopContainerResult stop_container = 14;
+    RestartContainerResult restart_container = 15;
+    DeleteContainerResult delete_container = 16;
+    UpdateDiskThresholdResult update_disk_threshold = 17;
+    ModelPublishResult publish_model = 19;
+    ListDockerImageResult list_image = 20;
+    CreateDockerImageResult create_image = 21;
+  }
 }
