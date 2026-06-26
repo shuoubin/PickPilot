@@ -5,6 +5,9 @@ find_package(CURL REQUIRED)
 add_executable(RobotManager
     src/main.cpp
     src/server.cpp
+    src/tunnel_connection.cpp
+    src/tunnel_registry.cpp
+    src/tunnel_server.cpp
     src/helper/agent_node_manager.cpp
     src/helper/mongodb_helper.cpp
     src/api/container_api.cpp
@@ -38,6 +41,7 @@ target_link_libraries(RobotManager PRIVATE
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
     ${CURL_LIBRARIES}
+    ${gRPC_LIBRARIES}
     absl::flags
     absl::flags_parse
     absl::log

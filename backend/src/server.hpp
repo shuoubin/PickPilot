@@ -18,6 +18,8 @@
 #include "model.pb.h"
 #include "mongocxx/pool.hpp"
 #include "server.pb.h"
+#include "tunnel_registry.hpp"
+#include "tunnel_server.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -35,7 +37,9 @@ inline std::unique_ptr<grpc::ClientContext> CreateGrpcClientContext() {
 
 class Server {
  public:
-  Server(const std::string &mongodb_uri, int port = 8080);
+  Server(const std::string &mongodb_uri, int port = 8080,
+         TunnelServerOptions tunnel_options = {},
+         int agent_offline_seconds = 45);
   virtual ~Server();
   void Start();
   void Stop();
@@ -44,6 +48,8 @@ class Server {
   std::atomic<bool> running_{false};
   std::unique_ptr<crow::SimpleApp> app_ = std::make_unique<crow::SimpleApp>();
   std::unique_ptr<MongodbHelper> mongodb_helper_;
+  std::unique_ptr<TunnelRegistry> tunnel_registry_;
+  std::unique_ptr<TunnelServer> tunnel_server_;
   std::unique_ptr<AgentNodeManager> agent_node_manager_ =
       std::make_unique<AgentNodeManager>();
   std::unordered_map<std::string, double> server_threshold_synced_;

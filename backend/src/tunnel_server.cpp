@@ -1,0 +1,103 @@
+#include "tunnel_server.hpp"
+
+#include "absl/log/log.h"
+#include "absl/strings/str_format.h"
+
+namespace greenseer {
+
+TunnelServer::TunnelServer(TunnelRegistry* registry,
+                           TunnelServerOptions options)
+    : registry_(registry), options_(std::move(options)) {}
+
+TunnelServer::~TunnelServer() { Stop(); }
+
+std::shared_ptr<grpc::ServerCredentials> TunnelServer::MakeServerCredentials()
+    const {
+  if (!options_.use_tls) {
+    return grpc::InsecureServerCredentials();
+  }
+  grpc::SslServerCredentialsOptions ssl_opts;
+  ssl_opts.pem_root_certs = ReadFileContents(options_.tls_client_ca);
+  grpc::SslServerCredentialsOptions::PemKeyCertPair key_cert;
+  key_cert.private_key = ReadFileContents(options_.tls_key);
+  key_cert.cert_chain = ReadFileContents(options_.tls_cert);
+  ssl_opts.pem_key_cert_pairs.push_back(std::move(key_cert));
+  ssl_opts.client_certificate_request =
+      GRPC_SSL_REQUEST_AND_REQUIRE_CLIENT_CERTIFICATE_AND_VERIFY;
+  return grpc::SslServerCredentials(ssl_opts);
+}
+
+bool TunnelServer::Start() {
+  if (server_) {
+    return true;
+  }
+
+  const std::string address = absl::StrFormat("0.0.0.0:%d", options_.port);
+  grpc::ServerBuilder builder;
+  builder.AddListeningPort(address, MakeServerCredentials(), nullptr);
+  builder.RegisterService(this);
+  server_ = builder.BuildAndStart();
+  if (!server_) {
+    LOG(ERROR) << "Failed to start tunnel gRPC server on " << address;
+    return false;
+  }
+  LOG(INFO) << "Tunnel gRPC server listening on " << address
+            << (options_.use_tls ? " (mTLS)" : " (insecure)");
+  return true;
+}
+
+void TunnelServer::Stop() {
+  if (server_) {
+    server_->Shutdown();
+    server_.reset();
+  }
+}
+
+void TunnelServer::Wait() {
+  if (server_) {
+    server_->Wait();
+  }
+}
+
+grpc::Status TunnelServer::Connect(
+    grpc::ServerContext* /*context*/,
+    grpc::ServerReaderWriter<ServerMessage, ClientMessage>* stream) {
+  ClientMessage msg;
+  if (!stream->Read(&msg)) {
+    return grpc::Status::OK;
+  }
+  if (!msg.has_register_()) {
+    LOG(WARNING) << "Client rejected: first message must be Register";
+    return grpc::Status(grpc::StatusCode::CANCELLED,
+                        "expected Register message");
+  }
+  const auto first_health =
+      std::move(*msg.mutable_register_()->mutable_health_check());
+  if (first_health.vip().empty()) {
+    LOG(WARNING) << "Client rejected: empty vip";
+    return grpc::Status(grpc::StatusCode::CANCELLED, "expected valid vip");
+  }
+
+  const auto connection =
+      std::make_shared<TunnelConnection>(stream, first_health);
+
+  if (!registry_->Register(first_health.vip(), connection)) {
+    LOG(WARNING) << "Client rejected: vip already connected";
+    return grpc::Status(grpc::StatusCode::CANCELLED, "vip already connected");
+  }
+  LOG(INFO) << "Client connected: vip=" << first_health.vip();
+
+  while (stream->Read(&msg)) {
+    if (!connection->Dispatch(msg, this)) {
+      connection->SetReply(msg);
+    }
+  }
+
+  LOG(INFO) << "Client disconnected: vip="
+            << connection->CurrentHealthInfo().vip();
+  connection->Shutdown();
+  registry_->Unregister(connection);
+  return grpc::Status::OK;
+}
+
+}  // namespace greenseer

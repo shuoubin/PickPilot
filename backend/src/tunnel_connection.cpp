@@ -1,0 +1,171 @@
+#include <utility>
+
+#include "absl/log/log.h"
+#include "crow.h"
+#include "tunnel_server.hpp"
+
+namespace greenseer {
+
+TunnelConnection::TunnelConnection(Stream* stream,
+                                   HealthCheckRequest first_health)
+    : stream_(stream), curr_health_info_(std::move(first_health)) {}
+
+bool TunnelConnection::Send(const ServerMessage& msg) {
+  const std::lock_guard lock(pending_.Mutex());
+  if (stream_ == nullptr) {
+    return false;
+  }
+  return stream_->Write(msg);
+}
+
+bool TunnelConnection::IsAlive(std::chrono::seconds offline_threshold) {
+  const std::lock_guard lock(pending_.Mutex());
+  return stream_ != nullptr && pending_.IsAlive(offline_threshold);
+}
+void TunnelConnection::Shutdown() {
+  const std::lock_guard lock(pending_.Mutex());
+  stream_ = nullptr;
+  pending_.Cancel();
+}
+
+std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
+    const ServerMessage& request, ClientMessage::PayloadCase expected_reply,
+    std::chrono::milliseconds timeout) {
+  const uint64_t msg_id = request.id();
+  auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto cancel_guard = pending_.MakeCancelGuard(msg_id);
+  if (!Send(request)) {
+    return std::nullopt;
+  }
+  if (future.wait_for(timeout) != std::future_status::ready) {
+    return std::nullopt;
+  }
+  ClientMessage reply = future.get();
+  cancel_guard.Disable();
+  if (reply.payload_case() != expected_reply) {
+    return std::nullopt;
+  }
+  return reply;
+}
+
+bool TunnelConnection::Dispatch(ClientMessage& msg, TunnelServer* server) {
+  switch (msg.payload_case()) {
+    case ClientMessage::kHealthCheck:
+      HealthCheck(msg, server);
+      break;
+    default:
+      return false;
+  }
+  pending_.Touch();
+  return true;
+}
+
+void TunnelConnection::HealthCheck(ClientMessage& msg, TunnelServer* server) {
+  const auto& vip = msg.health_check().vip();
+  if (vip.empty()) {
+    LOG(ERROR) << "HealthCheck received empty vip, previous vip = "
+               << curr_health_info_.vip();
+  } else {
+    const std::lock_guard lock(pending_.Mutex());
+    if (vip != curr_health_info_.vip()) {
+      server->Registry()->UpdateVip(curr_health_info_.vip(), vip,
+                                    shared_from_this());
+    }
+    curr_health_info_ = std::move(*msg.mutable_health_check());
+  }
+  ServerMessage reply;
+  reply.set_id(msg.id());
+  reply.mutable_health_check();
+  Send(reply);
+}
+
+std::optional<ListContainerStateResult> TunnelConnection::ListContainerState(
+    std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  request.mutable_list_container_state();
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kListContainerState, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->list_container_state();
+}
+
+std::optional<CreateContainerResult> TunnelConnection::CreateContainer(
+    const CreateContainerRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_create_container() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kCreateContainer, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->create_container();
+}
+
+std::optional<StartContainerResult> TunnelConnection::StartContainer(
+    const StartContainerRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_start_container() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kStartContainer, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->start_container();
+}
+
+std::optional<StopContainerResult> TunnelConnection::StopContainer(
+    const StopContainerRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_stop_container() = req;
+  auto reply = SendWaitReceive(request, ClientMessage::kStopContainer, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->stop_container();
+}
+
+std::optional<RestartContainerResult> TunnelConnection::RestartContainer(
+    const RestartContainerRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_restart_container() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kRestartContainer, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->restart_container();
+}
+
+std::optional<DeleteContainerResult> TunnelConnection::DeleteContainer(
+    const DeleteContainerRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_delete_container() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kDeleteContainer, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->delete_container();
+}
+
+std::optional<UpdateDiskThresholdResult> TunnelConnection::UpdateDiskThreshold(
+    const UpdateDiskThresholdRequest& req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_update_disk_threshold() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kUpdateDiskThreshold, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->update_disk_threshold();
+}
+}  // namespace greenseer

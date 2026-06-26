@@ -8,8 +8,13 @@ namespace greenseer {
 
 constexpr int kConcurrency = 10;
 
-Server::Server(const std::string &mongodb_uri, int port)
-    : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)) {
+Server::Server(const std::string &mongodb_uri, int port,
+               TunnelServerOptions tunnel_options, int agent_offline_seconds)
+    : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)),
+      tunnel_registry_(std::make_unique<TunnelRegistry>(mongodb_helper_.get(),
+                                                        agent_offline_seconds)),
+      tunnel_server_(std::make_unique<TunnelServer>(
+          tunnel_registry_.get(), std::move(tunnel_options))) {
   app_->port(port);
 
   json_print_options_.always_print_enums_as_ints = true;
@@ -46,6 +51,12 @@ void Server::Start() {
 
   RegisterRouter();
 
+  if (!tunnel_server_->Start()) {
+    LOG(ERROR) << "Failed to start tunnel gRPC server";
+    running_.store(false);
+    return;
+  }
+
   app_->concurrency(kConcurrency).run();
 }
 
@@ -54,6 +65,7 @@ void Server::Stop() {
     return;
   }
   app_->stop();
+  tunnel_server_->Stop();
 }
 
 Server::~Server() { Stop(); }
