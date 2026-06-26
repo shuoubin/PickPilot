@@ -1,8 +1,6 @@
 #include "absl/log/log.h"
 #include "server.hpp"
 
-using grpc::Status;
-
 namespace greenseer {
 
 namespace {
@@ -27,24 +25,21 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
     return crow::status::CONFLICT;
   }
 
-  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
 
-  auto context = CreateGrpcClientContext();
-  CreateContainerResult result;
-  const Status status =
-      agent_client->CreateContainer(context.get(), req, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "创建容器失败: " << status.error_message();
+  auto result = connection->CreateContainer(req);
+  if (!result) {
+    LOG(ERROR) << "创建容器失败: agent 无响应";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  res = result.response();
+  res = std::move(*result->mutable_response());
 
-  if (result.code() != crow::status::CREATED) {
-    return static_cast<crow::status>(result.code());
+  if (result->code() != crow::status::CREATED) {
+    return static_cast<crow::status>(result->code());
   }
 
   if (!mongodb_helper_->CreateContainer(req, res)) {
@@ -52,10 +47,7 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
     DeleteContainerRequest rollback_req;
     rollback_req.set_id(res.id());
     rollback_req.set_workstation_id(req.workstation_id());
-    DeleteContainerResult rollback_result;
-    auto rollback_context = CreateGrpcClientContext();
-    agent_client->DeleteContainer(rollback_context.get(), rollback_req,
-                                  &rollback_result);
+    connection->DeleteContainer(rollback_req);
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
@@ -72,25 +64,23 @@ crow::status Server::StartContainerHandler(const StartContainerRequest &req,
     return crow::status::NOT_FOUND;
   }
 
-  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
 
-  auto context = CreateGrpcClientContext();
-  StartContainerResult result;
   StartContainerRequest real_req = req;
   real_req.set_id(workstation.container().name());
-  const Status status =
-      agent_client->StartContainer(context.get(), real_req, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "启动容器失败: " << status.error_message();
+  auto result = connection->StartContainer(real_req);
+  if (!result) {
+    LOG(ERROR) << "启动容器失败: agent 无响应";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  res = result.response();
+  res = std::move(*result->mutable_response());
 
-  if (result.code() == crow::status::NO_CONTENT ||
-      result.code() == crow::status::NOT_MODIFIED) {
+  if (result->code() == crow::status::NO_CONTENT ||
+      result->code() == crow::status::NOT_MODIFIED) {
     if (workstation.container().status() != CONTAINER_STATE_RUNNING) {
       auto updated = workstation.container();
       updated.set_status(CONTAINER_STATE_RUNNING);
@@ -98,7 +88,7 @@ crow::status Server::StartContainerHandler(const StartContainerRequest &req,
                                      req.workstation_id(), updated);
     }
   }
-  return static_cast<crow::status>(result.code());
+  return static_cast<crow::status>(result->code());
 }
 
 crow::status Server::StopContainerHandler(const StopContainerRequest &req,
@@ -111,25 +101,23 @@ crow::status Server::StopContainerHandler(const StopContainerRequest &req,
     return crow::status::NOT_FOUND;
   }
 
-  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
 
-  auto context = CreateGrpcClientContext();
-  StopContainerResult result;
   StopContainerRequest real_req = req;
   real_req.set_id(workstation.container().name());
-  const Status status =
-      agent_client->StopContainer(context.get(), real_req, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "停止容器失败: " << status.error_message();
+  auto result = connection->StopContainer(real_req);
+  if (!result) {
+    LOG(ERROR) << "停止容器失败: agent 无响应";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  res = result.response();
+  res = std::move(*result->mutable_response());
 
-  if (result.code() == crow::status::NO_CONTENT ||
-      result.code() == crow::status::NOT_MODIFIED) {
+  if (result->code() == crow::status::NO_CONTENT ||
+      result->code() == crow::status::NOT_MODIFIED) {
     if (workstation.container().status() != CONTAINER_STATE_EXITED) {
       auto updated = workstation.container();
       updated.set_status(CONTAINER_STATE_EXITED);
@@ -137,7 +125,7 @@ crow::status Server::StopContainerHandler(const StopContainerRequest &req,
                                      req.workstation_id(), updated);
     }
   }
-  return static_cast<crow::status>(result.code());
+  return static_cast<crow::status>(result->code());
 }
 
 crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
@@ -150,25 +138,23 @@ crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
     return crow::status::NOT_FOUND;
   }
 
-  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
 
-  auto context = CreateGrpcClientContext();
-  RestartContainerResult result;
   RestartContainerRequest real_req = req;
   real_req.set_id(workstation.container().name());
-  const Status status =
-      agent_client->RestartContainer(context.get(), real_req, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "重启容器失败: " << status.error_message();
+  auto result = connection->RestartContainer(real_req);
+  if (!result) {
+    LOG(ERROR) << "重启容器失败: agent 无响应";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  res = result.response();
+  res = std::move(*result->mutable_response());
 
-  if (result.code() == crow::status::NO_CONTENT ||
-      result.code() == crow::status::NOT_MODIFIED) {
+  if (result->code() == crow::status::NO_CONTENT ||
+      result->code() == crow::status::NOT_MODIFIED) {
     if (workstation.container().status() != CONTAINER_STATE_RUNNING) {
       auto updated = workstation.container();
       updated.set_status(CONTAINER_STATE_RUNNING);
@@ -176,7 +162,7 @@ crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
                                      req.workstation_id(), updated);
     }
   }
-  return static_cast<crow::status>(result.code());
+  return static_cast<crow::status>(result->code());
 }
 
 crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
@@ -189,25 +175,23 @@ crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
     return crow::status::NOT_FOUND;
   }
 
-  auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
 
-  auto context = CreateGrpcClientContext();
-  DeleteContainerResult result;
   DeleteContainerRequest real_req = req;
   real_req.set_id(workstation.container().name());
-  const Status status =
-      agent_client->DeleteContainer(context.get(), real_req, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "删除容器失败: " << status.error_message();
+  auto result = connection->DeleteContainer(real_req);
+  if (!result) {
+    LOG(ERROR) << "删除容器失败: agent 无响应";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  res = result.response();
+  res = std::move(*result->mutable_response());
 
-  if (result.code() != crow::status::NO_CONTENT) {
-    return static_cast<crow::status>(result.code());
+  if (result->code() != crow::status::NO_CONTENT) {
+    return static_cast<crow::status>(result->code());
   }
 
   if (!mongodb_helper_->DeleteContainer(req, res)) {

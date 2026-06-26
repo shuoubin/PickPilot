@@ -69,79 +69,6 @@ bool WriteBodyToTempFile(const std::string &body_data, std::string *out_path) {
   return true;
 }
 
-struct ModelPublishStreamInput {
-  std::string absolute_file_path;
-  std::string basename;
-};
-
-ModelPublishResult DispatchModelToServer(Agent::Stub *stub,
-                                         const ModelPublishStreamInput &input) {
-  grpc::ClientContext ctx;
-  ctx.set_deadline(std::chrono::system_clock::now() +
-                   std::chrono::seconds(kGrpcPublishModelTimeoutSeconds));
-
-  ModelPublishResult publish_result{};
-  std::unique_ptr<grpc::ClientWriterInterface<ModelPublishChunk>> writer =
-      stub->PublishModel(&ctx, &publish_result);
-
-  ModelPublishChunk meta_only{};
-  meta_only.mutable_meta()->set_filename(input.basename);
-  if (!writer->Write(meta_only)) {
-    publish_result.Clear();
-    publish_result.set_code(
-        static_cast<int32_t>(crow::status::INTERNAL_SERVER_ERROR));
-    publish_result.set_message("写入首包(meta)失败");
-    return publish_result;
-  }
-
-  std::ifstream input_stream(input.absolute_file_path, std::ios::binary);
-  if (!input_stream) {
-    ctx.TryCancel();
-    publish_result.Clear();
-    publish_result.set_code(
-        static_cast<int32_t>(crow::status::INTERNAL_SERVER_ERROR));
-    publish_result.set_message("读取临时模型文件失败");
-    return publish_result;
-  }
-
-  constexpr auto kReadChunkBytes = static_cast<std::streamsize>(256 * 1024);
-  const auto chunk_capacity = static_cast<size_t>(kReadChunkBytes);
-  std::vector<char> buf(chunk_capacity);
-  while (true) {
-    input_stream.read(buf.data(), kReadChunkBytes);
-    auto const chunk_gcount = input_stream.gcount();
-    if (chunk_gcount <= 0) {
-      break;
-    }
-    ModelPublishChunk chunk{};
-    chunk.set_data(buf.data(), static_cast<size_t>(chunk_gcount));
-    if (!writer->Write(chunk)) {
-      ctx.TryCancel();
-      publish_result.Clear();
-      publish_result.set_code(static_cast<int32_t>(crow::status::BAD_GATEWAY));
-      publish_result.set_message("写入模型分片失败");
-      return publish_result;
-    }
-  }
-
-  if (!writer->WritesDone()) {
-    publish_result.Clear();
-    publish_result.set_code(static_cast<int32_t>(crow::status::BAD_GATEWAY));
-    publish_result.set_message("结束发送流失败");
-    return publish_result;
-  }
-
-  grpc::Status const finish_status = writer->Finish();
-  if (!finish_status.ok()) {
-    publish_result.Clear();
-    publish_result.set_code(static_cast<int32_t>(crow::status::BAD_GATEWAY));
-    publish_result.set_message(
-        absl::StrCat("gRPC: ", finish_status.error_message()));
-    return publish_result;
-  }
-  return publish_result;
-}
-
 class TempFileRemove final {
  public:
   explicit TempFileRemove(std::filesystem::path path)
@@ -193,17 +120,15 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
             });
 
   for (const ServerInfo *srv_ptr : sorted) {
-    std::shared_ptr<Agent::Stub> const stub_shared =
-        agent_node_manager_->GetOnlineAgentStubOrNull(srv_ptr->id(),
-                                                      srv_ptr->vip());
-    if (!stub_shared) {
+    const auto connection = tunnel_registry_->GetByVip(srv_ptr->vip());
+    if (!connection) {
       AppendPublishServerResult(&response, srv_ptr->id(), false,
                                 "代理节点离线");
       continue;
     }
 
-    ModelPublishResult const agent_result = DispatchModelToServer(
-        stub_shared.get(), ModelPublishStreamInput{temp_path, upload_name});
+    ModelPublishResult const agent_result =
+        connection->PublishModel(temp_path, {}, upload_name);
 
     bool const ok_rpc = agent_result.code() == crow::status::OK;
     AppendPublishServerResult(

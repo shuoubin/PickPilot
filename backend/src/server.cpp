@@ -22,21 +22,6 @@ Server::Server(const std::string &mongodb_uri, int port,
   json_print_options_.always_print_fields_with_no_presence = true;
 }
 
-std::shared_ptr<Agent::Stub> Server::GetAgentStubForWorkstation(
-    const std::string &workstation_id) {
-  WorkstationInfo workstation;
-  if (!mongodb_helper_->GetWorkstation(workstation_id, workstation)) {
-    return nullptr;
-  }
-  if (workstation.vip().empty()) {
-    LOG(WARNING) << "工作站缺少 vip: " << workstation_id;
-    return nullptr;
-  }
-  agent_node_manager_->AddWorkstation(
-      workstation_id, WorkstationEndpoint{workstation.vip(), 50051});
-  return agent_node_manager_->GetAgentNodeByWorkstationId(workstation_id);
-}
-
 void Server::RegisterRouter() {
   RegisterServerAPI();
   RegisterWorkstationAPI();

@@ -61,9 +61,6 @@ class Server {
                                  int status_code = crow::status::OK);
   void RegisterRouter();
 
-  std::shared_ptr<Agent::Stub> GetAgentStubForWorkstation(
-      const std::string &workstation_id);
-
   // Server API
   void RegisterServerAPI();
   crow::status ListServerHandler(GetServerResponse &res);

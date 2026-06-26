@@ -6,7 +6,6 @@
 #include "absl/flags/flag.h"
 #include "absl/log/log.h"
 #include "flags.hpp"
-#include "google/protobuf/empty.pb.h"
 #include "google/protobuf/util/json_util.h"
 #include "grab_data_detail.pb.h"
 #include "server.hpp"
@@ -106,19 +105,17 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
     if (!workstation.has_container()) {
       continue;
     }
-    auto *container = workstation.mutable_container();
-    auto agent_stub = GetAgentStubForWorkstation(workstation.id());
-    if (!agent_stub) {
+    auto *const container = workstation.mutable_container();
+    const auto connection =
+        tunnel_registry_->GetByWorkstationId(workstation.id());
+    if (!connection) {
       continue;
     }
-    auto context = CreateGrpcClientContext();
-    ListContainerStateResult state_result;
-    auto status = agent_stub->ListContainerState(
-        context.get(), google::protobuf::Empty::default_instance(),
-        &state_result);
-    if (!status.ok()) {
+    const auto state_result_opt = connection->ListContainerState();
+    if (!state_result_opt) {
       continue;
     }
+    const ListContainerStateResult &state_result = *state_result_opt;
     for (const auto &item : state_result.response().containers()) {
       if (ContainerNamesMatch(container->name(), item.name())) {
         if (item.status() != container->status()) {
@@ -145,8 +142,6 @@ crow::status Server::CreateWorkstationHandler(
     return crow::status::BAD_REQUEST;
   }
   const std::string &workstation_id = res.id();
-  agent_node_manager_->AddWorkstation(workstation_id,
-                                      WorkstationEndpoint{req.vip(), 50051});
 
   // 初始化工作站参数
   std::vector<Parameter> parameters;
@@ -176,7 +171,7 @@ crow::status Server::DeleteWorkstationHandler(
   if (!mongodb_helper_->DeleteWorkstation(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  agent_node_manager_->RemoveWorkstation(req.id());
+  tunnel_registry_->RemoveWorkstationCache(req.id());
   if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
     LOG(ERROR) << "删除工作站参数失败: " << req.id();
   }
@@ -382,38 +377,30 @@ crow::status Server::ListNecessiVersionHandler(
     remote_failed = true;
   }
 
-  const auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
-  auto context = std::make_unique<grpc::ClientContext>();
-  context->set_deadline(std::chrono::system_clock::now() +
-                        std::chrono::seconds(kGrpcPullImageTimeoutSeconds));
   ListDockerImageRequest request;
   request.set_prefix_filter(kNecessiJihuPrefix);
-  ListDockerImageResult result;
-  const grpc::Status status =
-      agent_client->ListImage(context.get(), request, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "获取本地镜像列表失败: " << status.error_code() << " "
-               << status.error_message();
+  const auto result = connection->ListImage(request);
+  if (result) {
+    for (const auto &ver_str : result->tag()) {
+      if (ver_str.size() <= kNecessiJihuPrefix.size() + 1) {
+        continue;
+      }
+      const std::string_view view{ver_str};
+      const auto tag = view.substr(kNecessiJihuPrefix.size() + 1);
+      if (IsStringMatchVersionPattern(tag)) {
+        auto *const ver = res.add_list();
+        ver->set_is_local(true);
+        ver->set_version(tag);
+      }
+    }
+  } else {
     if (remote_failed) {
-      res.set_message("获取镜像列表失败");
       return crow::status::INTERNAL_SERVER_ERROR;
-    }
-    res.set_message("获取本地镜像列表失败");
-  }
-
-  for (const auto &ver_str : result.tag()) {
-    if (ver_str.size() <= kNecessiJihuPrefix.size() + 1) {
-      continue;
-    }
-    const std::string_view view{ver_str};
-    const auto tag = view.substr(kNecessiJihuPrefix.size() + 1);
-    if (IsStringMatchVersionPattern(tag)) {
-      auto *const ver = res.add_list();
-      ver->set_is_local(true);
-      ver->set_version(tag);
     }
   }
 
@@ -423,25 +410,22 @@ crow::status Server::ListNecessiVersionHandler(
 crow::status Server::PullNecessiVersionHandler(
     const PullNecessiVersionRequest &req,
     PullNecessiVersionResponse & /*res*/) {
-  const auto agent_client = GetAgentStubForWorkstation(req.workstation_id());
-  if (!agent_client) {
+  const auto connection =
+      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  if (!connection) {
     return crow::status::NOT_FOUND;
   }
-  auto context = CreateGrpcClientContext();
   CreateDockerImageRequest request;
   request.set_image(kNecessiJihuPrefix);
   request.set_tag(req.version());
   request.set_auth(MakeDockerAuthJson());
-  CreateDockerImageResult result;
-  const grpc::Status status =
-      agent_client->CreateImage(context.get(), request, &result);
-  if (!status.ok()) {
-    LOG(ERROR) << "拉取镜像失败: " << status.error_code() << " "
-               << status.error_message();
+  const auto result = connection->CreateImage(
+      request, std::chrono::seconds(kGrpcPullImageTimeoutSeconds));
+  if (!result) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
-  if (result.code() != crow::status::OK) {
-    LOG(ERROR) << "拉取镜像失败, Agent返回: " << result.code();
+  if (result->code() != crow::status::OK) {
+    LOG(ERROR) << "拉取镜像失败, Agent返回: " << result->code();
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
