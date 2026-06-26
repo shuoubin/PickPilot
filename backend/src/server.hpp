@@ -13,7 +13,6 @@
 #include "crow.h"
 #include "google/protobuf/util/json_util.h"
 #include "grpcpp/grpcpp.h"
-#include "helper/agent_node_manager.hpp"
 #include "helper/mongodb_helper.hpp"
 #include "model.pb.h"
 #include "mongocxx/pool.hpp"
@@ -50,8 +49,6 @@ class Server {
   std::unique_ptr<MongodbHelper> mongodb_helper_;
   std::unique_ptr<TunnelRegistry> tunnel_registry_;
   std::unique_ptr<TunnelServer> tunnel_server_;
-  std::unique_ptr<AgentNodeManager> agent_node_manager_ =
-      std::make_unique<AgentNodeManager>();
   std::unordered_map<std::string, double> server_threshold_synced_;
   std::mutex server_threshold_mutex_;
 

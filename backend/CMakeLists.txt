@@ -8,7 +8,6 @@ add_executable(RobotManager
     src/tunnel_connection.cpp
     src/tunnel_registry.cpp
     src/tunnel_server.cpp
-    src/helper/agent_node_manager.cpp
     src/helper/mongodb_helper.cpp
     src/api/container_api.cpp
     src/api/workstation_api.cpp
