@@ -27,6 +27,7 @@ services:
     container_name: robot-manager
     ports:
       - "${ROBOT_MANAGER_HOST_PORT:-8081}:${ROBOT_MANAGER_APP_PORT:-8080}"
+      - "${TUNNEL_HOST_PORT:-50052}:${TUNNEL_PORT:-50052}"
     entrypoint:
       - /app/bin/RobotManager
       - --port=${ROBOT_MANAGER_APP_PORT:-8080}
@@ -36,6 +37,12 @@ services:
       - --necessi_container_path=${NECESSI_CONTAINER_PATH:-/workspaces/necessi}
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD}
+      - --tunnel_port=${TUNNEL_PORT:-50052}
+      - --tunnel_tls_cert=${TUNNEL_TLS_CERT:-/app/certs/server.crt}
+      - --tunnel_tls_key=${TUNNEL_TLS_KEY:-/app/certs/server.key}
+      - --tunnel_tls_client_ca=${TUNNEL_TLS_CLIENT_CA:-/app/certs/ca.crt}
+    volumes:
+      - ${TUNNEL_CERTS_DIR:-./certs}:/app/certs:ro
     develop:
       watch:
         # sync static content
@@ -57,15 +64,18 @@ services:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime
         - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
     container_name: agent-node
-    ports:
-      - "${AGENT_NODE_HOST_PORT:-50051}:${AGENT_NODE_APP_PORT:-50051}"
     entrypoint:
       - /app/bin/AgentNode
-      - --port=${AGENT_NODE_APP_PORT:-50051}
+      - --backend_host=${BACKEND_HOST:-robot-manager}
+      - --backend_port=${TUNNEL_PORT:-50052}
+      - --tls_ca=${AGENT_TLS_CA:-/app/certs/ca.crt}
+      - --tls_client_cert=${AGENT_TLS_CERT:-/app/certs/agent.crt}
+      - --tls_client_key=${AGENT_TLS_KEY:-/app/certs/agent.key}
       - --necessi_data_path=${NECESSI_DATA_PATH:-/data/necessi/data}
       - --disk_cleanup_threshold=${DISK_CLEANUP_THRESHOLD:-0.8}
       - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
       - --necessi_models_path=${NECESSI_MODELS_PATH:-/data/necessi/models}
+      - --heartbeat_idle_seconds=${HEARTBEAT_IDLE_SECONDS:-30}
     develop:
       watch:
         # sync agent binary
@@ -78,5 +88,6 @@ services:
       - ${NECESSI_HOST_PATH:-/data/necessi}/data:/data/necessi/data
       # Host source path for VIP state; container target path is fixed at /run/agent-vip.
       - ${AGENT_NODE_VIP_STATE_FILE:-/run/agent-vip}:/run/agent-vip:ro
+      - ${TUNNEL_CERTS_DIR:-./certs}:/app/certs:ro
     restart: always
 # MongoDB runs only when merging compose.mongodb.yml (see file header there).
