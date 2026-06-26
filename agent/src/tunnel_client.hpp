@@ -1,0 +1,97 @@
+#pragma once
+
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+
+#include "../../common/pending_manager.hpp"
+#include "agent.grpc.pb.h"
+#include "data_cleaner.hpp"
+
+namespace greenseer {
+
+struct TunnelClientOptions {
+  std::string backend_host;
+  uint16_t backend_port;
+  std::string tls_ca;
+  std::string tls_client_cert;
+  std::string tls_client_key;
+  std::string tls_server_name;
+  bool use_tls;
+  int heartbeat_idle_seconds;
+  int reconnect_initial_ms;
+  int reconnect_max_ms;
+  std::string debug_vip;
+  int reconnect_count;
+
+  std::string necessi_data_path;
+  double disk_threshold;
+  int disk_check_interval;
+};
+
+constexpr int kGrpcTimeout = 10;
+
+class TunnelClient {
+ public:
+  TunnelClient(TunnelClientOptions options);
+
+  void RunUntilDisconnected();
+
+  bool Send(const ClientMessage& msg);
+  std::optional<ServerMessage> SendWaitReceive(
+      const ClientMessage& request, ServerMessage::PayloadCase expected_reply,
+      std::chrono::milliseconds timeout);
+
+ public:
+  // ==========ClientCallServer==========
+
+  std::optional<google::protobuf::Empty> HealthCheck(
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+
+  void QueryHealthInfo(HealthCheckRequest& health);
+
+  // ==========ServerCallClient==========
+
+  bool Dispatch(ServerMessage& msg);
+
+ private:
+  void ListContainerState(ServerMessage& msg);
+
+  void CreateContainer(ServerMessage& msg);
+
+  void StartContainer(ServerMessage& msg);
+
+  void StopContainer(ServerMessage& msg);
+
+  void RestartContainer(ServerMessage& msg);
+
+  void DeleteContainer(ServerMessage& msg);
+
+  void UpdateDiskThreshold(ServerMessage& msg);
+
+  //==========               ==========
+ private:
+  std::shared_ptr<grpc::Channel> CreateChannel() const;
+  std::optional<std::string> ResolveVip();
+  void ConnectToServer();
+  void HeartbeatLoop();
+  grpc::Status FinishStream();
+
+  TunnelClientOptions options_{};
+  std::atomic<bool> running_{true};
+  std::atomic<bool> heartbeat_running_{true};
+  int curr_retry_count_{};
+  PendingManager<ServerMessage> pending_{};
+  std::unique_ptr<DataCleaner> data_cleaner_{};
+
+  // ConnectToServer返回前有效
+  std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>
+      stream_{};
+};
+
+}  // namespace greenseer

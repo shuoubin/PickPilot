@@ -3,7 +3,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 add_executable(AgentNode
     src/main.cpp
     src/docker_client.cpp
-    src/agent_service.cpp
+    src/tunnel_client.cpp
     src/system_usage.cpp
     src/model_publish_rpc.cpp
     src/data_cleaner.cpp
