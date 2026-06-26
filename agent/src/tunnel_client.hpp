@@ -12,6 +12,7 @@
 #include "../../common/pending_manager.hpp"
 #include "agent.grpc.pb.h"
 #include "data_cleaner.hpp"
+#include "model_publish.hpp"
 
 namespace greenseer {
 
@@ -71,6 +72,10 @@ class TunnelClient {
   void RestartContainer(ServerMessage& msg);
 
   void DeleteContainer(ServerMessage& msg);
+
+  void ListImage(ServerMessage& msg);
+
+  void CreateImage(ServerMessage& msg);
 
   void UpdateDiskThreshold(ServerMessage& msg);
 

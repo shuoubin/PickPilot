@@ -297,6 +297,22 @@ void TunnelClient::DeleteContainer(ServerMessage& msg) {
   Send(reply);
 }
 
+void TunnelClient::ListImage(ServerMessage& msg) {
+  ClientMessage reply;
+  reply.set_id(msg.id());
+  DockerClient::GetInstance().ListImage(*msg.mutable_list_image(),
+                                        *reply.mutable_list_image());
+  Send(reply);
+}
+
+void TunnelClient::CreateImage(ServerMessage& msg) {
+  ClientMessage reply;
+  reply.set_id(msg.id());
+  DockerClient::GetInstance().CreateImage(*msg.mutable_create_image(),
+                                          *reply.mutable_create_image());
+  Send(reply);
+}
+
 void TunnelClient::UpdateDiskThreshold(ServerMessage& msg) {
   const auto& request = msg.update_disk_threshold();
   ClientMessage reply;
@@ -348,6 +364,31 @@ bool TunnelClient::Dispatch(ServerMessage& msg) {
       break;
     case ServerMessage::kUpdateDiskThreshold:
       UpdateDiskThreshold(msg);
+      break;
+    case ServerMessage::kPublishModelMeta: {
+      const auto reply = ModelPublishContext::ReceiveMeta(pending_, msg);
+      if (reply) {
+        Send(*reply);
+      }
+      break;
+    }
+    case ServerMessage::kPublishModelChunk: {
+      const auto reply = ModelPublishContext::ReceiveChunk(pending_, msg);
+      if (reply) {
+        Send(*reply);
+      }
+      break;
+    }
+    case ServerMessage::kPublishModelEnd: {
+      const auto reply = ModelPublishContext::ReceiveEnd(pending_, msg);
+      Send(reply);
+      break;
+    }
+    case ServerMessage::kListImage:
+      ListImage(msg);
+      break;
+    case ServerMessage::kCreateImage:
+      CreateImage(msg);
       break;
     default:
       return false;
