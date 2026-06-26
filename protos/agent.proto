@@ -6,11 +6,11 @@ import "google/protobuf/empty.proto";
 import "server.proto";
 import "container.proto";
 
-message HealthCheckResponse {
+message HealthCheckRequest {
   ServerState status = 1;
   uint64 disk_total_bytes = 2;
   uint64 disk_used_bytes = 3;
-  optional string vip = 4;
+  string vip = 4;
   optional double cpu_usage_percent = 5;
   optional uint64 memory_total_bytes = 6;
   optional uint64 memory_used_bytes = 7;
@@ -73,17 +73,12 @@ message CreateDockerImageResult {
   int32 code = 1;
 }
 
-// ---- 模型发布（client streaming：首包 meta，后续 data）----
-
 message ModelPublishMeta {
   string filename = 1;
 }
-
 message ModelPublishChunk {
-  ModelPublishMeta meta = 1;  // 仅首包设置
-  bytes data = 2;             // 首包可为空；后续分包为文件内容
+  bytes data = 1;
 }
-
 message ModelPublishEnd {
   bool error = 1;
 }
@@ -92,8 +87,6 @@ message ModelPublishResult {
   int32 code = 1;
   string message = 2;
 }
-
-// ---- 动态更新 agent-node 磁盘清理阈值 ----
 
 message UpdateDiskThresholdRequest {
   string server_id = 1;
@@ -104,35 +97,6 @@ message UpdateDiskThresholdResult {
   int32 code = 1;  // 0 = success, other = error
   string message = 2;
   double effective_threshold_percent = 3;
-}
-
-service Agent {
-  rpc HealthCheck(google.protobuf.Empty) returns (HealthCheckResponse) {}
-  rpc ListContainerState(google.protobuf.Empty)
-      returns (ListContainerStateResult) {}
-  rpc CreateContainer(CreateContainerRequest) returns (CreateContainerResult) {}
-  rpc StartContainer(StartContainerRequest) returns (StartContainerResult) {}
-  rpc StopContainer(StopContainerRequest) returns (StopContainerResult) {}
-  rpc RestartContainer(RestartContainerRequest)
-      returns (RestartContainerResult) {}
-  rpc DeleteContainer(DeleteContainerRequest) returns (DeleteContainerResult) {}
-  rpc ListImage(ListDockerImageRequest) returns (ListDockerImageResult) {}
-  rpc PublishModel(stream ModelPublishChunk) returns (ModelPublishResult) {}
-  rpc UpdateDiskThreshold(UpdateDiskThresholdRequest)
-      returns (UpdateDiskThresholdResult) {}
-  rpc CreateImage(CreateDockerImageRequest) returns (CreateDockerImageResult) {}
-}
-
-// ---- Tunnel protocol (coexists with legacy Agent service) ----
-
-message HealthCheckRequest {
-  ServerState status = 1;
-  uint64 disk_total_bytes = 2;
-  uint64 disk_used_bytes = 3;
-  string vip = 4;
-  optional double cpu_usage_percent = 5;
-  optional uint64 memory_total_bytes = 6;
-  optional uint64 memory_used_bytes = 7;
 }
 
 service TunnelService {

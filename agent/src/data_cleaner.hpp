@@ -20,7 +20,7 @@ struct CleanupResult {
 
 class DataCleaner {
  public:
-  DataCleaner(std::filesystem::path data_root, double default_threshold,
+  DataCleaner(std::filesystem::path data_path, double default_threshold,
               std::chrono::seconds check_interval);
   ~DataCleaner();
 

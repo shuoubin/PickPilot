@@ -5,7 +5,7 @@ add_executable(AgentNode
     src/docker_client.cpp
     src/tunnel_client.cpp
     src/system_usage.cpp
-    src/model_publish_rpc.cpp
+    src/model_publish.cpp
     src/data_cleaner.cpp
 )
 
@@ -20,7 +20,6 @@ target_link_libraries(AgentNode PRIVATE
     curl
     ${gRPC_LIBRARIES}
     ${Protobuf_LIBRARIES}
-    ${_REFLECTION}
     absl::check
     absl::flags
     absl::flags_parse

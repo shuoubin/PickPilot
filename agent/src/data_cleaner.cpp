@@ -19,16 +19,35 @@ namespace {
 constexpr auto kDefaultCheckInterval = std::chrono::seconds(60);
 }  // namespace
 
-DataCleaner::DataCleaner(fs::path data_root, double default_threshold,
+DataCleaner::DataCleaner(fs::path data_path, double default_threshold,
                          std::chrono::seconds check_interval)
-    : data_root_(std::move(data_root)),
+    : data_root_(std::move(data_path)),
       default_threshold_(default_threshold),
       check_interval_(check_interval > std::chrono::seconds::zero()
                           ? check_interval
                           : kDefaultCheckInterval),
       current_threshold_(default_threshold_ > 0.0 && default_threshold_ <= 1.0
                              ? default_threshold_
-                             : 0.8) {}
+                             : 0.8) {
+  auto canonical_path = std::filesystem::weakly_canonical(data_root_);
+  static constexpr std::array kForbiddenPaths = {
+      "/",     "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/proc",
+      "/root", "/run", "/sbin", "/sys", "/tmp", "/usr",  "/var", "/data",
+  };
+  for (const auto *forbidden : kForbiddenPaths) {
+    if (canonical_path == std::filesystem::path(forbidden)) {
+      LOG(ERROR) << "necessi_data_path is set to a dangerous path: "
+                 << data_root_.string() << " (resolved: " << canonical_path
+                 << "). Refusing to start data cleanup.";
+      exit(EXIT_FAILURE);
+    }
+  }
+  if (!std::filesystem::is_directory(canonical_path)) {
+    LOG(WARNING) << "necessi_data_path does not exist or is not a directory: "
+                 << canonical_path << ". Data cleanup will be skipped until "
+                 << "the directory is created.";
+  }
+}
 
 DataCleaner::~DataCleaner() { StopMonitoring(); }
 
