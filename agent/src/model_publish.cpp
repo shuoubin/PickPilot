@@ -13,7 +13,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool IsSafeFilename(const std::string& name) {
+bool IsSafeFilename(const std::string &name) {
   if (name.empty()) {
     return false;
   }
@@ -27,7 +27,7 @@ bool IsSafeFilename(const std::string& name) {
   return true;
 }
 
-bool IsSubpathOf(const fs::path& root, const fs::path& candidate) {
+bool IsSubpathOf(const fs::path &root, const fs::path &candidate) {
   std::error_code path_err;
   fs::path canonical_root = fs::weakly_canonical(root, path_err);
   if (path_err) {
@@ -53,12 +53,12 @@ bool IsSubpathOf(const fs::path& root, const fs::path& candidate) {
 namespace greenseer {
 
 std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
-    ModelPublishMeta& meta) {
+    ModelPublishMeta &meta) {
   meta_ = std::move(meta);
-  const std::string& filename_only = meta_.filename();
+  const std::string &filename_only = meta_.filename();
   if (!IsSafeFilename(filename_only)) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::BAD_REQUEST);
     result.set_message("invalid filename");
     return reply;
@@ -68,7 +68,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
   fs::create_directories(root, mkdir_err);
   if (mkdir_err) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::INTERNAL_SERVER_ERROR);
     result.set_message(std::string("create_directories: ") +
                        mkdir_err.message());
@@ -78,7 +78,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
   const fs::path full = (root / fs::path(filename_only)).lexically_normal();
   if (!IsSubpathOf(root, full)) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::BAD_REQUEST);
     result.set_message("path escapes models root");
     return reply;
@@ -89,7 +89,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
   out_.open(full_path_, std::ios::binary | std::ios::trunc);
   if (!out_) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::INTERNAL_SERVER_ERROR);
     result.set_message("open file for write failed");
     return reply;
@@ -99,11 +99,11 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
 }
 
 std::optional<ClientMessage> ModelPublishContext::ReceiveChunk(
-    ModelPublishChunk& chunk) {
-  const std::string& data = chunk.data();
+    ModelPublishChunk &chunk) {
+  const std::string &data = chunk.data();
   if (data.empty()) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::BAD_REQUEST);
     result.set_message("empty chunk");
     Revert();
@@ -112,7 +112,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveChunk(
   out_.write(data.data(), static_cast<std::streamsize>(data.size()));
   if (!out_) {
     ClientMessage reply;
-    auto& result = *reply.mutable_publish_model();
+    auto &result = *reply.mutable_publish_model();
     result.set_code(crow::status::INTERNAL_SERVER_ERROR);
     result.set_message("write failed");
     Revert();
@@ -123,9 +123,9 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveChunk(
   return std::nullopt;
 }
 
-ClientMessage ModelPublishContext::ReceiveEnd(ModelPublishEnd& msg) {
+ClientMessage ModelPublishContext::ReceiveEnd(ModelPublishEnd &msg) {
   ClientMessage reply;
-  auto& result = *reply.mutable_publish_model();
+  auto &result = *reply.mutable_publish_model();
   if (msg.error()) {
     Revert();
   } else {
@@ -148,7 +148,7 @@ void ModelPublishContext::Revert() {
 }
 
 std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
-    PendingManager<ServerMessage>& pending, ServerMessage& msg) {
+    PendingManager<ServerMessage> &pending, ServerMessage &msg) {
   const auto ctx = pending.CreateContext<ModelPublishContext>(msg.id());
   auto reply = ctx->ReceiveMeta(*msg.mutable_publish_model_meta());
   if (reply) {
@@ -159,7 +159,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveMeta(
 }
 
 std::optional<ClientMessage> ModelPublishContext::ReceiveChunk(
-    PendingManager<ServerMessage>& pending, ServerMessage& msg) {
+    PendingManager<ServerMessage> &pending, ServerMessage &msg) {
   const auto ctx = pending.GetContextAndTouch<ModelPublishContext>(msg.id());
   if (!ctx) {
     ClientMessage reply;
@@ -177,7 +177,7 @@ std::optional<ClientMessage> ModelPublishContext::ReceiveChunk(
 }
 
 ClientMessage ModelPublishContext::ReceiveEnd(
-    PendingManager<ServerMessage>& pending, ServerMessage& msg) {
+    PendingManager<ServerMessage> &pending, ServerMessage &msg) {
   const auto ctx = pending.GetContextAndTouch<ModelPublishContext>(msg.id());
   if (!ctx) {
     ClientMessage reply;

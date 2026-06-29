@@ -6,11 +6,11 @@
 
 namespace greenseer {
 
-TunnelConnection::TunnelConnection(Stream* stream,
+TunnelConnection::TunnelConnection(Stream *stream,
                                    HealthCheckRequest first_health)
     : stream_(stream), curr_health_info_(std::move(first_health)) {}
 
-bool TunnelConnection::Send(const ServerMessage& msg) {
+bool TunnelConnection::Send(const ServerMessage &msg) {
   const std::lock_guard lock(pending_.Mutex());
   if (stream_ == nullptr) {
     return false;
@@ -29,7 +29,7 @@ void TunnelConnection::Shutdown() {
 }
 
 std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
-    const ServerMessage& request, ClientMessage::PayloadCase expected_reply,
+    const ServerMessage &request, ClientMessage::PayloadCase expected_reply,
     std::chrono::milliseconds timeout) {
   const uint64_t msg_id = request.id();
   auto future = pending_.AsyncWaitForReply(msg_id, timeout);
@@ -48,7 +48,7 @@ std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
   return reply;
 }
 
-bool TunnelConnection::Dispatch(ClientMessage& msg, TunnelServer* server) {
+bool TunnelConnection::Dispatch(ClientMessage &msg, TunnelServer *server) {
   switch (msg.payload_case()) {
     case ClientMessage::kHealthCheck:
       HealthCheck(msg, server);
@@ -60,8 +60,8 @@ bool TunnelConnection::Dispatch(ClientMessage& msg, TunnelServer* server) {
   return true;
 }
 
-void TunnelConnection::HealthCheck(ClientMessage& msg, TunnelServer* server) {
-  const auto& vip = msg.health_check().vip();
+void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
+  const auto &vip = msg.health_check().vip();
   if (vip.empty()) {
     LOG(ERROR) << "HealthCheck received empty vip, previous vip = "
                << curr_health_info_.vip();
@@ -89,11 +89,11 @@ std::optional<ListContainerStateResult> TunnelConnection::ListContainerState(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->list_container_state();
+  return std::move(*reply->mutable_list_container_state());
 }
 
 std::optional<CreateContainerResult> TunnelConnection::CreateContainer(
-    const CreateContainerRequest& req, std::chrono::milliseconds timeout) {
+    const CreateContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_create_container() = req;
@@ -102,11 +102,11 @@ std::optional<CreateContainerResult> TunnelConnection::CreateContainer(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->create_container();
+  return std::move(*reply->mutable_create_container());
 }
 
 std::optional<StartContainerResult> TunnelConnection::StartContainer(
-    const StartContainerRequest& req, std::chrono::milliseconds timeout) {
+    const StartContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_start_container() = req;
@@ -115,11 +115,11 @@ std::optional<StartContainerResult> TunnelConnection::StartContainer(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->start_container();
+  return std::move(*reply->mutable_start_container());
 }
 
 std::optional<StopContainerResult> TunnelConnection::StopContainer(
-    const StopContainerRequest& req, std::chrono::milliseconds timeout) {
+    const StopContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_stop_container() = req;
@@ -127,11 +127,11 @@ std::optional<StopContainerResult> TunnelConnection::StopContainer(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->stop_container();
+  return std::move(*reply->mutable_stop_container());
 }
 
 std::optional<RestartContainerResult> TunnelConnection::RestartContainer(
-    const RestartContainerRequest& req, std::chrono::milliseconds timeout) {
+    const RestartContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_restart_container() = req;
@@ -140,11 +140,11 @@ std::optional<RestartContainerResult> TunnelConnection::RestartContainer(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->restart_container();
+  return std::move(*reply->mutable_restart_container());
 }
 
 std::optional<DeleteContainerResult> TunnelConnection::DeleteContainer(
-    const DeleteContainerRequest& req, std::chrono::milliseconds timeout) {
+    const DeleteContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_delete_container() = req;
@@ -153,11 +153,11 @@ std::optional<DeleteContainerResult> TunnelConnection::DeleteContainer(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->delete_container();
+  return std::move(*reply->mutable_delete_container());
 }
 
 std::optional<UpdateDiskThresholdResult> TunnelConnection::UpdateDiskThreshold(
-    const UpdateDiskThresholdRequest& req, std::chrono::milliseconds timeout) {
+    const UpdateDiskThresholdRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_update_disk_threshold() = req;
@@ -166,7 +166,7 @@ std::optional<UpdateDiskThresholdResult> TunnelConnection::UpdateDiskThreshold(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->update_disk_threshold();
+  return std::move(*reply->mutable_update_disk_threshold());
 }
 
 namespace {
@@ -181,8 +181,8 @@ ModelPublishResult MakePublishError(int code, std::string message) {
 }  // namespace
 
 ModelPublishResult TunnelConnection::PublishModel(
-    const std::string& absolute_file_path, std::monostate /*unused*/,
-    const std::string& basename, std::chrono::milliseconds timeout) {
+    const std::string &absolute_file_path, std::monostate /*unused*/,
+    const std::string &basename, std::chrono::milliseconds timeout) {
   const uint64_t msg_id = pending_.NextId();
   auto future = pending_.AsyncWaitForReply(msg_id, timeout);
   auto cancel_guard = pending_.MakeCancelGuard(msg_id);
@@ -233,17 +233,17 @@ ModelPublishResult TunnelConnection::PublishModel(
     return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
                             "等待模型发布回复超时");
   }
-  ClientMessage const reply = future.get();
+  auto reply = future.get();
   cancel_guard.Disable();
   if (reply.payload_case() != ClientMessage::kPublishModel) {
     return MakePublishError(static_cast<int32_t>(crow::status::BAD_GATEWAY),
                             "模型发布回复类型错误");
   }
-  return reply.publish_model();
+  return std::move(*reply.mutable_publish_model());
 }
 
 std::optional<ListDockerImageResult> TunnelConnection::ListImage(
-    const ListDockerImageRequest& req, std::chrono::milliseconds timeout) {
+    const ListDockerImageRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_list_image() = req;
@@ -251,11 +251,11 @@ std::optional<ListDockerImageResult> TunnelConnection::ListImage(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->list_image();
+  return std::move(*reply->mutable_list_image());
 }
 
 std::optional<CreateDockerImageResult> TunnelConnection::CreateImage(
-    const CreateDockerImageRequest& req, std::chrono::milliseconds timeout) {
+    const CreateDockerImageRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
   request.set_id(pending_.NextId());
   *request.mutable_create_image() = req;
@@ -263,7 +263,7 @@ std::optional<CreateDockerImageResult> TunnelConnection::CreateImage(
   if (!reply) {
     return std::nullopt;
   }
-  return reply->create_image();
+  return std::move(*reply->mutable_create_image());
 }
 
 }  // namespace greenseer

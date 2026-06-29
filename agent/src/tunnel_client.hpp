@@ -43,9 +43,11 @@ class TunnelClient {
 
   void RunUntilDisconnected();
 
-  bool Send(const ClientMessage& msg);
+  void Disconnect();
+
+  bool Send(const ClientMessage &msg);
   std::optional<ServerMessage> SendWaitReceive(
-      const ClientMessage& request, ServerMessage::PayloadCase expected_reply,
+      const ClientMessage &request, ServerMessage::PayloadCase expected_reply,
       std::chrono::milliseconds timeout);
 
  public:
@@ -54,30 +56,30 @@ class TunnelClient {
   std::optional<google::protobuf::Empty> HealthCheck(
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
-  void QueryHealthInfo(HealthCheckRequest& health);
+  void QueryHealthInfo(HealthCheckRequest &health);
 
   // ==========ServerCallClient==========
 
-  bool Dispatch(ServerMessage& msg);
+  bool Dispatch(ServerMessage &msg);
 
  private:
-  void ListContainerState(ServerMessage& msg);
+  void ListContainerState(ServerMessage &msg);
 
-  void CreateContainer(ServerMessage& msg);
+  void CreateContainer(ServerMessage &msg);
 
-  void StartContainer(ServerMessage& msg);
+  void StartContainer(ServerMessage &msg);
 
-  void StopContainer(ServerMessage& msg);
+  void StopContainer(ServerMessage &msg);
 
-  void RestartContainer(ServerMessage& msg);
+  void RestartContainer(ServerMessage &msg);
 
-  void DeleteContainer(ServerMessage& msg);
+  void DeleteContainer(ServerMessage &msg);
 
-  void ListImage(ServerMessage& msg);
+  void ListImage(ServerMessage &msg);
 
-  void CreateImage(ServerMessage& msg);
+  void CreateImage(ServerMessage &msg);
 
-  void UpdateDiskThreshold(ServerMessage& msg);
+  void UpdateDiskThreshold(ServerMessage &msg);
 
   //==========               ==========
  private:

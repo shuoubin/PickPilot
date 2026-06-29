@@ -143,21 +143,21 @@ crow::status Server::CreateWorkstationHandler(
   }
   const std::string &workstation_id = res.id();
 
-  // 初始化工作站参数
+  // 初始化工位参数
   std::vector<Parameter> parameters;
   if (req.has_config_json() && !req.config_json().empty()) {
     if (!ParseJsonFromString(req.config_json(), parameters)) {
-      LOG(ERROR) << "解析上传的工作站参数配置失败: " << workstation_id;
+      LOG(ERROR) << "解析上传的工位参数配置失败: " << workstation_id;
       LoadWorkstationParameterConfig(parameters);
     }
   } else if (!LoadWorkstationParameterConfig(parameters)) {
-    LOG(ERROR) << "加载工作站参数配置失败: " << workstation_id;
+    LOG(ERROR) << "加载工位参数配置失败: " << workstation_id;
   }
   ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}},
                               req);
   if (!mongodb_helper_->UpsertWorkstationParameter(workstation_id,
                                                    parameters)) {
-    LOG(ERROR) << "初始化工作站参数失败: " << workstation_id;
+    LOG(ERROR) << "初始化工位参数失败: " << workstation_id;
   }
   return crow::status::CREATED;
 }
@@ -173,7 +173,7 @@ crow::status Server::DeleteWorkstationHandler(
   }
   tunnel_registry_->RemoveWorkstationCache(req.id());
   if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
-    LOG(ERROR) << "删除工作站参数失败: " << req.id();
+    LOG(ERROR) << "删除工位参数失败: " << req.id();
   }
   return crow::status::NO_CONTENT;
 }

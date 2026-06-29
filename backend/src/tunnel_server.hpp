@@ -18,7 +18,7 @@ struct TunnelServerOptions {
 
 class TunnelServer final : public TunnelService::Service {
  public:
-  TunnelServer(TunnelRegistry* registry, TunnelServerOptions options);
+  TunnelServer(TunnelRegistry *registry, TunnelServerOptions options);
   ~TunnelServer();
 
   bool Start();
@@ -26,15 +26,15 @@ class TunnelServer final : public TunnelService::Service {
   void Wait();
 
   grpc::Status Connect(
-      grpc::ServerContext* context,
-      grpc::ServerReaderWriter<ServerMessage, ClientMessage>* stream) override;
+      grpc::ServerContext *context,
+      grpc::ServerReaderWriter<ServerMessage, ClientMessage> *stream) override;
 
-  TunnelRegistry* Registry() const { return registry_; }
+  TunnelRegistry *Registry() const { return registry_; }
 
  private:
   std::shared_ptr<grpc::ServerCredentials> MakeServerCredentials() const;
 
-  TunnelRegistry* registry_;
+  TunnelRegistry *registry_;
   TunnelServerOptions options_;
   std::unique_ptr<grpc::Server> server_;
 };
