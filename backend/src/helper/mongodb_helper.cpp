@@ -294,7 +294,7 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
   }
 }
 
-// 获取工作站信息
+// 获取工位信息
 bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
                                    WorkstationInfo &info) {
   try {
@@ -314,7 +314,7 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
   }
 }
 
-// 查询工作站列表
+// 查询工位列表
 bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
   try {
     auto client = pool_.acquire();
@@ -336,7 +336,7 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
   }
 }
 
-// 创建工作站
+// 创建工位
 bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
                                       CreateWorkstationResponse &response) {
   try {
@@ -359,8 +359,8 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     }
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
-      response.set_message("插入新工作站失败");
-      LOG(ERROR) << "插入新工作站失败:" << request.DebugString();
+      response.set_message("插入新工位失败");
+      LOG(ERROR) << "插入新工位失败:" << request.DebugString();
       return false;
     }
     response.set_id(result->inserted_id().get_oid().value.to_string());
@@ -371,7 +371,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
   }
 }
 
-// 删除工作站
+// 删除工位
 bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
                                       DeleteWorkstationResponse &response) {
   try {
@@ -383,7 +383,7 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
     auto deleted_doc =
         cl_workstation_info.find_one_and_delete(to_delete.view());
     if (!deleted_doc) {
-      response.set_message("工作站不存在");
+      response.set_message("工位不存在");
       return false;
     }
     return true;
@@ -553,7 +553,7 @@ bool MongodbHelper::UpsertWorkstationParameter(
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "更新工作站参数失败: " << e.what();
+    LOG(ERROR) << "更新工位参数失败: " << e.what();
     return false;
   }
 }

@@ -13,7 +13,10 @@
 
 namespace greenseer {
 
-inline std::string ReadFileContents(const std::string& path) {
+constexpr int kGrpcTimeout = 10;
+constexpr int kGrpcPublishModelTimeoutSeconds = 600;
+
+inline std::string ReadFileContents(const std::string &path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) {
     return {};
@@ -26,32 +29,29 @@ class TunnelServer;
 
 class TunnelConnection final
     : public std::enable_shared_from_this<TunnelConnection> {
-  constexpr static int kGrpcTimeout = 10;
-  constexpr static int kGrpcPublishModelTimeoutSeconds = 600;
-
  public:
   using Stream = grpc::ServerReaderWriter<ServerMessage, ClientMessage>;
 
-  TunnelConnection(Stream* stream, HealthCheckRequest first_health);
+  TunnelConnection(Stream *stream, HealthCheckRequest first_health);
 
   bool IsAlive(std::chrono::seconds offline_threshold);
   void Shutdown();
 
-  bool Send(const ServerMessage& msg);
+  bool Send(const ServerMessage &msg);
 
   std::optional<ClientMessage> SendWaitReceive(
-      const ServerMessage& request, ClientMessage::PayloadCase expected_reply,
+      const ServerMessage &request, ClientMessage::PayloadCase expected_reply,
       std::chrono::milliseconds timeout);
 
-  void SetReply(ClientMessage& msg) { pending_.SetReply(msg); }
+  void SetReply(ClientMessage &msg) { pending_.SetReply(msg); }
 
  public:
   // ==========ClientCallServer==========
 
-  bool Dispatch(ClientMessage& msg, TunnelServer* server);
+  bool Dispatch(ClientMessage &msg, TunnelServer *server);
 
  private:
-  void HealthCheck(ClientMessage& msg, TunnelServer* server);
+  void HealthCheck(ClientMessage &msg, TunnelServer *server);
 
  public:
   // ==========ServerCallClient==========
@@ -60,41 +60,41 @@ class TunnelConnection final
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<CreateContainerResult> CreateContainer(
-      const CreateContainerRequest& request,
+      const CreateContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<StartContainerResult> StartContainer(
-      const StartContainerRequest& request,
+      const StartContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<StopContainerResult> StopContainer(
-      const StopContainerRequest& request,
+      const StopContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<RestartContainerResult> RestartContainer(
-      const RestartContainerRequest& request,
+      const RestartContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<DeleteContainerResult> DeleteContainer(
-      const DeleteContainerRequest& request,
+      const DeleteContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<UpdateDiskThresholdResult> UpdateDiskThreshold(
-      const UpdateDiskThresholdRequest& request,
+      const UpdateDiskThresholdRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(5));
 
   ModelPublishResult PublishModel(
-      const std::string& absolute_file_path, std::monostate,
-      const std::string& basename,
+      const std::string &absolute_file_path, std::monostate,
+      const std::string &basename,
       std::chrono::milliseconds timeout =
           std::chrono::seconds(kGrpcPublishModelTimeoutSeconds));
 
   std::optional<ListDockerImageResult> ListImage(
-      const ListDockerImageRequest& req,
+      const ListDockerImageRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   std::optional<CreateDockerImageResult> CreateImage(
-      const CreateDockerImageRequest& req,
+      const CreateDockerImageRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   //==========               ==========
@@ -107,7 +107,7 @@ class TunnelConnection final
  private:
   PendingManager<ClientMessage> pending_{};
   HealthCheckRequest curr_health_info_{};
-  Stream* stream_{};
+  Stream *stream_{};
 };
 
 }  // namespace greenseer

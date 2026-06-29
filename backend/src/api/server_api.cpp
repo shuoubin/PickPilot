@@ -7,13 +7,13 @@
 
 namespace greenseer {
 
-crow::status Server::ListServerHandler(GetServerResponse& res) {
+crow::status Server::ListServerHandler(GetServerResponse &res) {
   if (!mongodb_helper_->ListServers(res)) {
     return crow::status::BAD_REQUEST;
   }
 
   for (int i = 0; i < res.servers_size(); ++i) {
-    auto* server = res.mutable_servers(i);
+    auto *server = res.mutable_servers(i);
     const auto connection = tunnel_registry_->GetByVip(server->vip());
     if (!connection) {
       server->set_status(ServerState::SERVER_STATE_OFFLINE);
@@ -97,8 +97,8 @@ crow::status Server::ListServerHandler(GetServerResponse& res) {
   return crow::status::OK;
 }
 
-crow::status Server::UpdateServerHandler(const UpdateServerRequest& req,
-                                         UpdateServerResponse& res) {
+crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
+                                         UpdateServerResponse &res) {
   if (req.id().empty()) {
     res.set_message("字段 id 不能为空");
     return crow::status::BAD_REQUEST;
@@ -161,16 +161,16 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest& req,
   return crow::status::OK;
 }
 
-crow::status Server::CreateServerHandler(const CreateServerRequest& req,
-                                         CreateServerResponse& res) {
+crow::status Server::CreateServerHandler(const CreateServerRequest &req,
+                                         CreateServerResponse &res) {
   if (!mongodb_helper_->CreateServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   return crow::status::CREATED;
 }
 
-crow::status Server::DeleteServerHandler(const DeleteServerRequest& req,
-                                         DeleteServerResponse& res) {
+crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
+                                         DeleteServerResponse &res) {
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
@@ -185,32 +185,32 @@ void Server::RegisterServerAPI() {
   CROW_ROUTE((*app_), "/api/servers")
   ([this] {
     return GetHandler<GetServerResponse>(
-        [this](GetServerResponse& res) { return ListServerHandler(res); });
+        [this](GetServerResponse &res) { return ListServerHandler(res); });
   });
 
   CROW_ROUTE((*app_), "/api/server")
-      .methods("POST"_method)([this](const crow::request& req) {
+      .methods("POST"_method)([this](const crow::request &req) {
         return PostHandler<CreateServerRequest, CreateServerResponse>(
             req,
-            [this](const CreateServerRequest& req, CreateServerResponse& res) {
+            [this](const CreateServerRequest &req, CreateServerResponse &res) {
               return CreateServerHandler(req, res);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/delete")
-      .methods("POST"_method)([this](const crow::request& req) {
+      .methods("POST"_method)([this](const crow::request &req) {
         return PostHandler<DeleteServerRequest, DeleteServerResponse>(
             req,
-            [this](const DeleteServerRequest& req, DeleteServerResponse& res) {
+            [this](const DeleteServerRequest &req, DeleteServerResponse &res) {
               return DeleteServerHandler(req, res);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/update")
-      .methods("POST"_method)([this](const crow::request& req) {
+      .methods("POST"_method)([this](const crow::request &req) {
         return PostHandler<UpdateServerRequest, UpdateServerResponse>(
-            req, [this](const UpdateServerRequest& request,
-                        UpdateServerResponse& response) {
+            req, [this](const UpdateServerRequest &request,
+                        UpdateServerResponse &response) {
               return UpdateServerHandler(request, response);
             });
       });

@@ -6,7 +6,7 @@
 namespace greenseer {
 namespace detail {
 struct CurlDeleter {
-  void operator()(CURL* p) noexcept {
+  void operator()(CURL *p) noexcept {
     if (p != nullptr) {
       curl_easy_cleanup(p);
     }

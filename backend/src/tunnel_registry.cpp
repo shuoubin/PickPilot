@@ -6,12 +6,12 @@
 
 namespace greenseer {
 
-TunnelRegistry::TunnelRegistry(MongodbHelper* mongodb,
+TunnelRegistry::TunnelRegistry(MongodbHelper *mongodb,
                                int agent_offline_seconds)
     : mongodb_(mongodb),
       offline_threshold_(std::chrono::seconds(agent_offline_seconds)) {}
 
-bool TunnelRegistry::Register(const std::string& vip,
+bool TunnelRegistry::Register(const std::string &vip,
                               std::shared_ptr<TunnelConnection> connection) {
   std::shared_ptr<TunnelConnection> existing_conn;
   {
@@ -61,8 +61,8 @@ void TunnelRegistry::Unregister(std::shared_ptr<TunnelConnection> connection) {
   }
 }
 
-void TunnelRegistry::UpdateVip(const std::string& old_vip,
-                               const std::string& new_vip,
+void TunnelRegistry::UpdateVip(const std::string &old_vip,
+                               const std::string &new_vip,
                                std::shared_ptr<TunnelConnection> connection) {
   if (old_vip == new_vip) {
     return;
@@ -75,7 +75,7 @@ void TunnelRegistry::UpdateVip(const std::string& old_vip,
 }
 
 std::shared_ptr<TunnelConnection> TunnelRegistry::ResolveConnection(
-    const std::shared_ptr<TunnelConnection>& connection) const {
+    const std::shared_ptr<TunnelConnection> &connection) const {
   if (connection && connection->IsAlive(offline_threshold_)) {
     return connection;
   }
@@ -83,7 +83,7 @@ std::shared_ptr<TunnelConnection> TunnelRegistry::ResolveConnection(
 }
 
 std::shared_ptr<TunnelConnection> TunnelRegistry::GetByVip(
-    const std::string& vip) {
+    const std::string &vip) {
   if (vip.empty()) {
     return nullptr;
   }
@@ -100,7 +100,7 @@ std::shared_ptr<TunnelConnection> TunnelRegistry::GetByVip(
 }
 
 std::shared_ptr<TunnelConnection> TunnelRegistry::GetByWorkstationId(
-    const std::string& workstation_id) {
+    const std::string &workstation_id) {
   {
     std::shared_ptr<TunnelConnection> cached;
     {
@@ -136,7 +136,7 @@ std::shared_ptr<TunnelConnection> TunnelRegistry::GetByWorkstationId(
   return conn;
 }
 
-void TunnelRegistry::RemoveWorkstationCache(const std::string& workstation_id) {
+void TunnelRegistry::RemoveWorkstationCache(const std::string &workstation_id) {
   const std::lock_guard lock(lock_);
   workstation_id_to_connection_.erase(workstation_id);
 }

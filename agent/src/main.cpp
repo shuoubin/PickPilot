@@ -1,9 +1,13 @@
+#include <pthread.h>
+
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
@@ -59,14 +63,25 @@ void ValidateAndNormalizeFlags() {
   }
 }
 
+void BlockShutdownSignals() {
+  sigset_t blocked;
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGINT);
+  sigaddset(&blocked, SIGTERM);
+  if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) != 0) {
+    PLOG(FATAL) << "pthread_sigmask failed";
+  }
+}
+
 }  // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
   absl::ParseCommandLine(argc, argv);
   absl::InitializeLog();
   absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);
   absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
   ValidateAndNormalizeFlags();
+  BlockShutdownSignals();
 
   greenseer::TunnelClientOptions options{};
   options.backend_host = absl::GetFlag(FLAGS_backend_host);
@@ -95,6 +110,26 @@ int main(int argc, char** argv) {
   }
 
   greenseer::TunnelClient client{std::move(options)};
+
+  std::thread shutdown_watcher([&] {
+    sigset_t wait_mask;
+    sigemptyset(&wait_mask);
+    sigaddset(&wait_mask, SIGINT);
+    sigaddset(&wait_mask, SIGTERM);
+
+    int received = 0;
+    if (sigwait(&wait_mask, &received) != 0) {
+      return;
+    }
+
+    LOG(INFO) << "Received signal: " << received;
+    client.Disconnect();
+  });
+
   client.RunUntilDisconnected();
+  LOG(INFO) << "Server stopped, shutting down";
+  if (shutdown_watcher.joinable()) {
+    shutdown_watcher.join();
+  }
   return 0;
 }

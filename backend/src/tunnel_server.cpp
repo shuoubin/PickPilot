@@ -5,7 +5,7 @@
 
 namespace greenseer {
 
-TunnelServer::TunnelServer(TunnelRegistry* registry,
+TunnelServer::TunnelServer(TunnelRegistry *registry,
                            TunnelServerOptions options)
     : registry_(registry), options_(std::move(options)) {}
 
@@ -60,8 +60,8 @@ void TunnelServer::Wait() {
 }
 
 grpc::Status TunnelServer::Connect(
-    grpc::ServerContext* /*context*/,
-    grpc::ServerReaderWriter<ServerMessage, ClientMessage>* stream) {
+    grpc::ServerContext * /*context*/,
+    grpc::ServerReaderWriter<ServerMessage, ClientMessage> *stream) {
   ClientMessage msg;
   if (!stream->Read(&msg)) {
     return grpc::Status::OK;

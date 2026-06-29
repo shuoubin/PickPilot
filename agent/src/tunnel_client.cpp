@@ -15,7 +15,7 @@ namespace greenseer {
 
 namespace {
 
-std::string ReadFileContents(const std::string& path) {
+std::string ReadFileContents(const std::string &path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) {
     return {};
@@ -24,7 +24,7 @@ std::string ReadFileContents(const std::string& path) {
                      std::istreambuf_iterator<char>());
 }
 
-std::optional<std::string> ReadVipFromStateFile(const std::string& path) {
+std::optional<std::string> ReadVipFromStateFile(const std::string &path) {
   std::ifstream input(path, std::ios::in);
   if (!input.is_open()) {
     return std::nullopt;
@@ -110,7 +110,7 @@ void TunnelClient::HeartbeatLoop() {
   }
 }
 
-bool TunnelClient::Send(const ClientMessage& msg) {
+bool TunnelClient::Send(const ClientMessage &msg) {
   const std::lock_guard lock(pending_.Mutex());
   if (stream_ && stream_->Write(msg)) {
     pending_.Touch();
@@ -120,7 +120,7 @@ bool TunnelClient::Send(const ClientMessage& msg) {
 }
 
 std::optional<ServerMessage> TunnelClient::SendWaitReceive(
-    const ClientMessage& request, ServerMessage::PayloadCase expected_reply,
+    const ClientMessage &request, ServerMessage::PayloadCase expected_reply,
     std::chrono::milliseconds timeout) {
   const uint64_t msg_id = request.id();
   auto future = pending_.AsyncWaitForReply(msg_id, timeout);
@@ -140,17 +140,13 @@ std::optional<ServerMessage> TunnelClient::SendWaitReceive(
 }
 
 grpc::Status TunnelClient::FinishStream() {
-  decltype(stream_) stream;
-  {
-    const std::lock_guard lock(pending_.Mutex());
-    if (!stream_) {
-      return grpc::Status::OK;
-    }
-    stream = std::move(stream_);
+  const std::lock_guard lock(pending_.Mutex());
+  if (!stream_) {
+    return grpc::Status::OK;
   }
-  stream->WritesDone();
-  auto ret = stream->Finish();
-  stream.reset();
+  stream_->WritesDone();
+  auto ret = stream_->Finish();
+  stream_.reset();
   return ret;
 }
 
@@ -218,6 +214,11 @@ void TunnelClient::RunUntilDisconnected() {
   }
 }
 
+void TunnelClient::Disconnect() {
+  running_.store(false);
+  FinishStream();
+}
+
 std::optional<google::protobuf::Empty> TunnelClient::HealthCheck(
     std::chrono::milliseconds timeout) {
   ClientMessage request;
@@ -229,7 +230,7 @@ std::optional<google::protobuf::Empty> TunnelClient::HealthCheck(
   }
   return reply->health_check();
 }
-void TunnelClient::QueryHealthInfo(HealthCheckRequest& health) {
+void TunnelClient::QueryHealthInfo(HealthCheckRequest &health) {
   health.set_status(ServerState::SERVER_STATE_ONLINE);
   const std::optional<std::string> vip = ResolveVip();
   if (vip.has_value()) {
@@ -249,7 +250,7 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest& health) {
   health.set_memory_used_bytes(memory.used_bytes);
 }
 
-void TunnelClient::ListContainerState(ServerMessage& msg) {
+void TunnelClient::ListContainerState(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().ListContainerState(
@@ -257,7 +258,7 @@ void TunnelClient::ListContainerState(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::CreateContainer(ServerMessage& msg) {
+void TunnelClient::CreateContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().CreateContainer(
@@ -265,7 +266,7 @@ void TunnelClient::CreateContainer(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::StartContainer(ServerMessage& msg) {
+void TunnelClient::StartContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().StartContainer(*msg.mutable_start_container(),
@@ -273,7 +274,7 @@ void TunnelClient::StartContainer(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::StopContainer(ServerMessage& msg) {
+void TunnelClient::StopContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().StopContainer(*msg.mutable_stop_container(),
@@ -281,7 +282,7 @@ void TunnelClient::StopContainer(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::RestartContainer(ServerMessage& msg) {
+void TunnelClient::RestartContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().RestartContainer(
@@ -289,7 +290,7 @@ void TunnelClient::RestartContainer(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::DeleteContainer(ServerMessage& msg) {
+void TunnelClient::DeleteContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().DeleteContainer(
@@ -297,7 +298,7 @@ void TunnelClient::DeleteContainer(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::ListImage(ServerMessage& msg) {
+void TunnelClient::ListImage(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().ListImage(*msg.mutable_list_image(),
@@ -305,7 +306,7 @@ void TunnelClient::ListImage(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::CreateImage(ServerMessage& msg) {
+void TunnelClient::CreateImage(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
   DockerClient::GetInstance().CreateImage(*msg.mutable_create_image(),
@@ -313,11 +314,11 @@ void TunnelClient::CreateImage(ServerMessage& msg) {
   Send(reply);
 }
 
-void TunnelClient::UpdateDiskThreshold(ServerMessage& msg) {
-  const auto& request = msg.update_disk_threshold();
+void TunnelClient::UpdateDiskThreshold(ServerMessage &msg) {
+  const auto &request = msg.update_disk_threshold();
   ClientMessage reply;
   reply.set_id(msg.id());
-  auto& result = *reply.mutable_update_disk_threshold();
+  auto &result = *reply.mutable_update_disk_threshold();
 
   LOG(INFO) << "Disk threshold update received: server_id="
             << request.server_id()
@@ -342,7 +343,7 @@ void TunnelClient::UpdateDiskThreshold(ServerMessage& msg) {
   Send(reply);
 }
 
-bool TunnelClient::Dispatch(ServerMessage& msg) {
+bool TunnelClient::Dispatch(ServerMessage &msg) {
   switch (msg.payload_case()) {
     case ServerMessage::kListContainerState:
       ListContainerState(msg);
