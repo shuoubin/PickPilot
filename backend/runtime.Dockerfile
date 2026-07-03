@@ -12,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # 安装运行期依赖：OpenSSL、libcurl（RobotManager 链接 CURL，见 backend/CMakeLists.txt）
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     libssl3 \
     libcurl4 \
     && apt-get clean \

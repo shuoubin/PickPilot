@@ -34,7 +34,6 @@ import {
   ConvertToContainerStatus,
   type ContainerInfo,
 } from "../types/container";
-import { buildWorkstationAppLink } from "../utils/workstationEnv";
 
 interface WorkstationDisplayInfo extends WorkstationInfo {
   imageVersion?: string;
@@ -140,17 +139,6 @@ const WorkstationLists = ({
       title: "名称",
       dataIndex: "name",
       key: "name",
-      render(value, record) {
-        const appLink = buildWorkstationAppLink(record.vip, record.envs);
-        if (!appLink) {
-          return value;
-        }
-        return (
-          <a href={appLink} target="_blank" rel="noreferrer">
-            {value}
-          </a>
-        );
-      },
     },
     {
       title: "站点 ID",

@@ -14,5 +14,4 @@ WORKDIR /app
 COPY bin/AgentNode ./bin/AgentNode
 
 # 声明端口
-EXPOSE 50051
 ENTRYPOINT ["./bin/AgentNode"]

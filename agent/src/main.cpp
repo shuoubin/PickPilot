@@ -19,7 +19,7 @@
 #include "tunnel_client.hpp"
 
 ABSL_FLAG(std::string, backend_host, "127.0.0.1", "Backend tunnel server host");
-ABSL_FLAG(uint16_t, backend_port, 50052, "Backend tunnel server port");
+ABSL_FLAG(uint16_t, backend_port, 50053, "Backend tunnel server port");
 ABSL_FLAG(std::string, tls_ca, "", "CA certificate for backend TLS");
 ABSL_FLAG(std::string, tls_client_cert, "", "Client certificate for mTLS");
 ABSL_FLAG(std::string, tls_client_key, "", "Client private key for mTLS");

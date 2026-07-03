@@ -99,6 +99,7 @@ class TunnelClient {
   // ConnectToServer返回前有效
   std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>
       stream_{};
+  std::unique_ptr<grpc::ClientContext> context_{};
 };
 
 }  // namespace greenseer
