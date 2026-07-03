@@ -3,7 +3,7 @@
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
 ARG RUNTIME_IMAGE=registry.jihulab.com/yincheng/greenseer/robot-manager-runtime
-ARG RUNTIME_VERSION=1.0.0
+ARG RUNTIME_VERSION=1.1.0
 FROM ${RUNTIME_IMAGE}:${RUNTIME_VERSION}
 
 # 避免时区交互提示
@@ -17,5 +17,5 @@ COPY configs ./configs
 
 
 # 声明端口
-EXPOSE 8080 50052
+EXPOSE 8080 50051
 ENTRYPOINT ["./bin/RobotManager"]

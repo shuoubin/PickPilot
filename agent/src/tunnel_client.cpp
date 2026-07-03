@@ -144,9 +144,11 @@ grpc::Status TunnelClient::FinishStream() {
   if (!stream_) {
     return grpc::Status::OK;
   }
+  context_->TryCancel();
   stream_->WritesDone();
   auto ret = stream_->Finish();
   stream_.reset();
+  context_.reset();
   return ret;
 }
 
@@ -157,8 +159,11 @@ void TunnelClient::ConnectToServer() {
     return;
   }
   const auto stub = TunnelService::NewStub(channel);
-  grpc::ClientContext context;
-  stream_ = stub->Connect(&context);
+  {
+    const std::lock_guard lock(pending_.Mutex());
+    context_ = std::make_unique<grpc::ClientContext>();
+    stream_ = stub->Connect(context_.get());
+  }
 
   ClientMessage reg_msg;
   reg_msg.set_id(0);
@@ -216,7 +221,10 @@ void TunnelClient::RunUntilDisconnected() {
 
 void TunnelClient::Disconnect() {
   running_.store(false);
-  FinishStream();
+  const std::lock_guard lock(pending_.Mutex());
+  if (context_) {
+    context_->TryCancel();
+  }
 }
 
 std::optional<google::protobuf::Empty> TunnelClient::HealthCheck(

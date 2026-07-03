@@ -23,11 +23,11 @@ services:
       dockerfile: ./backend/Dockerfile
       args:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager-runtime
-        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.1.0}
     container_name: robot-manager
     ports:
       - "${ROBOT_MANAGER_HOST_PORT:-8081}:${ROBOT_MANAGER_APP_PORT:-8080}"
-      - "${TUNNEL_HOST_PORT:-50052}:${TUNNEL_PORT:-50052}"
+      - "${TUNNEL_HOST_PORT:-50053}:${TUNNEL_PORT:-50051}"
     entrypoint:
       - /app/bin/RobotManager
       - --port=${ROBOT_MANAGER_APP_PORT:-8080}
@@ -37,7 +37,7 @@ services:
       - --necessi_container_path=${NECESSI_CONTAINER_PATH:-/workspaces/necessi}
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD}
-      - --tunnel_port=${TUNNEL_PORT:-50052}
+      - --tunnel_port=${TUNNEL_PORT:-50051}
       - --tunnel_tls_cert=${TUNNEL_TLS_CERT:-/app/certs/server.crt}
       - --tunnel_tls_key=${TUNNEL_TLS_KEY:-/app/certs/server.key}
       - --tunnel_tls_client_ca=${TUNNEL_TLS_CLIENT_CA:-/app/certs/ca.crt}
@@ -62,12 +62,12 @@ services:
       dockerfile: ./agent/Dockerfile
       args:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime
-        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.0.0}
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.1.0}
     container_name: agent-node
     entrypoint:
       - /app/bin/AgentNode
       - --backend_host=${BACKEND_HOST:-robot-manager}
-      - --backend_port=${TUNNEL_PORT:-50052}
+      - --backend_port=${TUNNEL_HOST_PORT:-50053}
       - --tls_ca=${AGENT_TLS_CA:-/app/certs/ca.crt}
       - --tls_client_cert=${AGENT_TLS_CERT:-/app/certs/agent.crt}
       - --tls_client_key=${AGENT_TLS_KEY:-/app/certs/agent.key}
