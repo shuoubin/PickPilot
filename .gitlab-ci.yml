@@ -46,6 +46,8 @@ build-and-check:
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build
+    - npm --prefix agent-mongodb-sync ci
+    - npm --prefix agent-mongodb-sync run build
     - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
   artifacts:
     name: "build-${CI_COMMIT_SHA}"
@@ -106,7 +108,9 @@ release-image:
     - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
     - export RUNTIME_VERSION="${RUNTIME_VERSION}"
     - docker compose build --progress=plain --no-cache robot-manager agent-node
+    - docker compose -f compose.sync.yml build --progress=plain --no-cache agent-mongodb-sync
     - docker compose push robot-manager agent-node
+    - docker compose -f compose.sync.yml push agent-mongodb-sync
   rules:
     - !reference [.tag-rules, rules]
 
@@ -124,6 +128,7 @@ release:
         --assets-link "{\"name\":\"${PACKAGE_NAME}.tar.gz\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.tar.gz\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"${PACKAGE_NAME}.sha256\",\"url\":\"${PACKAGE_REGISTRY_URI}/${VERSION}/${PACKAGE_NAME}.sha256\",\"link_type\":\"package\"}" \
         --assets-link "{\"name\":\"robot-manager:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=robot-manager\",\"link_type\":\"image\"}" \
-        --assets-link "{\"name\":\"agent-node:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=agent-node\",\"link_type\":\"image\"}"
+        --assets-link "{\"name\":\"agent-node:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=agent-node\",\"link_type\":\"image\"}" \
+        --assets-link "{\"name\":\"agent-mongodb-sync:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=agent-mongodb-sync\",\"link_type\":\"image\"}"
   rules:
     - !reference [.tag-rules, rules]
