@@ -2,7 +2,7 @@
 # trunk-ignore-all(trivy/DS026)
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
-FROM node:22-alpine AS builder
+FROM registry.jihulab.com/yincheng/greenseer/node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22-alpine
+FROM registry.jihulab.com/yincheng/greenseer/node:22-alpine
 
 WORKDIR /app
 
