@@ -1,0 +1,33 @@
+# MongoDB site-to-cloud sync overlay.
+# Deploy one instance per site alongside local MongoDB.
+#
+#   docker compose -f compose.sync.yml up -d --build
+
+services:
+  agent-mongodb-sync:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-mongodb-sync:${VERSION:-latest}
+    build:
+      context: ./agent-mongodb-sync
+      dockerfile: Dockerfile
+    container_name: agent-mongodb-sync
+    restart: always
+    environment:
+      - SITE_ID=${SITE_ID:?SITE_ID is required}
+      - SOURCE_MONGO_URI=${SOURCE_MONGO_URI:?SOURCE_MONGO_URI is required}
+      - TARGET_MONGO_URI=${TARGET_MONGO_URI:?TARGET_MONGO_URI is required}
+      - SOURCE_DB_NAME=${SOURCE_DB_NAME:-necessi}
+      - TARGET_DB_NAME=${TARGET_DB_NAME:-necessi}
+      - SYNC_COLLECTIONS=${SYNC_COLLECTIONS:-calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info,packages_info_items}
+      - BACKFILL_ON_START=${BACKFILL_ON_START:-true}
+      - BACKFILL_BATCH_SIZE=${BACKFILL_BATCH_SIZE:-1000}
+      - SYNC_DELETES=${SYNC_DELETES:-false}
+      - RESUME_TOKEN_PATH=/var/lib/agent-mongodb-sync/resume-tokens.json
+      - HEALTH_PORT=${SYNC_AGENT_HEALTH_PORT:-8082}
+      - LOG_LEVEL=${SYNC_AGENT_LOG_LEVEL:-info}
+    ports:
+      - "${SYNC_AGENT_HOST_PORT:-8082}:${SYNC_AGENT_HEALTH_PORT:-8082}"
+    volumes:
+      - sync-state:/var/lib/agent-mongodb-sync
+
+volumes:
+  sync-state: {}
