@@ -18,7 +18,7 @@ export interface CollectionHandler {
   toBackfillOperation(
     document: Document,
     metadata: SyncMetadata,
-  ): AnyBulkWriteOperation<Document>;
+  ): AnyBulkWriteOperation<Document> | null;
 }
 
 /** Target-side key: source document `_id` from the site MongoDB. */
@@ -38,6 +38,12 @@ export function pickFields(document: Document, fields: string[]): Document {
   return result;
 }
 
+const UTC_PLUS_8_MS = 8 * 60 * 60 * 1000;
+
+export function toSyncClusterTimeUtcPlus8(date: Date): Date {
+  return new Date(date.getTime() + UTC_PLUS_8_MS);
+}
+
 export function withSyncMetadata(
   document: Document,
   metadata: SyncMetadata,
@@ -47,7 +53,7 @@ export function withSyncMetadata(
     [SYNC_OID_FIELD]: document._id,
     _sync_source_site: metadata.siteId,
     ...(metadata.clusterTime
-      ? { _sync_cluster_time: metadata.clusterTime }
+      ? { _sync_cluster_time: toSyncClusterTimeUtcPlus8(metadata.clusterTime) }
       : {}),
   };
   delete result._id;

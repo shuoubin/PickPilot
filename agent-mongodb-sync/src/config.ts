@@ -1,3 +1,5 @@
+import { isValidTimestampFormat } from "./timestamp-filter.js";
+
 export interface AppConfig {
   siteId: string;
   sourceMongoUri: string;
@@ -8,6 +10,7 @@ export interface AppConfig {
   backfillOnStart: boolean;
   backfillBatchSize: number;
   syncDeletes: boolean;
+  syncMinTimestamp?: string;
   resumeTokenPath: string;
   healthPort: number;
   logLevel: string;
@@ -42,6 +45,18 @@ function requireEnv(name: string): string {
   return value;
 }
 
+function parseSyncMinTimestamp(value: string | undefined): string | undefined {
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+  if (!isValidTimestampFormat(value)) {
+    throw new Error(
+      `Invalid SYNC_MIN_TIMESTAMP: expected YYYY-MM-DD_HH:MM:SS.mmm, got "${value}"`,
+    );
+  }
+  return value;
+}
+
 export function loadConfig(): AppConfig {
   const defaultCollections =
     "calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info,packages_info_items";
@@ -59,6 +74,7 @@ export function loadConfig(): AppConfig {
     backfillOnStart: parseBool(process.env.BACKFILL_ON_START, true),
     backfillBatchSize: parseIntOrDefault(process.env.BACKFILL_BATCH_SIZE, 1000),
     syncDeletes: parseBool(process.env.SYNC_DELETES, false),
+    syncMinTimestamp: parseSyncMinTimestamp(process.env.SYNC_MIN_TIMESTAMP),
     resumeTokenPath:
       process.env.RESUME_TOKEN_PATH ??
       "/var/lib/agent-mongodb-sync/resume-tokens.json",
