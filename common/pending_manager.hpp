@@ -35,10 +35,10 @@ class PendingManager {
 
  public:
   PendingManager() = default;
-  PendingManager(const PendingManager&) = delete;
-  PendingManager& operator=(const PendingManager&) = delete;
-  PendingManager(PendingManager&&) = delete;
-  PendingManager& operator=(PendingManager&&) = delete;
+  PendingManager(const PendingManager &) = delete;
+  PendingManager &operator=(const PendingManager &) = delete;
+  PendingManager(PendingManager &&) = delete;
+  PendingManager &operator=(PendingManager &&) = delete;
   ~PendingManager() { Cancel(); }
 
   static TWaitFor MakeInvalidMessage(uint64_t msg_id) {
@@ -89,7 +89,7 @@ class PendingManager {
     return last_seen_;
   }
 
-  void SetReply(TWaitFor& msg) {
+  void SetReply(TWaitFor &msg) {
     TPromiseSharedPtr promise;
     {
       const std::lock_guard lock(lock_);
@@ -127,7 +127,7 @@ class PendingManager {
     pending_.clear();
     lock_.unlock();
 
-    for (const auto& [msg_id, promise] : pending) {
+    for (const auto &[msg_id, promise] : pending) {
       if (promise) {
         promise->set_value(MakeInvalidMessage(msg_id));
       }
@@ -137,16 +137,16 @@ class PendingManager {
   class CancelGuard {
    private:
     uint64_t msg_id_;
-    PendingManager* that_;
+    PendingManager *that_;
     bool enable_{true};
 
    public:
-    CancelGuard(uint64_t msg_id, PendingManager* that)
+    CancelGuard(uint64_t msg_id, PendingManager *that)
         : msg_id_(msg_id), that_(that) {}
-    CancelGuard(const CancelGuard&) = delete;
-    CancelGuard& operator=(const CancelGuard&) = delete;
-    CancelGuard(CancelGuard&&) = delete;
-    CancelGuard& operator=(CancelGuard&&) = delete;
+    CancelGuard(const CancelGuard &) = delete;
+    CancelGuard &operator=(const CancelGuard &) = delete;
+    CancelGuard(CancelGuard &&) = delete;
+    CancelGuard &operator=(CancelGuard &&) = delete;
     ~CancelGuard() {
       if (enable_) {
         that_->Cancel(msg_id_);
@@ -163,7 +163,7 @@ class PendingManager {
 
   uint64_t NextId() { return next_id_.fetch_add(1); }
 
-  std::recursive_mutex& Mutex() { return lock_; }
+  std::recursive_mutex &Mutex() { return lock_; }
 
   template <typename TContext>
   std::shared_ptr<TContext> CreateContext(uint64_t msg_id) {

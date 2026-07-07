@@ -58,16 +58,17 @@ class ThreadLocalCurlHandle {
   static ThreadLocalCurlHandle &GetInstance();
 };
 
+inline bool IsHttpSucceeded(int code) { return code / 100 == 2; }
+
 class DockerClient {
  private:
   std::string docker_host_;
   static std::mutex instance_mutex_;
   static std::unique_ptr<DockerClient> instance_;
 
-  // 私有构造函数，使用单例模式
+  // 私有构造，单例模式
   DockerClient(std::string host = kDockerHost);
 
-  // 禁用拷贝构造和赋值
   DockerClient(const DockerClient &) = delete;
   DockerClient &operator=(const DockerClient &) = delete;
 
@@ -76,40 +77,24 @@ class DockerClient {
                      const std::string &auth = {});
 
  public:
-  // 析构函数
   ~DockerClient() = default;
 
-  // 获取单例实例
   static DockerClient &GetInstance(std::string host = kDockerHost);
 
-  // 获取容器列表
   void ListContainerState(ListContainerStateResult &result);
-
-  // 创建容器
   void CreateContainer(const CreateContainerRequest &container_info,
                        CreateContainerResult &result);
-
-  // 启动容器
   void StartContainer(const StartContainerRequest &container_info,
                       StartContainerResult &result);
-
-  // 停止容器
   void StopContainer(const StopContainerRequest &container_info,
                      StopContainerResult &result);
-
-  // 重启容器
   void RestartContainer(const RestartContainerRequest &container_info,
                         RestartContainerResult &result);
-
-  // 删除容器
   void DeleteContainer(const DeleteContainerRequest &container_info,
                        DeleteContainerResult &result);
 
-  // 获取镜像列表
   void ListImage(const ListDockerImageRequest &req,
                  ListDockerImageResult &result);
-
-  // 拉取镜像
   void CreateImage(const CreateDockerImageRequest &req,
                    CreateDockerImageResult &result);
 };

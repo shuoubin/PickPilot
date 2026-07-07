@@ -16,6 +16,7 @@
 #include "absl/log/log.h"
 #include "data_cleaner.hpp"
 #include "flags.hpp"
+#include "mongocxx/instance.hpp"
 #include "tunnel_client.hpp"
 
 ABSL_FLAG(std::string, backend_host, "127.0.0.1", "Backend tunnel server host");
@@ -45,6 +46,8 @@ ABSL_FLAG(std::string, necessi_models_path, "/data/necessi/models",
 ABSL_FLAG(std::string, debug_vip, "",
           "Override VIP for development; empty reads /run/agent-vip");
 ABSL_FLAG(int, reconnect_count, 10, "Reconnect retry count");
+ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
+          "MongoDB connection URI for necessi database");
 
 namespace {
 
@@ -83,6 +86,8 @@ int main(int argc, char **argv) {
   ValidateAndNormalizeFlags();
   BlockShutdownSignals();
 
+  const mongocxx::instance mongo_instance;
+
   greenseer::TunnelClientOptions options{};
   options.backend_host = absl::GetFlag(FLAGS_backend_host);
   options.backend_port = absl::GetFlag(FLAGS_backend_port);
@@ -100,6 +105,12 @@ int main(int argc, char **argv) {
   options.disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
   options.disk_check_interval =
       absl::GetFlag(FLAGS_disk_check_interval_seconds);
+  options.mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
+
+  if (options.mongodb_uri.empty()) {
+    LOG(ERROR) << "MongoDB URI is required (--mongodb_uri)";
+    return 1;
+  }
 
   if (options.use_tls &&
       (options.tls_ca.empty() || options.tls_client_cert.empty() ||

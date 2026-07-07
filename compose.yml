@@ -23,7 +23,7 @@ services:
       dockerfile: ./backend/Dockerfile
       args:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/robot-manager-runtime
-        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.1.0}
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.2.0}
     container_name: robot-manager
     ports:
       - "${ROBOT_MANAGER_HOST_PORT:-8081}:${ROBOT_MANAGER_APP_PORT:-8080}"
@@ -62,7 +62,7 @@ services:
       dockerfile: ./agent/Dockerfile
       args:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime
-        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.1.0}
+        - RUNTIME_VERSION=${RUNTIME_VERSION:-1.2.0}
     container_name: agent-node
     entrypoint:
       - /app/bin/AgentNode
@@ -76,6 +76,8 @@ services:
       - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
       - --necessi_models_path=${NECESSI_MODELS_PATH:-/data/necessi/models}
       - --heartbeat_idle_seconds=${HEARTBEAT_IDLE_SECONDS:-30}
+      - >-
+        --mongodb_uri=${MONGO_URI:-mongodb://${MONGO_ROOT_USERNAME:-admin}:${MONGO_ROOT_PASSWORD:-12345678}@${MONGO_HOST:-mongodb}:${MONGO_PORT:-27017}/?${MONGO_URI_QUERY:-authSource=admin}}
     develop:
       watch:
         # sync agent binary

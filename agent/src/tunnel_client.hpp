@@ -11,8 +11,11 @@
 
 #include "../../common/pending_manager.hpp"
 #include "agent.grpc.pb.h"
+#include "crow.h"
 #include "data_cleaner.hpp"
+#include "docker_client.hpp"
 #include "model_publish.hpp"
+#include "mongodb_helper.hpp"
 
 namespace greenseer {
 
@@ -33,6 +36,7 @@ struct TunnelClientOptions {
   std::string necessi_data_path;
   double disk_threshold;
   int disk_check_interval;
+  std::string mongodb_uri;
 };
 
 constexpr int kGrpcTimeout = 10;
@@ -63,23 +67,20 @@ class TunnelClient {
   bool Dispatch(ServerMessage &msg);
 
  private:
-  void ListContainerState(ServerMessage &msg);
-
   void CreateContainer(ServerMessage &msg);
-
   void StartContainer(ServerMessage &msg);
-
   void StopContainer(ServerMessage &msg);
-
   void RestartContainer(ServerMessage &msg);
-
   void DeleteContainer(ServerMessage &msg);
 
   void ListImage(ServerMessage &msg);
-
   void CreateImage(ServerMessage &msg);
 
   void UpdateDiskThreshold(ServerMessage &msg);
+
+  void SyncWorkstationContainerStates(ServerMessage &msg);
+  void CreateWorkstation(ServerMessage &msg);
+  void DeleteWorkstation(ServerMessage &msg);
 
   //==========               ==========
  private:
@@ -95,6 +96,7 @@ class TunnelClient {
   int curr_retry_count_{};
   PendingManager<ServerMessage> pending_{};
   std::unique_ptr<DataCleaner> data_cleaner_{};
+  std::unique_ptr<MongodbHelper> mongodb_helper_{};
 
   // ConnectToServer返回前有效
   std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>

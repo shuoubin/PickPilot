@@ -79,19 +79,6 @@ void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
   Send(reply);
 }
 
-std::optional<ListContainerStateResult> TunnelConnection::ListContainerState(
-    std::chrono::milliseconds timeout) {
-  ServerMessage request;
-  request.set_id(pending_.NextId());
-  request.mutable_list_container_state();
-  auto reply =
-      SendWaitReceive(request, ClientMessage::kListContainerState, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return std::move(*reply->mutable_list_container_state());
-}
-
 std::optional<CreateContainerResult> TunnelConnection::CreateContainer(
     const CreateContainerRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
@@ -264,6 +251,47 @@ std::optional<CreateDockerImageResult> TunnelConnection::CreateImage(
     return std::nullopt;
   }
   return std::move(*reply->mutable_create_image());
+}
+
+std::optional<SyncWorkstationContainerStatesResult>
+TunnelConnection::SyncWorkstationContainerStates(
+    const SyncWorkstationContainerStatesRequest &req,
+    std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_sync_workstation_container_states() = req;
+  auto reply = SendWaitReceive(
+      request, ClientMessage::kSyncWorkstationContainerStates, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_sync_workstation_container_states());
+}
+
+std::optional<CreateWorkstationResult> TunnelConnection::CreateWorkstation(
+    const CreateWorkstationRequest &req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_create_workstation() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kCreateWorkstation, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_create_workstation());
+}
+
+std::optional<DeleteWorkstationResult> TunnelConnection::DeleteWorkstation(
+    const DeleteWorkstationRequest &req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_delete_workstation() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kDeleteWorkstation, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_delete_workstation());
 }
 
 }  // namespace greenseer

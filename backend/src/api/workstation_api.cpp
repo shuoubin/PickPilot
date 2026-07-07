@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <ctime>
 #include <string_view>
+#include <unordered_map>
 
 #include "absl/flags/flag.h"
 #include "absl/log/log.h"
@@ -10,16 +11,10 @@
 #include "grab_data_detail.pb.h"
 #include "server.hpp"
 #include "util/curl_raii.hpp"
-#include "util/json.hpp"
 
 namespace greenseer {
 
 namespace {
-
-constexpr std::string_view kConfigMutableFile =
-    "configs/workstation-parameter-mutable.json";
-constexpr std::string_view kConfigImmutableFile =
-    "configs/workstation-parameter-immutable.json";
 
 constexpr std::string_view kWatchdogNode = "watchdog_node";
 
@@ -39,96 +34,75 @@ constexpr std::string_view kUrlJihuTagList =
 
 constexpr int kGrpcPullImageTimeoutSeconds = 600;
 
-// Docker API 返回的 Names 常带前导 '/'，与 MongoDB 中存储的裸名不一致。
-std::string NormalizeDockerContainerName(const std::string &name) {
-  if (!name.empty() && name.front() == '/') {
-    return name.substr(1);
-  }
-  return name;
-}
-
-bool ContainerNamesMatch(const std::string &stored_name,
-                         const std::string &docker_name) {
-  return NormalizeDockerContainerName(stored_name) ==
-         NormalizeDockerContainerName(docker_name);
-}
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
+
+bool ShouldSyncContainerState(const WorkstationInfo &before,
+                              const WorkstationInfo &after) {
+  if (!after.has_container()) {
+    return false;
+  }
+  if (!before.has_container()) {
+    return true;
+  }
+  return before.container().status() != after.container().status();
+}
 
 }  // namespace
 
-bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
-  std::vector<Parameter> tmp;
-  bool result = true;
-  if (!ParseJsonFromFile(kConfigMutableFile, tmp)) {
-    LOG(ERROR) << "解析可修改参数配置文件失败: " << kConfigMutableFile;
-    result = false;
-  }
-  parameters.insert(parameters.end(), tmp.begin(), tmp.end());
-  if (!ParseJsonFromFile(kConfigImmutableFile, tmp)) {
-    LOG(ERROR) << "解析不可修改参数配置文件失败: " << kConfigImmutableFile;
-    result = false;
-  }
-  parameters.insert(parameters.end(), tmp.begin(), tmp.end());
-  return result;
-}
-
-void ProcessWorkstationParameter(
-    std::vector<Parameter> &parameters,
-    const std::vector<std::pair<std::string, std::string>> &parameter_format,
-    const CreateWorkstationRequest &req) {
-  for (auto &parameter : parameters) {
-    for (const auto &param : req.params()) {
-      if (param.node_name() == parameter.node_name &&
-          param.key() == parameter.param_key) {
-        parameter.param_value = param.value();
-        parameter.param_type = static_cast<ParameterType>(param.type());
-        break;
-      }
-    }
-    for (const auto &[key, value] : parameter_format) {
-      std::string const key_str = "{" + key + "}";
-      size_t pos = 0;
-      while ((pos = parameter.param_value.find(key_str, pos)) !=
-             std::string::npos) {
-        parameter.param_value.replace(pos, key_str.length(), value);
-        pos += value.length();
-      }
-    }
-  }
-}
-
 crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
   if (!mongodb_helper_->ListWorkstations(res)) {
-    return crow::status::BAD_REQUEST;
+    return crow::status::INTERNAL_SERVER_ERROR;
   }
+
+  std::unordered_map<std::string, GetWorkstationResponse> by_vip;
   for (auto &workstation : *res.mutable_workstations()) {
-    if (!workstation.has_container()) {
-      continue;
-    }
-    auto *const container = workstation.mutable_container();
-    const auto connection =
-        tunnel_registry_->GetByWorkstationId(workstation.id());
+    *by_vip[workstation.vip()].add_workstations() = std::move(workstation);
+  }
+  res.clear_workstations();
+
+  for (auto &[vip, group] : by_vip) {
+    const auto connection = tunnel_registry_->GetByVip(vip);
     if (!connection) {
-      continue;
-    }
-    const auto state_result_opt = connection->ListContainerState();
-    if (!state_result_opt) {
-      continue;
-    }
-    const ListContainerStateResult &state_result = *state_result_opt;
-    for (const auto &item : state_result.response().containers()) {
-      if (ContainerNamesMatch(container->name(), item.name())) {
-        if (item.status() != container->status()) {
-          container->set_status(item.status());
-          if (!mongodb_helper_->UpsertWorkstationContainer(workstation.id(),
-                                                           *container)) {
-            LOG(WARNING) << "同步工位容器状态失败: " << workstation.id();
-          }
-        }
-        break;
+      for (auto &workstation : *group.mutable_workstations()) {
+        *res.add_workstations() = std::move(workstation);
       }
+      continue;
+    }
+
+    SyncWorkstationContainerStatesRequest sync_req;
+    for (const auto &workstation : group.workstations()) {
+      *sync_req.add_workstations() = workstation;
+    }
+    const auto result = connection->SyncWorkstationContainerStates(sync_req);
+    if (result && result->code() == crow::status::OK) {
+      std::unordered_map<std::string, WorkstationInfo> before_by_id;
+      for (const auto &workstation : group.workstations()) {
+        before_by_id.emplace(workstation.id(), workstation);
+      }
+      for (const auto &workstation : result->response().workstations()) {
+        *res.add_workstations() = workstation;
+        const auto before_it = before_by_id.find(workstation.id());
+        const WorkstationInfo &before = before_it != before_by_id.end()
+                                            ? before_it->second
+                                            : WorkstationInfo{};
+        if (!ShouldSyncContainerState(before, workstation)) {
+          continue;
+        }
+        if (!mongodb_helper_->UpsertWorkstationContainer(
+                workstation.id(), workstation.container())) {
+          LOG(WARNING) << "同步工位容器状态到 MongoDB 失败: "
+                       << workstation.id();
+        }
+      }
+      continue;
+    }
+
+    LOG(WARNING) << "同步工位容器状态失败, vip=" << vip;
+    for (auto &workstation : *group.mutable_workstations()) {
+      *res.add_workstations() = std::move(workstation);
     }
   }
+
   return crow::status::OK;
 }
 
@@ -138,44 +112,55 @@ crow::status Server::CreateWorkstationHandler(
     res.set_message("创建工位时必须提供有效的vip");
     return crow::status::BAD_REQUEST;
   }
-  if (!mongodb_helper_->CreateWorkstation(req, res)) {
-    return crow::status::BAD_REQUEST;
-  }
-  const std::string &workstation_id = res.id();
 
-  // 初始化工位参数
-  std::vector<Parameter> parameters;
-  if (req.has_config_json() && !req.config_json().empty()) {
-    if (!ParseJsonFromString(req.config_json(), parameters)) {
-      LOG(ERROR) << "解析上传的工位参数配置失败: " << workstation_id;
-      LoadWorkstationParameterConfig(parameters);
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
+  if (!connection) {
+    res.set_message("目标 agent 未连接");
+    return crow::status::SERVICE_UNAVAILABLE;
+  }
+
+  auto result = connection->CreateWorkstation(req);
+  if (!result) {
+    LOG(ERROR) << "创建工位失败: agent 无响应";
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  res = std::move(*result->mutable_response());
+  const auto status = static_cast<crow::status>(result->code());
+  if (status == crow::status::CREATED && !res.id().empty()) {
+    if (!mongodb_helper_->InsertWorkstation(req, res.id())) {
+      LOG(ERROR) << "同步工位记录到 MongoDB 失败: " << res.id();
     }
-  } else if (!LoadWorkstationParameterConfig(parameters)) {
-    LOG(ERROR) << "加载工位参数配置失败: " << workstation_id;
   }
-  ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}},
-                              req);
-  if (!mongodb_helper_->UpsertWorkstationParameter(workstation_id,
-                                                   parameters)) {
-    LOG(ERROR) << "初始化工位参数失败: " << workstation_id;
-  }
-  return crow::status::CREATED;
+  return status;
 }
 
 crow::status Server::DeleteWorkstationHandler(
     const DeleteWorkstationRequest &req, DeleteWorkstationResponse &res) {
-  if (mongodb_helper_->CountContainersByWorkstationId(req.id()) > 0) {
-    res.set_message("工位下有容器，不允许删除");
-    return crow::status::CONFLICT;
+  WorkstationInfo workstation;
+  if (!mongodb_helper_->GetWorkstation(req.id(), workstation)) {
+    return crow::status::NOT_FOUND;
   }
-  if (!mongodb_helper_->DeleteWorkstation(req, res)) {
-    return crow::status::BAD_REQUEST;
+
+  const auto connection = tunnel_registry_->GetByWorkstationId(req.id());
+  if (!connection) {
+    res.set_message("目标 agent 未连接");
+    return crow::status::SERVICE_UNAVAILABLE;
   }
-  tunnel_registry_->RemoveWorkstationCache(req.id());
-  if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
-    LOG(ERROR) << "删除工位参数失败: " << req.id();
+
+  auto result = connection->DeleteWorkstation(req);
+  if (!result) {
+    LOG(ERROR) << "删除工位失败: agent 无响应";
+    return crow::status::INTERNAL_SERVER_ERROR;
   }
-  return crow::status::NO_CONTENT;
+  res = std::move(*result->mutable_response());
+  const auto status = static_cast<crow::status>(result->code());
+  if (status == crow::status::NO_CONTENT) {
+    tunnel_registry_->RemoveWorkstationCache(req.id());
+    if (!mongodb_helper_->DeleteWorkstation(req)) {
+      LOG(ERROR) << "同步删除工位记录失败: " << req.id();
+    }
+  }
+  return status;
 }
 
 crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,

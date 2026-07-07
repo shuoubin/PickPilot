@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+
 namespace greenseer {
 
 enum class ParameterType {

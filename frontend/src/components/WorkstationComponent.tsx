@@ -141,7 +141,7 @@ const WorkstationLists = ({
       key: "name",
     },
     {
-      title: "站点 ID",
+      title: "场地代码",
       dataIndex: "site_id",
       key: "site_id",
       render: (siteId: string | undefined, record) =>
