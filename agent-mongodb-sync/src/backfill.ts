@@ -5,6 +5,7 @@ import type { TargetApplier } from "./applier.js";
 import type { CollectionHandler, SyncMetadata } from "./handlers/index.js";
 import type { Logger } from "./logger.js";
 import type { ResumeTokenStore } from "./resume-token.js";
+import { getBackfillFilter } from "./timestamp-filter.js";
 
 export interface BackfillResult {
   documentsSynced: number;
@@ -52,7 +53,10 @@ export async function runBackfill(options: {
   logger.info({ collection: collectionName }, "Starting backfill");
 
   while (true) {
-    const filter = lastId ? { _id: { $gt: lastId } } : {};
+    const filter = {
+      ...(lastId ? { _id: { $gt: lastId } } : {}),
+      ...getBackfillFilter(collectionName, config.syncMinTimestamp),
+    };
     const batch = await collection
       .find(filter)
       .sort({ _id: 1 })
@@ -63,10 +67,12 @@ export async function runBackfill(options: {
       break;
     }
 
-    const operations = batch.map((document) =>
-      handler.toBackfillOperation(document, metadata),
-    );
-    await applier.apply(collectionName, operations);
+    const operations = batch
+      .map((document) => handler.toBackfillOperation(document, metadata))
+      .filter((operation) => operation !== null);
+    if (operations.length > 0) {
+      await applier.apply(collectionName, operations);
+    }
 
     lastId = batch[batch.length - 1]._id;
     documentsSynced += batch.length;

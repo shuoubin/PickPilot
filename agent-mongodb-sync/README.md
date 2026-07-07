@@ -13,6 +13,16 @@ MongoDB Change Streams sync agent for greenseer. Each site runs one instance tha
 | `workstation_info`    | Replace by `_oid` (source `_id`)                                        |
 | `packages_info_items` | Replace by `_oid`; fields: `workstation_id`, `timestamp`, `id`, `label` |
 
+When `SYNC_MIN_TIMESTAMP` is set (format `YYYY-MM-DD_HH:MM:SS.mmm`), only documents with a timestamp **greater than or equal to** that value are synced for:
+
+| Collection            | Timestamp field     |
+| --------------------- | ------------------- |
+| `grab_data_detail`    | `current_stamp_str` |
+| `packages_info_items` | `timestamp`         |
+| `picture_summary`     | `timestamp`         |
+
+Documents missing the timestamp field are skipped. Other collections are unaffected. When unset, all documents sync as before.
+
 ## Prerequisites
 
 1. Source MongoDB must be a **replica set** (required for change streams).
@@ -41,6 +51,10 @@ See root [`.env.example`](../.env.example) for all variables. Required:
 - `SITE_ID`
 - `SOURCE_MONGO_URI`
 - `TARGET_MONGO_URI`
+
+Optional:
+
+- `SYNC_MIN_TIMESTAMP` — minimum document timestamp for filtered collections (see table above)
 
 ## Local development
 

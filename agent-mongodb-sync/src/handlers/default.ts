@@ -5,6 +5,7 @@ import type {
 } from "mongodb";
 
 import type { AppConfig } from "../config.js";
+import { shouldSyncDocument } from "../timestamp-filter.js";
 import {
   buildOidFilter,
   type CollectionHandler,
@@ -17,6 +18,7 @@ export class DefaultCollectionHandler implements CollectionHandler {
   constructor(
     readonly collectionName: string,
     private readonly syncDeletes: boolean,
+    private readonly syncMinTimestamp?: string,
     private readonly includeFields?: string[],
   ) {}
 
@@ -30,6 +32,15 @@ export class DefaultCollectionHandler implements CollectionHandler {
       case "update": {
         const fullDocument = change.fullDocument;
         if (!fullDocument) {
+          return null;
+        }
+        if (
+          !shouldSyncDocument(
+            fullDocument,
+            this.collectionName,
+            this.syncMinTimestamp,
+          )
+        ) {
           return null;
         }
         return [this.buildReplace(fullDocument, metadata)];
@@ -58,7 +69,12 @@ export class DefaultCollectionHandler implements CollectionHandler {
   toBackfillOperation(
     document: Document,
     metadata: SyncMetadata,
-  ): AnyBulkWriteOperation<Document> {
+  ): AnyBulkWriteOperation<Document> | null {
+    if (
+      !shouldSyncDocument(document, this.collectionName, this.syncMinTimestamp)
+    ) {
+      return null;
+    }
     return this.buildReplace(document, metadata);
   }
 
@@ -88,6 +104,7 @@ export function createDefaultHandler(
   return new DefaultCollectionHandler(
     collectionName,
     config.syncDeletes,
+    config.syncMinTimestamp,
     includeFields,
   );
 }
