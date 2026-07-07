@@ -16,7 +16,7 @@ workflow:
 
 variables:
   PACKAGE_REGISTRY_URI: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/greenseer
-  RUNTIME_VERSION: 1.1.0
+  RUNTIME_VERSION: 1.2.0
 
 stages:
   - build-and-check

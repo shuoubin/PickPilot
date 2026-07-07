@@ -83,3 +83,24 @@ message PullNecessiVersionRequest {
 message PullNecessiVersionResponse {
   optional string message = 1;
 }
+
+// Agent 侧数据库操作相关消息
+
+message SyncWorkstationContainerStatesRequest {
+  repeated WorkstationInfo workstations = 1;
+}
+
+message SyncWorkstationContainerStatesResult {
+  int32 code = 1;
+  GetWorkstationResponse response = 2;
+}
+
+message CreateWorkstationResult {
+  int32 code = 1;
+  CreateWorkstationResponse response = 2;
+}
+
+message DeleteWorkstationResult {
+  int32 code = 1;
+  DeleteWorkstationResponse response = 2;
+}

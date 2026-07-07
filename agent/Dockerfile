@@ -3,7 +3,7 @@
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
 ARG RUNTIME_IMAGE=registry.jihulab.com/yincheng/greenseer/agent-node-runtime
-ARG RUNTIME_VERSION=1.1.0
+ARG RUNTIME_VERSION=1.2.0
 FROM ${RUNTIME_IMAGE}:${RUNTIME_VERSION}
 
 # 避免时区交互提示

@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <string_view>
 
 #include "container.pb.h"
@@ -6,7 +7,6 @@
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
 #include "server.pb.h"
-#include "util/parameter.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -34,24 +34,13 @@ class MongodbHelper {
 
   bool GetWorkstation(const std::string &workstation_id, WorkstationInfo &info);
   bool ListWorkstations(GetWorkstationResponse &response);
-  bool CreateWorkstation(const CreateWorkstationRequest &request,
-                         CreateWorkstationResponse &response);
-  bool DeleteWorkstation(const DeleteWorkstationRequest &request,
-                         DeleteWorkstationResponse &response);
 
-  int64_t CountContainersByWorkstationId(const std::string &workstation_id);
-
-  bool CreateContainer(const CreateContainerRequest &request,
-                       CreateContainerResponse &response);
-  bool DeleteContainer(const DeleteContainerRequest &request,
-                       DeleteContainerResponse &response);
+  bool InsertWorkstation(const CreateWorkstationRequest &request,
+                         const std::string &workstation_id);
+  bool DeleteWorkstation(const DeleteWorkstationRequest &request);
   bool UpsertWorkstationContainer(
       const std::string &workstation_id,
       const WorkstationContainerInfo &container_info);
-
-  bool DeleteWorkstationParameter(const std::string &workstation_id);
-  bool UpsertWorkstationParameter(const std::string &workstation_id,
-                                  const std::vector<Parameter> &parameters);
 
   bool GetProductionHourlyReports(const QueryProductionReportsRequest &request,
                                   ProductionReportsResponse &response);

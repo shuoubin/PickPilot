@@ -56,25 +56,18 @@ class TunnelConnection final
  public:
   // ==========ServerCallClient==========
 
-  std::optional<ListContainerStateResult> ListContainerState(
-      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<CreateContainerResult> CreateContainer(
       const CreateContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<StartContainerResult> StartContainer(
       const StartContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<StopContainerResult> StopContainer(
       const StopContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<RestartContainerResult> RestartContainer(
       const RestartContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<DeleteContainerResult> DeleteContainer(
       const DeleteContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
@@ -92,9 +85,19 @@ class TunnelConnection final
   std::optional<ListDockerImageResult> ListImage(
       const ListDockerImageRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   std::optional<CreateDockerImageResult> CreateImage(
       const CreateDockerImageRequest &req,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+
+  std::optional<SyncWorkstationContainerStatesResult>
+  SyncWorkstationContainerStates(
+      const SyncWorkstationContainerStatesRequest &req,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+  std::optional<CreateWorkstationResult> CreateWorkstation(
+      const CreateWorkstationRequest &req,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+  std::optional<DeleteWorkstationResult> DeleteWorkstation(
+      const DeleteWorkstationRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
   //==========               ==========

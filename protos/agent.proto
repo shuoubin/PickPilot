@@ -5,6 +5,7 @@ package greenseer;
 import "google/protobuf/empty.proto";
 import "server.proto";
 import "container.proto";
+import "workstation.proto";
 
 message HealthCheckRequest {
   ServerState status = 1;
@@ -111,7 +112,6 @@ message ServerMessage {
   uint64 id = 1;
   oneof payload {
     google.protobuf.Empty health_check = 10;
-    google.protobuf.Empty list_container_state = 11;
     CreateContainerRequest create_container = 12;
     StartContainerRequest start_container = 13;
     StopContainerRequest stop_container = 14;
@@ -123,6 +123,10 @@ message ServerMessage {
     ModelPublishEnd publish_model_end = 22;
     ListDockerImageRequest list_image = 20;
     CreateDockerImageRequest create_image = 21;
+    SyncWorkstationContainerStatesRequest sync_workstation_container_states =
+        24;
+    CreateWorkstationRequest create_workstation = 25;
+    DeleteWorkstationRequest delete_workstation = 26;
   }
 }
 
@@ -131,7 +135,6 @@ message ClientMessage {
   oneof payload {
     Register register = 2;
     HealthCheckRequest health_check = 10;
-    ListContainerStateResult list_container_state = 11;
     CreateContainerResult create_container = 12;
     StartContainerResult start_container = 13;
     StopContainerResult stop_container = 14;
@@ -141,5 +144,8 @@ message ClientMessage {
     ModelPublishResult publish_model = 19;
     ListDockerImageResult list_image = 20;
     CreateDockerImageResult create_image = 21;
+    SyncWorkstationContainerStatesResult sync_workstation_container_states = 24;
+    CreateWorkstationResult create_workstation = 25;
+    DeleteWorkstationResult delete_workstation = 26;
   }
 }

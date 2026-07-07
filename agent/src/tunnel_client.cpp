@@ -7,8 +7,6 @@
 #include "absl/flags/flag.h"
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
-#include "crow.h"
-#include "docker_client.hpp"
 #include "system_usage.hpp"
 
 namespace greenseer {
@@ -55,6 +53,10 @@ TunnelClient::TunnelClient(TunnelClientOptions options)
       options_.necessi_data_path, options_.disk_threshold,
       std::chrono::seconds(options_.disk_check_interval));
   data_cleaner_->StartMonitoring();
+
+  if (!options_.mongodb_uri.empty()) {
+    mongodb_helper_ = std::make_unique<MongodbHelper>(options_.mongodb_uri);
+  }
 
   CpuUsageCollector::GetInstance();
 }
@@ -258,54 +260,6 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &health) {
   health.set_memory_used_bytes(memory.used_bytes);
 }
 
-void TunnelClient::ListContainerState(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().ListContainerState(
-      *reply.mutable_list_container_state());
-  Send(reply);
-}
-
-void TunnelClient::CreateContainer(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().CreateContainer(
-      *msg.mutable_create_container(), *reply.mutable_create_container());
-  Send(reply);
-}
-
-void TunnelClient::StartContainer(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().StartContainer(*msg.mutable_start_container(),
-                                             *reply.mutable_start_container());
-  Send(reply);
-}
-
-void TunnelClient::StopContainer(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().StopContainer(*msg.mutable_stop_container(),
-                                            *reply.mutable_stop_container());
-  Send(reply);
-}
-
-void TunnelClient::RestartContainer(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().RestartContainer(
-      *msg.mutable_restart_container(), *reply.mutable_restart_container());
-  Send(reply);
-}
-
-void TunnelClient::DeleteContainer(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  DockerClient::GetInstance().DeleteContainer(
-      *msg.mutable_delete_container(), *reply.mutable_delete_container());
-  Send(reply);
-}
-
 void TunnelClient::ListImage(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
@@ -353,9 +307,6 @@ void TunnelClient::UpdateDiskThreshold(ServerMessage &msg) {
 
 bool TunnelClient::Dispatch(ServerMessage &msg) {
   switch (msg.payload_case()) {
-    case ServerMessage::kListContainerState:
-      ListContainerState(msg);
-      break;
     case ServerMessage::kCreateContainer:
       CreateContainer(msg);
       break;
@@ -398,6 +349,15 @@ bool TunnelClient::Dispatch(ServerMessage &msg) {
       break;
     case ServerMessage::kCreateImage:
       CreateImage(msg);
+      break;
+    case ServerMessage::kSyncWorkstationContainerStates:
+      SyncWorkstationContainerStates(msg);
+      break;
+    case ServerMessage::kCreateWorkstation:
+      CreateWorkstation(msg);
+      break;
+    case ServerMessage::kDeleteWorkstation:
+      DeleteWorkstation(msg);
       break;
     default:
       return false;
