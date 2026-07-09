@@ -14,7 +14,6 @@ using bsoncxx::builder::basic::make_document;
 
 namespace greenseer {
 
-constexpr std::string_view kDbGreenseer = "greenseer";
 constexpr std::string_view kDbNecessi = "necessi";
 
 constexpr std::string_view kClServerInfo = "server_info";
@@ -125,8 +124,8 @@ double GetServerDiskThresholdFromDocument(bsoncxx::document::view doc) {
 bool MongodbHelper::ListServers(GetServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
 
     auto cursor = cl_server_info.find({});
     for (const auto &doc : cursor) {
@@ -155,8 +154,8 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
                                  CreateServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
 
     document to_insert{};
     to_insert.append(kvp(kKeyServerName, request.name()));
@@ -183,8 +182,8 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
 bool MongodbHelper::UpdateServerVip(const ServerVipUpdate &update) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
     auto filter = make_document(kvp(kKeyId, bsoncxx::oid(update.server_id)));
     auto update_doc = make_document(
         kvp("$set", make_document(kvp(kKeyServerVip, update.vip))));
@@ -199,8 +198,8 @@ bool MongodbHelper::UpdateServerVip(const ServerVipUpdate &update) {
 bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
     const auto doc = cl_server_info.find_one(
         make_document(kvp(kKeyId, bsoncxx::oid(server_id))).view());
     if (!doc) {
@@ -227,8 +226,8 @@ bool MongodbHelper::UpdateServerDiskThreshold(const std::string &server_id,
                                               double threshold_percent) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
     auto filter = make_document(kvp(kKeyId, bsoncxx::oid(server_id))).view();
     auto update = make_document(kvp(
         "$set",
@@ -245,8 +244,8 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
                                  DeleteServerResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto db_greenseer = (*client)[kDbGreenseer];
-    auto cl_server_info = db_greenseer[kClServerInfo];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_server_info = db_necessi[kClServerInfo];
     const auto &to_delete_id = request.id();
 
     auto deleted_doc = cl_server_info.find_one_and_delete(
