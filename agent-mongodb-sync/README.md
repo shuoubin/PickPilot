@@ -4,14 +4,23 @@ MongoDB Change Streams sync agent for greenseer. Each site runs one instance tha
 
 ## Synced collections
 
-| Collection            | Strategy                                                                |
-| --------------------- | ----------------------------------------------------------------------- |
-| `calibration_data`    | Replace by `_oid` (source `_id`)                                        |
-| `grab_data_detail`    | Replace by `_oid` (source `_id`)                                        |
-| `picture_summary`     | Replace by `_oid` (source `_id`)                                        |
-| `params_manager`      | Replace by `_oid` (source `_id`)                                        |
-| `workstation_info`    | Replace by `_oid` (source `_id`)                                        |
-| `packages_info_items` | Replace by `_oid`; fields: `workstation_id`, `timestamp`, `id`, `label` |
+| Collection            | Strategy                                                               |
+| --------------------- | ---------------------------------------------------------------------- |
+| `calibration_data`    | Replace by `_id` (source `_id` preserved on target)                    |
+| `grab_data_detail`    | Replace by `_id` (source `_id` preserved on target)                    |
+| `picture_summary`     | Replace by `_id` (source `_id` preserved on target)                    |
+| `params_manager`      | Replace by `_id` (source `_id` preserved on target)                    |
+| `workstation_info`    | Replace by `_id` (source `_id` preserved on target)                    |
+| `packages_info_items` | Replace by `_id`; fields: `workstation_id`, `timestamp`, `id`, `label` |
+
+On startup the agent verifies the default `_id` index exists on each target
+collection (MongoDB creates it automatically; the check is idempotent).
+Upserts use `{ _id: <source _id> }` so lookups use the built-in `_id` index.
+
+**Note:** Older sync runs wrote documents keyed by `_oid`. After upgrading,
+re-run backfill (clear the collection resume token / `backfillCompleted` flag in
+`resume-tokens.json` if needed) or remove stale `_oid`-keyed rows on the target
+to avoid duplicates.
 
 When `SYNC_MIN_TIMESTAMP` is set (format `YYYY-MM-DD_HH:MM:SS.mmm`), only documents with a timestamp **greater than or equal to** that value are synced for:
 

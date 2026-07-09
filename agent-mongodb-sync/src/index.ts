@@ -6,6 +6,7 @@ import { loadConfig } from "./config.js";
 import { startHealthServer } from "./health.js";
 import { createLogger } from "./logger.js";
 import { ResumeTokenStore } from "./resume-token.js";
+import { ensureTargetIndexes } from "./target-indexes.js";
 import { ChangeStreamWatcher } from "./watcher.js";
 
 async function main(): Promise<void> {
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
   await sourceClient.connect();
   await targetClient.connect();
   await verifyReplicaSet(sourceClient, logger);
+  await ensureTargetIndexes(targetClient, config, logger);
 
   logger.info(
     {

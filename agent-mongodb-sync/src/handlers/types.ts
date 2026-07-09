@@ -21,11 +21,8 @@ export interface CollectionHandler {
   ): AnyBulkWriteOperation<Document> | null;
 }
 
-/** Target-side key: source document `_id` from the site MongoDB. */
-export const SYNC_OID_FIELD = "_oid";
-
-export function buildOidFilter(sourceId: Document["_id"]): Document {
-  return { [SYNC_OID_FIELD]: sourceId };
+export function buildIdFilter(sourceId: Document["_id"]): Document {
+  return { _id: sourceId };
 }
 
 export function pickFields(document: Document, fields: string[]): Document {
@@ -48,14 +45,12 @@ export function withSyncMetadata(
   document: Document,
   metadata: SyncMetadata,
 ): Document {
-  const result: Document = {
+  return {
     ...document,
-    [SYNC_OID_FIELD]: document._id,
+    _id: document._id,
     _sync_source_site: metadata.siteId,
     ...(metadata.clusterTime
       ? { _sync_cluster_time: toSyncClusterTimeUtcPlus8(metadata.clusterTime) }
       : {}),
   };
-  delete result._id;
-  return result;
 }
