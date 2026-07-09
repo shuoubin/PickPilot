@@ -7,7 +7,7 @@ import type {
 import type { AppConfig } from "../config.js";
 import { shouldSyncDocument } from "../timestamp-filter.js";
 import {
-  buildOidFilter,
+  buildIdFilter,
   type CollectionHandler,
   type SyncMetadata,
   pickFields,
@@ -56,7 +56,7 @@ export class DefaultCollectionHandler implements CollectionHandler {
         return [
           {
             deleteOne: {
-              filter: buildOidFilter(documentKey._id),
+              filter: buildIdFilter(documentKey._id),
             },
           },
         ];
@@ -88,7 +88,7 @@ export class DefaultCollectionHandler implements CollectionHandler {
     const payload = withSyncMetadata(body, metadata);
     return {
       replaceOne: {
-        filter: buildOidFilter(document._id),
+        filter: buildIdFilter(document._id),
         replacement: payload,
         upsert: true,
       },
