@@ -96,15 +96,18 @@ std::optional<std::string> TunnelClient::ResolveVip() {
 void TunnelClient::HeartbeatLoop() {
   const auto idle_interval =
       std::chrono::seconds(options_.heartbeat_idle_seconds);
+  std::chrono::steady_clock::time_point last_heartbeat =
+      std::chrono::steady_clock::now();
   while (heartbeat_running_.load()) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!heartbeat_running_.load()) {
       break;
     }
-    const auto last = pending_.LastSeen();
-    if (std::chrono::steady_clock::now() - last < idle_interval) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_heartbeat < idle_interval) {
       continue;
     }
+    last_heartbeat = now;
     const auto reply = HealthCheck();
     if (!reply) {
       LOG(ERROR) << "HealthCheck no reply";
