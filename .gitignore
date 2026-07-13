@@ -92,4 +92,10 @@ node_modules/
 # Compose / local deployment secrets (see .env.example)
 .env
 
-certs/
+/scripts/certs/*
+
+!/scripts/certs/ca.crt
+!/scripts/certs/ca.key
+!/scripts/certs/ca.srl
+!/scripts/certs/server.crt
+!/scripts/certs/server.key
