@@ -11,6 +11,8 @@ import {
   Select,
   Badge,
   Collapse,
+  Popconfirm,
+  Tooltip,
 } from "antd";
 import type { TableColumnsType } from "antd";
 import type { WorkstationInfo } from "../types/workstation";
@@ -355,7 +357,14 @@ const WorkstationActionButtons = ({
   const anyDeletePending =
     deleteContainerMutation.isPending || deleteMutation.isPending;
 
+  const isContainerRunning =
+    workstation.container?.status === ContainerStatus.RUNNING;
+
   const handleOk = () => {
+    if (isContainerRunning) {
+      message.warning("容器正在运行，请先停止后再更新");
+      return;
+    }
     const parsed = parseVersionOption(version);
     if (!parsed) {
       return;
@@ -392,18 +401,22 @@ const WorkstationActionButtons = ({
         >
           启动
         </Button>
-        <Button
-          type="link"
-          loading={isPending}
-          onClick={() => {
+        <Popconfirm
+          title="停止确认"
+          description="即将停止容器，请再次确认现场已停线，是否继续？"
+          onConfirm={() => {
             stopContainerMutation.mutate({
               id: getContainerIdentifier(container),
               workstation_id: workstation.id,
             });
           }}
+          okText="是"
+          cancelText="否"
         >
-          停止
-        </Button>
+          <Button type="link" loading={isPending}>
+            停止
+          </Button>
+        </Popconfirm>
         <Button
           type="link"
           loading={isPending}
@@ -423,17 +436,29 @@ const WorkstationActionButtons = ({
   return (
     <Space>
       {containerActionButtons()}
-      <Button
-        type="link"
-        onClick={() => {
-          setVersion("");
-          setIsModalOpen(true);
-        }}
-        disabled={isCurrentActionPending}
-        loading={updateMutation.isPending}
+      <Tooltip
+        title={
+          isContainerRunning ? "容器正在运行，请先停止后再更新" : undefined
+        }
       >
-        更新
-      </Button>
+        <span>
+          <Button
+            type="link"
+            onClick={() => {
+              if (isContainerRunning) {
+                message.warning("容器正在运行，请先停止后再更新");
+                return;
+              }
+              setVersion("");
+              setIsModalOpen(true);
+            }}
+            disabled={isCurrentActionPending || isContainerRunning}
+            loading={updateMutation.isPending}
+          >
+            更新
+          </Button>
+        </span>
+      </Tooltip>
 
       <Collapse
         ghost

@@ -18,7 +18,7 @@ const CollapseComponent: React.FC = () => {
   return (
     <Collapse
       bordered={false}
-      defaultActiveKey={["1"]}
+      defaultActiveKey={["1", "2"]}
       expandIcon={({ isActive }: { isActive?: boolean }) => (
         <CaretRightOutlined rotate={isActive ? 90 : 0} />
       )}

@@ -1,10 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import {
-  ContainerOutlined,
-  DesktopOutlined,
-  ProductOutlined,
-} from "@ant-design/icons";
+import { DesktopOutlined, ProductOutlined } from "@ant-design/icons";
 import { Layout, Menu, theme, type MenuProps } from "antd";
 import { Footer } from "antd/es/layout/layout";
 
@@ -56,11 +52,6 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
               key: "2",
               icon: <ProductOutlined />,
               label: <a href="#workstation">工位</a>,
-            },
-            {
-              key: "3",
-              icon: <ContainerOutlined />,
-              label: <a href="#container">容器</a>,
             },
           ]}
         />
