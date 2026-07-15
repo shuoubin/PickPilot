@@ -1,47 +1,105 @@
 "use client";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { PlusOutlined, UploadOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
   Col,
+  Descriptions,
   Drawer,
   Form,
   Input,
+  InputNumber,
   Row,
   Space,
-  InputNumber,
+  Table,
+  Upload,
   message,
   Select,
-  Upload,
 } from "antd";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createWorkstation } from "../api/MonitorAPI";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createWorkstation, getSites } from "../api/MonitorAPI";
 import type { BottomScanPos } from "../types/productionReport";
-import type { CreateWorkstationRequest } from "../types/workstation";
+import {
+  DEFAULT_MONGO_DB_NAME,
+  DEFAULT_MONGO_DB_URL,
+  buildCreateWorkstationRequest,
+  deriveWorkstationFields,
+} from "../utils/workstationDefaults";
 
 interface NewWorkstationFormValues {
-  name: string;
-  description: string;
   site_id: string;
-  vip: string;
-  ros_domain_id: number;
-  app_port: number;
-  backend_port: number;
+  production_code: string;
+  workstation_number: number;
   mongo_db_url: string;
-  mongo_db_name: string;
   bottom_scan_pos: BottomScanPos;
+  description?: string;
   config_json?: string;
 }
 
 const NewWorkstationComponent: React.FC = () => {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form] = Form.useForm();
+  const [form] = Form.useForm<NewWorkstationFormValues>();
+
+  const siteId = Form.useWatch("site_id", form);
+  const productionCode = Form.useWatch("production_code", form);
+  const workstationNumber = Form.useWatch("workstation_number", form);
+  const bottomScanPos = Form.useWatch("bottom_scan_pos", form);
+  const mongoDbUrl = Form.useWatch("mongo_db_url", form);
+
+  const { data: sitesData, isLoading: sitesLoading } = useQuery({
+    queryKey: ["sites"],
+    queryFn: getSites,
+    enabled: open,
+  });
+
+  const siteOptions = useMemo(
+    () =>
+      (sitesData?.sites ?? []).map((site) => ({
+        value: site.id,
+        label: `${site.site_name} (${site.region || site.country || site.customer_id})`,
+        site_name: site.site_name,
+      })),
+    [sitesData],
+  );
+
+  const selectedSiteName = useMemo(() => {
+    const match = siteOptions.find((opt) => opt.value === siteId);
+    return match?.site_name ?? "";
+  }, [siteId, siteOptions]);
+
+  const derived = useMemo(() => {
+    if (
+      !selectedSiteName ||
+      !productionCode ||
+      !workstationNumber ||
+      !bottomScanPos ||
+      !mongoDbUrl
+    ) {
+      return null;
+    }
+    return deriveWorkstationFields({
+      site_name: selectedSiteName,
+      production_code: productionCode,
+      workstation_number: workstationNumber,
+      bottom_scan_pos: bottomScanPos,
+      mongo_db_url: mongoDbUrl,
+    });
+  }, [
+    selectedSiteName,
+    productionCode,
+    workstationNumber,
+    bottomScanPos,
+    mongoDbUrl,
+  ]);
+
   const mutation = useMutation({
     mutationFn: createWorkstation,
     onSuccess: () => {
       message.success("创建工位成功");
+      form.resetFields();
+      setOpen(false);
     },
     onError: (error) => {
       console.error("创建工位失败:", error);
@@ -60,32 +118,21 @@ const NewWorkstationComponent: React.FC = () => {
 
   const handleSubmit = async () => {
     try {
-      const values: NewWorkstationFormValues = await form.validateFields();
-      const req: CreateWorkstationRequest = {
-        name: values.name,
-        description: values.description,
-        site_id: values.site_id,
-        vip: values.vip,
-        envs: [
-          `ROS_DOMAIN_ID=${values.ros_domain_id}`,
-          `APP_PORT=${values.app_port}`,
-          `BACKEND_PORT=${values.backend_port}`,
-          `MONGO_DB_URL=${values.mongo_db_url}`,
-          `MONGO_DB_NAME=${values.mongo_db_name}`,
-          `BOTTOM_SCAN_POS=${values.bottom_scan_pos}`,
-        ],
-        params: [
-          {
-            node_name: "watchdog_node",
-            key: "backend_port",
-            value: values.backend_port.toString(),
-            type: 2,
-          },
-        ],
-      };
-      if (values.config_json) {
-        req.config_json = values.config_json;
+      const values = await form.validateFields();
+      if (!selectedSiteName) {
+        message.error("请选择场地");
+        return;
       }
+      const req = buildCreateWorkstationRequest({
+        site_id: values.site_id,
+        site_name: selectedSiteName,
+        production_code: values.production_code,
+        workstation_number: values.workstation_number,
+        bottom_scan_pos: values.bottom_scan_pos,
+        mongo_db_url: values.mongo_db_url,
+        description: values.description,
+        config_json: values.config_json,
+      });
       mutation.mutate(req);
     } catch (error) {
       console.error("验证失败" + error);
@@ -99,7 +146,7 @@ const NewWorkstationComponent: React.FC = () => {
       form.setFieldsValue({ config_json: content });
     };
     reader.readAsText(info.file);
-    return false; // Prevent automatic upload
+    return false;
   };
 
   return (
@@ -141,138 +188,62 @@ const NewWorkstationComponent: React.FC = () => {
               type="error"
               closable
               showIcon
-            ></Alert>
-          ) : (
-            <></>
-          )
+            />
+          ) : null
         }
       >
         <Form
           form={form}
           layout="vertical"
           initialValues={{
-            ros_domain_id: 200,
-            app_port: 5000,
-            backend_port: 18010,
-            mongo_db_url:
-              "mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0",
-            mongo_db_name: "necessi",
+            workstation_number: 1,
+            mongo_db_url: DEFAULT_MONGO_DB_URL,
             bottom_scan_pos: "TAIL",
           }}
         >
           <Row gutter={16}>
-            <Col span={10}>
-              <Form.Item
-                name="name"
-                label="名称"
-                rules={[{ required: true, message: "请输入工位名称" }]}
-              >
-                <Input style={{ width: "100%" }} placeholder="请输入工位名称" />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
+            <Col span={12}>
               <Form.Item
                 name="site_id"
-                label="场地代码"
-                rules={[{ required: true, message: "请输入场地代码" }]}
+                label="场地"
+                rules={[{ required: true, message: "请选择场地" }]}
               >
-                <Input style={{ width: "100%" }} placeholder="请输入场地代码" />
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  loading={sitesLoading}
+                  placeholder="请选择场地"
+                  options={siteOptions}
+                />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={10}>
+            <Col span={12}>
               <Form.Item
-                name="vip"
-                label="VIP"
+                name="production_code"
+                label="产线网段 (production_code)"
                 rules={[
-                  { required: true, message: "请输入VIP地址" },
+                  { required: true, message: "请输入产线网段" },
                   {
-                    validator: (_, value: string | undefined) => {
-                      if (!value) {
-                        return Promise.resolve();
-                      }
-                      const parts = value.split(".");
-                      if (parts.length !== 4) {
-                        return Promise.reject(
-                          new Error("请输入合法的IPv4地址"),
-                        );
-                      }
-                      const isValid = parts.every((part) => {
-                        if (!/^\d+$/.test(part)) {
-                          return false;
-                        }
-                        const num = Number(part);
-                        return num >= 0 && num <= 255;
-                      });
-                      return isValid
-                        ? Promise.resolve()
-                        : Promise.reject(new Error("请输入合法的IPv4地址"));
-                    },
+                    pattern: /^\d{1,3}\.\d{1,3}\.\d{1,3}$/,
+                    message: "格式如 10.0.8",
                   },
                 ]}
               >
-                <Input style={{ width: "100%" }} placeholder="请输入VIP地址" />
+                <Input placeholder="例如 10.0.8" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={10}>
+            <Col span={12}>
               <Form.Item
-                name="ros_domain_id"
-                label="ROS_DOMAIN_ID"
-                rules={[{ required: true, message: "请输入ROS_DOMAIN_ID" }]}
+                name="workstation_number"
+                label="工位号"
+                rules={[{ required: true, message: "请输入工位号" }]}
               >
-                <InputNumber
-                  min={0}
-                  max={255}
-                  style={{ width: "100%" }}
-                  placeholder="请输入ROS_DOMAIN_ID"
-                />
+                <InputNumber min={1} max={16} style={{ width: "100%" }} />
               </Form.Item>
             </Col>
-            <Col span={10}>
-              <Form.Item
-                name="app_port"
-                label="APP_PORT"
-                rules={[{ required: true, message: "请输入APP_PORT" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入APP_PORT"
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={10}>
-              <Form.Item
-                name="backend_port"
-                label="后端端口"
-                rules={[{ required: true, message: "请输入后端端口" }]}
-              >
-                <InputNumber
-                  min={0}
-                  max={65535}
-                  style={{ width: "100%" }}
-                  placeholder="请输入后端端口"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
-              <Form.Item
-                name="mongo_db_name"
-                label="MONGO_DB_NAME"
-                rules={[{ required: true, message: "请输入MONGO_DB_NAME" }]}
-              >
-                <Input placeholder="请输入MONGO_DB_NAME" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={10}>
+            <Col span={12}>
               <Form.Item
                 name="bottom_scan_pos"
                 label="底扫位置"
@@ -288,34 +259,69 @@ const NewWorkstationComponent: React.FC = () => {
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={20}>
+            <Col span={24}>
               <Form.Item
                 name="mongo_db_url"
                 label="MONGO_DB_URL"
-                rules={[{ required: true, message: "请输入MONGO_DB_URL" }]}
+                rules={[{ required: true, message: "请输入 MONGO_DB_URL" }]}
               >
-                <Input placeholder="请输入MONGO_DB_URL" />
+                <Input placeholder="请输入 MONGO_DB_URL" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={23}>
-              <Form.Item
-                name="description"
-                label="描述"
-                rules={[{ required: false, message: "请输入工位描述" }]}
-              >
-                <Input style={{ width: "100%" }} placeholder="请输入工位描述" />
+            <Col span={24}>
+              <Form.Item name="description" label="描述">
+                <Input placeholder="可选，工位描述" />
               </Form.Item>
             </Col>
           </Row>
-          <Row gutter={16}>
-            <Col span={23}>
-              <Form.Item
-                name="config_json"
-                label="初始化参数 (JSON文本)"
-                rules={[{ required: false }]}
+
+          {derived ? (
+            <>
+              <Descriptions
+                title="自动推导预览"
+                size="small"
+                column={2}
+                bordered
+                style={{ marginBottom: 16 }}
               >
+                <Descriptions.Item label="工位名称">
+                  {derived.name}
+                </Descriptions.Item>
+                <Descriptions.Item label="VIP">{derived.vip}</Descriptions.Item>
+                <Descriptions.Item label="ROS_DOMAIN_ID">
+                  {derived.ros_domain_id}
+                </Descriptions.Item>
+                <Descriptions.Item label="BACKEND_PORT">
+                  {derived.backend_port}
+                </Descriptions.Item>
+                <Descriptions.Item label="AUTH_SERVICE_PORT">
+                  {derived.auth_service_port}
+                </Descriptions.Item>
+                <Descriptions.Item label="MONGO_DB_NAME">
+                  {DEFAULT_MONGO_DB_NAME}
+                </Descriptions.Item>
+              </Descriptions>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey={(row) => `${row.node_name}:${row.key}`}
+                style={{ marginBottom: 16 }}
+                columns={[
+                  { title: "node", dataIndex: "node_name", width: 140 },
+                  { title: "key", dataIndex: "key" },
+                  { title: "value", dataIndex: "value", width: 160 },
+                  { title: "type", dataIndex: "type", width: 60 },
+                ]}
+                dataSource={derived.params}
+              />
+            </>
+          ) : null}
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="config_json" label="初始化参数 (JSON文本)">
                 <Input.TextArea
                   rows={6}
                   placeholder="可选，请输入JSON格式的初始化参数，如果不填则使用默认配置"

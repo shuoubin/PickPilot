@@ -13,6 +13,7 @@ add_executable(RobotManager
     src/api/workstation_api.cpp
     src/api/model_api.cpp
     src/api/server_api.cpp
+    src/api/site_api.cpp
 )
 
 target_compile_definitions(RobotManager PRIVATE

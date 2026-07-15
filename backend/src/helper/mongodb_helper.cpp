@@ -18,17 +18,21 @@ constexpr std::string_view kDbNecessi = "necessi";
 
 constexpr std::string_view kClServerInfo = "server_info";
 constexpr std::string_view kClWorkstationInfo = "workstation_info";
+constexpr std::string_view kClSiteInfo = "site_info";
 constexpr std::string_view kClGrabDataDetail = "grab_data_detail";
 
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
 
 constexpr std::string_view kKeyWorkstationName = "name";
+constexpr std::string_view kKeyWorkstationNameAlt = "workstation_name";
 constexpr std::string_view kKeyWorkstationVip = "vip";
 constexpr std::string_view kKeyWorkstationSiteId = "site_id";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
 constexpr std::string_view kKeyWorkstationContainer = "container";
+constexpr std::string_view kKeyWorkstationProductionCode = "production_code";
+constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
 
 constexpr std::string_view kKeyContainerName = "name";
 constexpr std::string_view kKeyContainerImage = "image";
@@ -39,6 +43,12 @@ constexpr std::string_view kKeyServerDiskThresholdPercent =
     "disk_threshold_percent";
 constexpr std::string_view kKeyServerDescription = "description";
 constexpr std::string_view kKeyServerVip = "vip";
+
+constexpr std::string_view kKeySiteCustomerId = "customer_id";
+constexpr std::string_view kKeySiteCountry = "country";
+constexpr std::string_view kKeySiteRegion = "region";
+constexpr std::string_view kKeySiteName = "site_name";
+constexpr std::string_view kKeySiteUpdatedAt = "updated_at";
 
 constexpr double kDefaultDiskThresholdPercent = 0.8;
 
@@ -82,10 +92,22 @@ void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
                               const std::string &workstation_id,
                               WorkstationInfo &info) {
   info.set_id(workstation_id);
-  info.set_name(doc_view[kKeyWorkstationName].get_string().value);
-  auto iter = doc_view.find(kKeyWorkstationSiteId);
+  auto iter = doc_view.find(kKeyWorkstationName);
   if (iter != doc_view.end()) {
-    info.set_site_id(doc_view[kKeyWorkstationSiteId].get_string().value);
+    info.set_name(iter->get_string().value);
+  } else {
+    iter = doc_view.find(kKeyWorkstationNameAlt);
+    if (iter != doc_view.end()) {
+      info.set_name(iter->get_string().value);
+    }
+  }
+  iter = doc_view.find(kKeyWorkstationSiteId);
+  if (iter != doc_view.end()) {
+    info.set_site_id(iter->get_string().value);
+  }
+  iter = doc_view.find(kKeySiteName);
+  if (iter != doc_view.end()) {
+    info.set_site_name(iter->get_string().value);
   }
   info.set_vip(doc_view[kKeyWorkstationVip].get_string().value);
 
@@ -262,6 +284,44 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
   }
 }
 
+bool MongodbHelper::ListSites(GetSiteResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_site_info = db_necessi[kClSiteInfo];
+
+    auto cursor = cl_site_info.find({});
+    for (const auto &doc : cursor) {
+      auto *site = response.add_sites();
+      site->set_id(doc[kKeyId].get_oid().value.to_string());
+      auto iter = doc.find(kKeySiteCustomerId);
+      if (iter != doc.end()) {
+        site->set_customer_id(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteCountry);
+      if (iter != doc.end()) {
+        site->set_country(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteRegion);
+      if (iter != doc.end()) {
+        site->set_region(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteName);
+      if (iter != doc.end()) {
+        site->set_site_name(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteUpdatedAt);
+      if (iter != doc.end()) {
+        site->set_updated_at(iter->get_string().value);
+      }
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
 bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
                                    WorkstationInfo &info) {
   try {
@@ -316,10 +376,23 @@ bool MongodbHelper::InsertWorkstation(const CreateWorkstationRequest &request,
 
     document to_insert{};
     to_insert.append(kvp(kKeyId, bsoncxx::oid(workstation_id)));
+    to_insert.append(kvp(kKeyWorkstationId, workstation_id));
     to_insert.append(kvp(kKeyWorkstationName, request.name()));
+    to_insert.append(kvp(kKeyWorkstationNameAlt, request.name()));
     to_insert.append(kvp(kKeyWorkstationVip, request.vip()));
     to_insert.append(kvp(kKeyWorkstationSiteId, request.site_id()));
+    if (!request.site_name().empty()) {
+      to_insert.append(kvp(kKeySiteName, request.site_name()));
+    }
     to_insert.append(kvp(kKeyWorkstationEnvs, envs_builder.view()));
+    if (!request.production_code().empty()) {
+      to_insert.append(
+          kvp(kKeyWorkstationProductionCode, request.production_code()));
+    }
+    if (request.workstation_number() != 0) {
+      to_insert.append(
+          kvp(kKeyWorkstationNumber, request.workstation_number()));
+    }
     if (request.has_description()) {
       to_insert.append(kvp(kKeyWorkstationDescription, request.description()));
     }

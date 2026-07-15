@@ -5,6 +5,7 @@ export interface WorkstationInfo {
   id: string;
   name: string;
   site_id: string;
+  site_name?: string;
   envs?: string[];
   vip: string;
   container?: ContainerInfo;
@@ -22,11 +23,14 @@ export interface Param {
 export interface CreateWorkstationRequest {
   name: string;
   site_id: string;
+  site_name?: string;
   envs: string[];
   vip: string;
   params: Param[];
   description?: string;
   config_json?: string;
+  production_code?: string;
+  workstation_number?: number;
 }
 
 export interface GetWorkstationResponse {

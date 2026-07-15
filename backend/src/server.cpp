@@ -24,6 +24,7 @@ Server::Server(const std::string &mongodb_uri, int port,
 
 void Server::RegisterRouter() {
   RegisterServerAPI();
+  RegisterSiteAPI();
   RegisterWorkstationAPI();
   RegisterContainerAPI();
   RegisterModelAPI();

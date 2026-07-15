@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package greenseer;
+
+message SiteInfo {
+  string id = 1;
+  string customer_id = 2;
+  string country = 3;
+  string region = 4;
+  string site_name = 5;
+  optional string updated_at = 6;
+}
+
+message GetSiteResponse {
+  repeated SiteInfo sites = 1;
+}

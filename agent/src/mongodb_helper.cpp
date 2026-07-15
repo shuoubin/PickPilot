@@ -20,11 +20,15 @@ constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
 
 constexpr std::string_view kKeyWorkstationName = "name";
+constexpr std::string_view kKeyWorkstationNameAlt = "workstation_name";
 constexpr std::string_view kKeyWorkstationVip = "vip";
 constexpr std::string_view kKeyWorkstationSiteId = "site_id";
+constexpr std::string_view kKeyWorkstationSiteName = "site_name";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
 constexpr std::string_view kKeyWorkstationContainer = "container";
+constexpr std::string_view kKeyWorkstationProductionCode = "production_code";
+constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
 
 constexpr std::string_view kKeyContainerName = "name";
 constexpr std::string_view kKeyContainerImage = "image";
@@ -61,10 +65,22 @@ inline void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
                                      const std::string &workstation_id,
                                      WorkstationInfo &info) {
   info.set_id(workstation_id);
-  info.set_name(doc_view[kKeyWorkstationName].get_string().value);
-  auto iter = doc_view.find(kKeyWorkstationSiteId);
+  auto iter = doc_view.find(kKeyWorkstationName);
   if (iter != doc_view.end()) {
-    info.set_site_id(doc_view[kKeyWorkstationSiteId].get_string().value);
+    info.set_name(iter->get_string().value);
+  } else {
+    iter = doc_view.find(kKeyWorkstationNameAlt);
+    if (iter != doc_view.end()) {
+      info.set_name(iter->get_string().value);
+    }
+  }
+  iter = doc_view.find(kKeyWorkstationSiteId);
+  if (iter != doc_view.end()) {
+    info.set_site_id(iter->get_string().value);
+  }
+  iter = doc_view.find(kKeyWorkstationSiteName);
+  if (iter != doc_view.end()) {
+    info.set_site_name(iter->get_string().value);
   }
   info.set_vip(doc_view[kKeyWorkstationVip].get_string().value);
 
@@ -118,11 +134,28 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
       envs_builder.append(env);
     }
 
+    const bsoncxx::oid oid;
+    const std::string workstation_id = oid.to_string();
+
     document to_insert{};
+    to_insert.append(kvp(kKeyId, oid));
+    to_insert.append(kvp(kKeyWorkstationId, workstation_id));
     to_insert.append(kvp(kKeyWorkstationName, request.name()));
+    to_insert.append(kvp(kKeyWorkstationNameAlt, request.name()));
     to_insert.append(kvp(kKeyWorkstationVip, request.vip()));
     to_insert.append(kvp(kKeyWorkstationSiteId, request.site_id()));
+    if (!request.site_name().empty()) {
+      to_insert.append(kvp(kKeyWorkstationSiteName, request.site_name()));
+    }
     to_insert.append(kvp(kKeyWorkstationEnvs, envs_builder.view()));
+    if (!request.production_code().empty()) {
+      to_insert.append(
+          kvp(kKeyWorkstationProductionCode, request.production_code()));
+    }
+    if (request.workstation_number() != 0) {
+      to_insert.append(
+          kvp(kKeyWorkstationNumber, request.workstation_number()));
+    }
     if (request.has_description()) {
       to_insert.append(kvp(kKeyWorkstationDescription, request.description()));
     }
@@ -132,7 +165,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
       LOG(ERROR) << "插入新工位失败:" << request.DebugString();
       return false;
     }
-    response.set_id(result->inserted_id().get_oid().value.to_string());
+    response.set_id(workstation_id);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();

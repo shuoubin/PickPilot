@@ -143,11 +143,10 @@ const WorkstationLists = ({
       key: "name",
     },
     {
-      title: "场地代码",
-      dataIndex: "site_id",
-      key: "site_id",
-      render: (siteId: string | undefined, record) =>
-        siteId || record.vip || "-",
+      title: "场地名称",
+      dataIndex: "site_name",
+      key: "site_name",
+      render: (siteName: string | undefined) => siteName || "-",
     },
     {
       title: "VIP",
