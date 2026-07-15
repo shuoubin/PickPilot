@@ -72,6 +72,8 @@ export function deriveWorkstationFields(
   const controlPort = 9902 + slot * 10;
   const rgbdIp = `${input.production_code}.${101 + groupOffset}`;
   const rgbIp = `${input.production_code}.${100 + groupOffset}`;
+  const robotIp = `${input.production_code}.${81 + ((n - 1) % 4)}`;
+  const plcIp = `${input.production_code}.99`;
 
   const envs = [
     `ROS_DOMAIN_ID=${ros_domain_id}`,
@@ -96,10 +98,22 @@ export function deriveWorkstationFields(
       type: 2,
     },
     {
+      node_name: "plc_node",
+      key: "plc_ip",
+      value: plcIp,
+      type: 0,
+    },
+    {
       node_name: "control_node",
       key: "robot_semi_control.robot_server_port",
       value: String(controlPort),
       type: 2,
+    },
+    {
+      node_name: "control_node",
+      key: "robot_ip",
+      value: robotIp,
+      type: 0,
     },
     {
       node_name: "sensor_node",
