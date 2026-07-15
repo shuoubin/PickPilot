@@ -17,6 +17,7 @@
 #include "model.pb.h"
 #include "mongocxx/pool.hpp"
 #include "server.pb.h"
+#include "site.pb.h"
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
 #include "workstation.pb.h"
@@ -58,6 +59,10 @@ class Server {
                                    UpdateServerResponse &res);
   crow::status DeleteServerHandler(const DeleteServerRequest &req,
                                    DeleteServerResponse &res);
+
+  // Site API
+  void RegisterSiteAPI();
+  crow::status ListSiteHandler(GetSiteResponse &res);
 
   // Workstation API
   void RegisterWorkstationAPI();

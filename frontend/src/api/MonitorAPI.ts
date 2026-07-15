@@ -12,6 +12,7 @@ import type {
   PullNecessiVersionRequest,
   PullNecessiVersionResponse,
 } from "../types/workstation";
+import type { GetSiteResponse } from "../types/site";
 import type {
   ProductionPeakResponse,
   ProductionReportsResponse,
@@ -19,6 +20,14 @@ import type {
   QueryProductionReportsRequest,
 } from "../types/productionReport";
 import type { PublishModelAgentsResponse } from "../types/model";
+
+export const getSites = async (): Promise<GetSiteResponse> => {
+  const response = await fetch("/api/sites");
+  if (!response.ok) {
+    throw new Error("获取场地列表失败");
+  }
+  return response.json();
+};
 
 export const createServer = async (server: CreateServerRequest) => {
   const response = await fetch("/api/server", {

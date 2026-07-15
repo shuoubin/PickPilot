@@ -18,6 +18,7 @@ message WorkstationInfo {
   string vip = 5;
   optional WorkstationContainerInfo container = 6;
   optional string description = 7;
+  string site_name = 8;
 }
 
 message GetWorkstationResponse {
@@ -38,6 +39,9 @@ message CreateWorkstationRequest {
   repeated Param params = 5;
   optional string description = 6;
   optional string config_json = 7;
+  string production_code = 8;
+  int32 workstation_number = 9;
+  string site_name = 10;
 }
 
 message CreateWorkstationResponse {

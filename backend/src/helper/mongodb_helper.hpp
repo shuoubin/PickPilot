@@ -7,6 +7,7 @@
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
 #include "server.pb.h"
+#include "site.pb.h"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -31,6 +32,8 @@ class MongodbHelper {
   bool GetServer(const std::string &server_id, ServerInfo &out);
   bool UpdateServerDiskThreshold(const std::string &server_id,
                                  double threshold_percent);
+
+  bool ListSites(GetSiteResponse &response);
 
   bool GetWorkstation(const std::string &workstation_id, WorkstationInfo &info);
   bool ListWorkstations(GetWorkstationResponse &response);
