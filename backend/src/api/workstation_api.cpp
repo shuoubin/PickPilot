@@ -36,6 +36,16 @@ constexpr int kGrpcPullImageTimeoutSeconds = 600;
 
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
 
+std::string ExtractTagFromImage(std::string_view image) {
+  const auto separator = image.rfind(':');
+  const auto last_slash = image.rfind('/');
+  if (separator == std::string_view::npos ||
+      (last_slash != std::string_view::npos && separator < last_slash)) {
+    return {};
+  }
+  return std::string(image.substr(separator + 1));
+}
+
 bool ShouldSyncContainerState(const WorkstationInfo &before,
                               const WorkstationInfo &after) {
   if (!after.has_container()) {
@@ -173,6 +183,8 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   const std::string version = req.version().empty() ? "latest" : req.version();
   const std::string container_name =
       std::string(kNecessiContainerNamePrefix) + info.name() + "_" + version;
+  const std::string previous_version =
+      info.has_container() ? ExtractTagFromImage(info.container().image()) : "";
 
   if (info.has_container()) {
     DeleteContainerRequest del_req;
@@ -231,6 +243,37 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
     return status;
   }
 
+  if (!mongodb_helper_->InsertUpdateVersion(req.workstation_id(), version,
+                                            container_name, create_req.image(),
+                                            previous_version)) {
+    LOG(ERROR) << "镜像已更新，但保存更新记录失败: " << req.workstation_id();
+    res.set_message("镜像已更新，但保存更新记录失败");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  return crow::status::OK;
+}
+
+crow::status Server::QueryUpdateVersionsHandler(
+    const QueryUpdateVersionRequest &req, QueryUpdateVersionResponse &res) {
+  constexpr uint32_t kMaxPageSize = 100;
+  if (req.page_size() == 0 || req.page_size() > kMaxPageSize) {
+    return crow::status::BAD_REQUEST;
+  }
+  if ((req.start_time() > 0) != (req.end_time() > 0)) {
+    return crow::status::BAD_REQUEST;
+  }
+  const bool has_time_range = req.start_time() > 0 && req.end_time() > 0;
+  if (req.workstation_id().empty() && !has_time_range) {
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.start_time() > 0 && req.end_time() > 0 &&
+      req.start_time() > req.end_time()) {
+    return crow::status::BAD_REQUEST;
+  }
+  if (!mongodb_helper_->ListUpdateVersions(req, res)) {
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
   return crow::status::OK;
 }
 
@@ -488,6 +531,16 @@ void Server::RegisterWorkstationAPI() {
             req, [this](const PullNecessiVersionRequest &req,
                         PullNecessiVersionResponse &res) {
               return PullNecessiVersionHandler(req, res);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/necessi/update-versions")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<QueryUpdateVersionRequest,
+                           QueryUpdateVersionResponse>(
+            req, [this](const QueryUpdateVersionRequest &req,
+                        QueryUpdateVersionResponse &res) {
+              return QueryUpdateVersionsHandler(req, res);
             });
       });
 

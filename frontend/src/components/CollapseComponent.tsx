@@ -4,6 +4,7 @@ import { CaretRightOutlined } from "@ant-design/icons";
 import { Collapse, theme } from "antd";
 import ServerComponent from "./ServerComponent";
 import WorkstationComponent from "./WorkstationComponent";
+import UpdateVersionComponent from "./UpdateVersionComponent";
 
 const CollapseComponent: React.FC = () => {
   const { token } = theme.useToken();
@@ -18,7 +19,7 @@ const CollapseComponent: React.FC = () => {
   return (
     <Collapse
       bordered={false}
-      defaultActiveKey={["1", "2"]}
+      defaultActiveKey={["1", "2", "3"]}
       expandIcon={({ isActive }: { isActive?: boolean }) => (
         <CaretRightOutlined rotate={isActive ? 90 : 0} />
       )}
@@ -36,6 +37,13 @@ const CollapseComponent: React.FC = () => {
           key: "2",
           label: "工位",
           children: <WorkstationComponent />,
+          style: panelStyle,
+        },
+        {
+          id: "update-version",
+          key: "3",
+          label: "更新镜像记录",
+          children: <UpdateVersionComponent />,
           style: panelStyle,
         },
       ]}

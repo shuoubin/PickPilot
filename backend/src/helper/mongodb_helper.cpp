@@ -1,9 +1,11 @@
 #include "mongodb_helper.hpp"
 
+#include <chrono>
 #include <string_view>
 
 #include "absl/log/log.h"
 #include "container.pb.h"
+#include "mongocxx/options/find.hpp"
 #include "mongocxx/pipeline.hpp"
 
 using bsoncxx::builder::basic::array;
@@ -20,6 +22,7 @@ constexpr std::string_view kClServerInfo = "server_info";
 constexpr std::string_view kClWorkstationInfo = "workstation_info";
 constexpr std::string_view kClSiteInfo = "site_info";
 constexpr std::string_view kClGrabDataDetail = "grab_data_detail";
+constexpr std::string_view kClUpdateVersion = "update_version";
 
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
@@ -37,6 +40,14 @@ constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
 constexpr std::string_view kKeyContainerName = "name";
 constexpr std::string_view kKeyContainerImage = "image";
 constexpr std::string_view kKeyContainerStatus = "status";
+
+constexpr std::string_view kKeyUpdateVersion = "version";
+constexpr std::string_view kKeyUpdateTime = "update_time";
+constexpr std::string_view kKeyUpdateContainerName = "container_name";
+constexpr std::string_view kKeyUpdateImage = "image";
+constexpr std::string_view kKeyUpdatePreviousVersion = "previous_version";
+constexpr std::string_view kKeyUpdateLegacyContainerName = "name";
+constexpr std::string_view kKeyUpdateLegacyImages = "images";
 
 constexpr std::string_view kKeyServerName = "name";
 constexpr std::string_view kKeyServerDiskThresholdPercent =
@@ -142,6 +153,19 @@ double GetServerDiskThresholdFromDocument(bsoncxx::document::view doc) {
 }
 
 }  // namespace
+
+MongodbHelper::MongodbHelper(const std::string &uri)
+    : pool_(mongocxx::uri(uri)) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUpdateVersion];
+    collection.create_index(
+        make_document(kvp(kKeyWorkstationId, 1), kvp(kKeyUpdateTime, -1)));
+    collection.create_index(make_document(kvp(kKeyUpdateTime, -1)));
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "创建镜像更新记录索引失败: " << e.what();
+  }
+}
 
 bool MongodbHelper::ListServers(GetServerResponse &response) {
   try {
@@ -445,6 +469,99 @@ bool MongodbHelper::UpsertWorkstationContainer(
     return result && result->matched_count() > 0;
   } catch (const std::exception &e) {
     LOG(ERROR) << "同步工位容器状态到 MongoDB 失败: " << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::InsertUpdateVersion(const std::string &workstation_id,
+                                        const std::string &version,
+                                        const std::string &container_name,
+                                        const std::string &image,
+                                        const std::string &previous_version) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUpdateVersion];
+
+    const auto record = make_document(
+        kvp(kKeyWorkstationId, workstation_id), kvp(kKeyUpdateVersion, version),
+        kvp(kKeyUpdateTime,
+            bsoncxx::types::b_date{std::chrono::system_clock::now()}),
+        kvp(kKeyUpdateContainerName, container_name),
+        kvp(kKeyUpdateImage, image),
+        kvp(kKeyUpdatePreviousVersion, previous_version));
+    const auto result = collection.insert_one(record.view());
+    return result && result->result().inserted_count() > 0;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "保存镜像更新记录失败: " << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::ListUpdateVersions(const QueryUpdateVersionRequest &request,
+                                       QueryUpdateVersionResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUpdateVersion];
+
+    document time_filter;
+    if (request.start_time() > 0) {
+      time_filter.append(
+          kvp("$gte", bsoncxx::types::b_date{
+                          std::chrono::milliseconds{request.start_time()}}));
+    }
+    if (request.end_time() > 0) {
+      time_filter.append(
+          kvp("$lte", bsoncxx::types::b_date{
+                          std::chrono::milliseconds{request.end_time()}}));
+    }
+
+    document filter;
+    if (!time_filter.view().empty()) {
+      filter.append(kvp(kKeyUpdateTime, time_filter.extract()));
+    }
+    if (!request.workstation_id().empty()) {
+      filter.append(kvp(kKeyWorkstationId, request.workstation_id()));
+    }
+
+    mongocxx::options::find options;
+    options.sort(make_document(kvp(kKeyUpdateTime, -1), kvp(kKeyId, -1)));
+    options.skip(request.page_offset());
+    options.limit(request.page_size());
+    options.projection(
+        make_document(kvp(kKeyUpdateImage, 0), kvp(kKeyUpdateLegacyImages, 0)));
+
+    response.set_total_count(collection.count_documents(filter.view()));
+    auto cursor = collection.find(filter.view(), options);
+    for (const auto &doc : cursor) {
+      auto *record = response.add_records();
+      auto record_id_iter = doc.find(kKeyId);
+      if (record_id_iter != doc.end() &&
+          record_id_iter->type() == bsoncxx::type::k_oid) {
+        const auto record_id = record_id_iter->get_oid().value.to_string();
+        record->set_id(record_id);
+      }
+      record->set_workstation_id(
+          std::string(doc[kKeyWorkstationId].get_string().value));
+      record->set_version(
+          std::string(doc[kKeyUpdateVersion].get_string().value));
+      record->set_update_time(doc[kKeyUpdateTime].get_date().value.count());
+      auto container_name = doc.find(kKeyUpdateContainerName);
+      if (container_name == doc.end()) {
+        container_name = doc.find(kKeyUpdateLegacyContainerName);
+      }
+      if (container_name != doc.end() &&
+          container_name->type() == bsoncxx::type::k_string) {
+        record->set_container_name(container_name->get_string().value);
+      }
+      auto previous_version = doc.find(kKeyUpdatePreviousVersion);
+      if (previous_version != doc.end() &&
+          previous_version->type() == bsoncxx::type::k_string) {
+        record->set_previous_version(previous_version->get_string().value);
+      }
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "查询镜像更新记录失败: " << e.what();
     return false;
   }
 }

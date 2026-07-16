@@ -332,8 +332,10 @@ const WorkstationActionButtons = ({
     onError: (error) => {
       message.error(error.message);
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] });
+      queryClient.invalidateQueries({ queryKey: ["updateVersionData"] });
+    },
   });
 
   const deleteMutation = useMutation({

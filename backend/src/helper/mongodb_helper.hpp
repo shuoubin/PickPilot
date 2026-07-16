@@ -19,7 +19,7 @@ struct ServerVipUpdate {
 
 class MongodbHelper {
  public:
-  MongodbHelper(const std::string &uri) : pool_(mongocxx::uri(uri)){};
+  explicit MongodbHelper(const std::string &uri);
   virtual ~MongodbHelper() = default;
 
   bool ListServers(GetServerResponse &response);
@@ -44,6 +44,14 @@ class MongodbHelper {
   bool UpsertWorkstationContainer(
       const std::string &workstation_id,
       const WorkstationContainerInfo &container_info);
+
+  bool InsertUpdateVersion(const std::string &workstation_id,
+                           const std::string &version,
+                           const std::string &container_name,
+                           const std::string &image,
+                           const std::string &previous_version);
+  bool ListUpdateVersions(const QueryUpdateVersionRequest &request,
+                          QueryUpdateVersionResponse &response);
 
   bool GetProductionHourlyReports(const QueryProductionReportsRequest &request,
                                   ProductionReportsResponse &response);

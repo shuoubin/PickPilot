@@ -88,6 +88,29 @@ message PullNecessiVersionResponse {
   optional string message = 1;
 }
 
+message UpdateVersionRecord {
+  string id = 1;
+  string workstation_id = 2;
+  string version = 3;
+  int64 update_time = 4;
+  string container_name = 5;
+  string image = 6;
+  string previous_version = 7;
+}
+
+message QueryUpdateVersionRequest {
+  int64 start_time = 1;
+  int64 end_time = 2;
+  string workstation_id = 3;
+  uint32 page_size = 4;
+  uint32 page_offset = 5;
+}
+
+message QueryUpdateVersionResponse {
+  repeated UpdateVersionRecord records = 1;
+  uint64 total_count = 2;
+}
+
 // Agent 侧数据库操作相关消息
 
 message SyncWorkstationContainerStatesRequest {
