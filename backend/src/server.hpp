@@ -85,6 +85,8 @@ class Server {
 
   crow::status PullNecessiVersionHandler(const PullNecessiVersionRequest &req,
                                          PullNecessiVersionResponse &res);
+  crow::status QueryUpdateVersionsHandler(const QueryUpdateVersionRequest &req,
+                                          QueryUpdateVersionResponse &res);
 
   crow::status QueryProductionReportsHandler(
       const QueryProductionReportsRequest &req, ProductionReportsResponse &res);

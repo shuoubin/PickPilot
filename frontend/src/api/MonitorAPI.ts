@@ -20,6 +20,10 @@ import type {
   QueryProductionReportsRequest,
 } from "../types/productionReport";
 import type { PublishModelAgentsResponse } from "../types/model";
+import type {
+  QueryUpdateVersionRequest,
+  QueryUpdateVersionResponse,
+} from "../types/updateVersion";
 
 export const getSites = async (): Promise<GetSiteResponse> => {
   const response = await fetch("/api/sites");
@@ -189,6 +193,25 @@ export const updateNecessi = async (data: {
   }
 
   return response;
+};
+
+export const queryUpdateVersions = async (
+  request: QueryUpdateVersionRequest,
+): Promise<QueryUpdateVersionResponse> => {
+  const response = await fetch("/api/necessi/update-versions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    throw new Error(data.message ?? "查询镜像更新记录失败");
+  }
+
+  return response.json() as Promise<QueryUpdateVersionResponse>;
 };
 
 interface Container {
