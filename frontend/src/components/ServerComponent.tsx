@@ -135,6 +135,12 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
   const ServerColumns: TableColumnsType<ServerInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
     {
+      title: "IP",
+      dataIndex: "ip",
+      key: "ip",
+      render: (ip: string) => ip || "-",
+    },
+    {
       title: "VIP",
       dataIndex: "vip",
       key: "vip",

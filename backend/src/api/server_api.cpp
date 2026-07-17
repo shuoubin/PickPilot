@@ -163,6 +163,10 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
 
 crow::status Server::CreateServerHandler(const CreateServerRequest &req,
                                          CreateServerResponse &res) {
+  if (req.ip().empty()) {
+    res.set_message("创建服务器时必须提供有效的ip");
+    return crow::status::BAD_REQUEST;
+  }
   if (!mongodb_helper_->CreateServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }

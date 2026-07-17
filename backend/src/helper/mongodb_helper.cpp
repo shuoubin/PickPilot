@@ -54,6 +54,7 @@ constexpr std::string_view kKeyServerDiskThresholdPercent =
     "disk_threshold_percent";
 constexpr std::string_view kKeyServerDescription = "description";
 constexpr std::string_view kKeyServerVip = "vip";
+constexpr std::string_view kKeyServerIp = "ip";
 
 constexpr std::string_view kKeySiteCustomerId = "customer_id";
 constexpr std::string_view kKeySiteCountry = "country";
@@ -178,15 +179,13 @@ bool MongodbHelper::ListServers(GetServerResponse &response) {
       auto *server = response.add_servers();
       server->set_id(doc[kKeyId].get_oid().value.to_string());
       server->set_name(doc[kKeyServerName].get_string());
+      server->set_vip(doc[kKeyServerVip].get_string().value);
+      server->set_ip(doc[kKeyServerIp].get_string().value);
       server->set_disk_threshold_percent(
           GetServerDiskThresholdFromDocument(doc));
       auto iter = doc.find(kKeyServerDescription);
       if (iter != doc.end()) {
         server->set_description(iter->get_string());
-      }
-      iter = doc.find(kKeyServerVip);
-      if (iter != doc.end()) {
-        server->set_vip(iter->get_string());
       }
     }
     return true;
@@ -206,6 +205,7 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
     document to_insert{};
     to_insert.append(kvp(kKeyServerName, request.name()));
     to_insert.append(kvp(kKeyServerVip, request.vip()));
+    to_insert.append(kvp(kKeyServerIp, request.ip()));
     to_insert.append(
         kvp(kKeyServerDiskThresholdPercent, kDefaultDiskThresholdPercent));
     if (request.has_description()) {
@@ -255,6 +255,7 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     out.set_id(server_id);
     out.set_name(doc_view[kKeyServerName].get_string().value);
     out.set_vip(doc_view[kKeyServerVip].get_string().value);
+    out.set_ip(doc_view[kKeyServerIp].get_string().value);
     out.set_disk_threshold_percent(
         GetServerDiskThresholdFromDocument(doc_view));
     auto iter = doc_view.find(kKeyServerDescription);
