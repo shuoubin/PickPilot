@@ -7,6 +7,9 @@ import { useMutation } from "@tanstack/react-query";
 import { publishModelToAgents } from "../api/MonitorAPI";
 import type { PublishModelAgentResult } from "../types/model";
 
+const MAX_MODEL_FILE_SIZE = 200 * 1024 * 1024;
+const MODEL_FILE_SIZE_MESSAGE = "暂不支持超过200MB的文件下发";
+
 const PublishModelComponent: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -21,6 +24,10 @@ const PublishModelComponent: React.FC = () => {
   const handlePublish = async () => {
     if (!file) {
       message.warning("请选择模型文件");
+      return;
+    }
+    if (file.size > MAX_MODEL_FILE_SIZE) {
+      message.warning(MODEL_FILE_SIZE_MESSAGE);
       return;
     }
     try {
@@ -82,10 +89,16 @@ const PublishModelComponent: React.FC = () => {
       >
         <Space direction="vertical" style={{ width: "100%" }} size="middle">
           <>实际上传仅针对在线服务器，离线会在结果中标为失败。</>
+          <>{MODEL_FILE_SIZE_MESSAGE}</>
           <Upload
             maxCount={1}
             showUploadList={file ? true : false}
             beforeUpload={(f) => {
+              if (f.size > MAX_MODEL_FILE_SIZE) {
+                setFile(null);
+                message.warning(MODEL_FILE_SIZE_MESSAGE);
+                return Upload.LIST_IGNORE;
+              }
               setFile(f);
               return false;
             }}
