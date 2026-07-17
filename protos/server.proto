@@ -21,6 +21,7 @@ message ServerInfo {
   optional double cpu_usage_percent = 10;
   optional uint64 memory_total_bytes = 11;
   optional uint64 memory_used_bytes = 12;
+  string ip = 13;
 }
 
 message GetServerResponse {
@@ -40,6 +41,7 @@ message CreateServerRequest {
   string name = 1;
   string vip = 2;
   optional string description = 3;
+  string ip = 4;
 }
 
 message CreateServerResponse {

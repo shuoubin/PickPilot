@@ -20,6 +20,7 @@ export interface ServerInfo {
   id: string;
   name: string;
   vip: string;
+  ip?: string;
   status: ServerStatus;
   description?: string;
   disk_total_bytes?: string; // uint64 serialized as string
@@ -38,6 +39,7 @@ export interface GetServerResponse {
 export interface CreateServerRequest {
   name: string;
   vip: string;
+  ip: string;
   description?: string;
 }
 

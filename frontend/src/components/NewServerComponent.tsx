@@ -6,6 +6,26 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createServer } from "../api/MonitorAPI";
 import type { CreateServerRequest } from "../types/server";
 
+const validateIpv4 = (_: unknown, value: string | undefined) => {
+  if (!value) {
+    return Promise.resolve();
+  }
+  const parts = value.split(".");
+  if (parts.length !== 4) {
+    return Promise.reject(new Error("请输入合法的IPv4地址"));
+  }
+  const isValid = parts.every((part) => {
+    if (!/^\d+$/.test(part)) {
+      return false;
+    }
+    const num = Number(part);
+    return num >= 0 && num <= 255;
+  });
+  return isValid
+    ? Promise.resolve()
+    : Promise.reject(new Error("请输入合法的IPv4地址"));
+};
+
 const NewServerComponent: React.FC = () => {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -36,6 +56,7 @@ const NewServerComponent: React.FC = () => {
       const req: CreateServerRequest = {
         name: values.name,
         vip: values.vip,
+        ip: values.ip,
       };
       if (values.description) {
         req.description = values.description;
@@ -96,31 +117,21 @@ const NewServerComponent: React.FC = () => {
             <Input placeholder="请输入服务器名称" />
           </Form.Item>
           <Form.Item
+            name="ip"
+            label="IP"
+            rules={[
+              { required: true, message: "请输入IP地址" },
+              { validator: validateIpv4 },
+            ]}
+          >
+            <Input placeholder="请输入IP地址" />
+          </Form.Item>
+          <Form.Item
             name="vip"
             label="VIP"
             rules={[
               { required: true, message: "请输入VIP地址" },
-              {
-                validator: (_, value: string | undefined) => {
-                  if (!value) {
-                    return Promise.resolve();
-                  }
-                  const parts = value.split(".");
-                  if (parts.length !== 4) {
-                    return Promise.reject(new Error("请输入合法的IPv4地址"));
-                  }
-                  const isValid = parts.every((part) => {
-                    if (!/^\d+$/.test(part)) {
-                      return false;
-                    }
-                    const num = Number(part);
-                    return num >= 0 && num <= 255;
-                  });
-                  return isValid
-                    ? Promise.resolve()
-                    : Promise.reject(new Error("请输入合法的IPv4地址"));
-                },
-              },
+              { validator: validateIpv4 },
             ]}
           >
             <Input placeholder="请输入VIP地址" />
