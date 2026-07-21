@@ -104,6 +104,7 @@ message QueryUpdateVersionRequest {
   string workstation_id = 3;
   uint32 page_size = 4;
   uint32 page_offset = 5;
+  string site_id = 6;
 }
 
 message QueryUpdateVersionResponse {

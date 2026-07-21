@@ -502,7 +502,8 @@ bool MongodbHelper::ListUpdateVersions(const QueryUpdateVersionRequest &request,
                                        QueryUpdateVersionResponse &response) {
   try {
     auto client = pool_.acquire();
-    auto collection = (*client)[kDbNecessi][kClUpdateVersion];
+    auto db_necessi = (*client)[kDbNecessi];
+    auto collection = db_necessi[kClUpdateVersion];
 
     document time_filter;
     if (request.start_time() > 0) {
@@ -522,6 +523,20 @@ bool MongodbHelper::ListUpdateVersions(const QueryUpdateVersionRequest &request,
     }
     if (!request.workstation_id().empty()) {
       filter.append(kvp(kKeyWorkstationId, request.workstation_id()));
+    } else if (!request.site_id().empty()) {
+      auto cl_workstation_info = db_necessi[kClWorkstationInfo];
+      auto workstation_ids = array{};
+      auto cursor = cl_workstation_info.find(
+          make_document(kvp(kKeyWorkstationSiteId, request.site_id())).view());
+      for (const auto &workstation_doc : cursor) {
+        auto workstation_id = workstation_doc.find(kKeyId);
+        if (workstation_id != workstation_doc.end() &&
+            workstation_id->type() == bsoncxx::type::k_oid) {
+          workstation_ids.append(workstation_id->get_oid().value.to_string());
+        }
+      }
+      filter.append(kvp(kKeyWorkstationId,
+                        make_document(kvp("$in", workstation_ids.extract()))));
     }
 
     mongocxx::options::find options;

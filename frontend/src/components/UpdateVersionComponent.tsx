@@ -8,7 +8,6 @@ import {
   Select,
   Table,
   Typography,
-  message,
 } from "antd";
 import type { TableColumnsType } from "antd";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
@@ -27,6 +26,7 @@ interface UpdateVersionDisplay extends UpdateVersionRecord {
 }
 
 interface QueryFilters {
+  siteId: string;
   workstationId: string;
   startTime: number;
   endTime: number;
@@ -37,6 +37,7 @@ interface QueryFilters {
 const DEFAULT_PAGE_SIZE = 10;
 
 const EMPTY_FILTER: QueryFilters = {
+  siteId: "",
   workstationId: "",
   startTime: 0,
   endTime: 0,
@@ -61,7 +62,6 @@ const UpdateVersionComponent = () => {
   const [workstationId, setWorkstationId] = useState<string>();
   const [timeRange, setTimeRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [queryFilters, setQueryFilters] = useState<QueryFilters>(EMPTY_FILTER);
-  const [hasSearched, setHasSearched] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
 
   const {
@@ -76,6 +76,7 @@ const UpdateVersionComponent = () => {
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: [
       "updateVersionData",
+      queryFilters.siteId,
       queryFilters.startTime,
       queryFilters.endTime,
       queryFilters.workstationId,
@@ -87,10 +88,10 @@ const UpdateVersionComponent = () => {
         start_time: queryFilters.startTime.toString(),
         end_time: queryFilters.endTime.toString(),
         workstation_id: queryFilters.workstationId,
+        site_id: queryFilters.siteId,
         page_size: queryFilters.pageSize,
         page_offset: queryFilters.pageOffset,
       }),
-    enabled: hasSearched,
   });
 
   const siteOptions = useMemo(
@@ -105,7 +106,7 @@ const UpdateVersionComponent = () => {
   const workstationOptions = useMemo(
     () =>
       workstations
-        .filter((workstation) => workstation.site_id === siteId)
+        .filter((workstation) => !siteId || workstation.site_id === siteId)
         .map((workstation) => ({
           label: workstation.name,
           value: workstation.id,
@@ -120,7 +121,6 @@ const UpdateVersionComponent = () => {
     const siteById = new Map(
       (siteData?.sites ?? []).map((site) => [site.id, site]),
     );
-    if (!hasSearched) return [];
     return (data?.records ?? []).map((record) => {
       const workstation = workstationById.get(record.workstation_id);
       return {
@@ -130,7 +130,7 @@ const UpdateVersionComponent = () => {
         vip: workstation?.vip || "-",
       };
     });
-  }, [data, hasSearched, siteData, workstations]);
+  }, [data, siteData, workstations]);
 
   const columns: TableColumnsType<UpdateVersionDisplay> = [
     {
@@ -161,30 +161,22 @@ const UpdateVersionComponent = () => {
   const applyFilters = (nextFilters: QueryFilters) => {
     if (
       nextFilters.workstationId === queryFilters.workstationId &&
+      nextFilters.siteId === queryFilters.siteId &&
       nextFilters.startTime === queryFilters.startTime &&
       nextFilters.endTime === queryFilters.endTime &&
       nextFilters.pageSize === queryFilters.pageSize &&
       nextFilters.pageOffset === queryFilters.pageOffset
     ) {
-      setHasSearched(true);
       void refetch();
       return;
     }
     setQueryFilters(nextFilters);
-    setHasSearched(true);
   };
 
   const handleSearch = () => {
-    if (siteId && !workstationId) {
-      message.warning("选择场地后，请继续选择工位");
-      return;
-    }
-    if (!workstationId && !timeRange) {
-      message.warning("请至少选择工位或时间范围");
-      return;
-    }
     setCurrentPage(1);
     applyFilters({
+      siteId: siteId ?? "",
       workstationId: workstationId ?? "",
       startTime: timeRange?.[0].valueOf() ?? 0,
       endTime: timeRange?.[1].valueOf() ?? 0,
@@ -198,7 +190,6 @@ const UpdateVersionComponent = () => {
     setWorkstationId(undefined);
     setTimeRange(null);
     setCurrentPage(1);
-    setHasSearched(false);
     setQueryFilters(EMPTY_FILTER);
   };
 
@@ -227,7 +218,6 @@ const UpdateVersionComponent = () => {
           options={workstationOptions}
           onChange={setWorkstationId}
           placeholder="请选择工位"
-          disabled={!siteId}
           showSearch
           optionFilterProp="label"
           allowClear
@@ -253,7 +243,7 @@ const UpdateVersionComponent = () => {
           onClick={handleSearch}
           loading={isFetching}
         >
-          查询
+          筛选
         </Button>
         <Button icon={<ReloadOutlined />} onClick={handleReset}>
           重置
@@ -267,7 +257,7 @@ const UpdateVersionComponent = () => {
           style={{ marginBottom: 16 }}
         />
       ) : null}
-      {hasSearched && error ? (
+      {error ? (
         <Alert
           type="error"
           showIcon
@@ -281,7 +271,7 @@ const UpdateVersionComponent = () => {
         dataSource={records}
         loading={isFetching}
         locale={{
-          emptyText: hasSearched ? "暂无更新记录" : "请设置条件后查询",
+          emptyText: "暂无更新记录",
         }}
         pagination={{
           current: currentPage,

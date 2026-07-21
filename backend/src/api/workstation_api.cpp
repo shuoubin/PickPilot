@@ -263,10 +263,6 @@ crow::status Server::QueryUpdateVersionsHandler(
   if ((req.start_time() > 0) != (req.end_time() > 0)) {
     return crow::status::BAD_REQUEST;
   }
-  const bool has_time_range = req.start_time() > 0 && req.end_time() > 0;
-  if (req.workstation_id().empty() && !has_time_range) {
-    return crow::status::BAD_REQUEST;
-  }
   if (req.start_time() > 0 && req.end_time() > 0 &&
       req.start_time() > req.end_time()) {
     return crow::status::BAD_REQUEST;
