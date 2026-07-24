@@ -31,8 +31,11 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value: MonitorContextValue = useMemo(() => {
     const servers = (serverData?.servers ?? []) as ServerInfo[];
-    const workstations = (workstationData?.workstations ??
-      []) as WorkstationInfo[];
+    const workstations = (
+      (workstationData?.workstations ?? []) as WorkstationInfo[]
+    )
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
 
     return {
       servers,

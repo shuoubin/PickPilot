@@ -56,6 +56,20 @@ const extractImageTag = (image?: string): string => {
 const encodeVersionOption = (isLocal: boolean, version: string): string =>
   `${isLocal ? "l" : "r"}/${version}`;
 
+/** Compare dot-separated numeric versions; positive if a > b. */
+const compareDotVersions = (a: string, b: string): number => {
+  const partsA = a.split(".").map((p) => Number(p) || 0);
+  const partsB = b.split(".").map((p) => Number(p) || 0);
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (partsA[i] ?? 0) - (partsB[i] ?? 0);
+    if (diff !== 0) {
+      return diff;
+    }
+  }
+  return 0;
+};
+
 const parseVersionOption = (
   optionValue: string,
 ): { version: string; isLocal: boolean } | null => {
@@ -211,8 +225,16 @@ const WorkstationActionButtons = ({
 
   const versionOptions = useMemo(() => {
     const list = versionListData?.list ?? [];
-    const localVersions = list.filter((item) => item.is_local);
-    const remoteVersions = list.filter((item) => !item.is_local);
+    const byNewest = (a: { version: string }, b: { version: string }) =>
+      compareDotVersions(b.version, a.version);
+    const localVersions = list
+      .filter((item) => item.is_local)
+      .slice()
+      .sort(byNewest);
+    const remoteVersions = list
+      .filter((item) => !item.is_local)
+      .slice()
+      .sort(byNewest);
     const groups: {
       label: string;
       options: { value: string; label: string }[];
