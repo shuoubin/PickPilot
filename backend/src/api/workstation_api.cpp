@@ -36,6 +36,9 @@ constexpr int kGrpcPullImageTimeoutSeconds = 600;
 
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
 
+constexpr int32_t kNecessiShmSizeMb = 1 * 1024 * 1024;
+constexpr std::string_view kNecessiRestartPolicy = "always";
+
 std::string ExtractTagFromImage(std::string_view image) {
   const auto separator = image.rfind(':');
   const auto last_slash = image.rfind('/');
@@ -200,6 +203,9 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   create_req.set_workstation_id(req.workstation_id());
   create_req.set_network(NETWORK_MODE_HOST);
   create_req.set_gpus("all");
+  create_req.set_restart(std::string(kNecessiRestartPolicy));
+  create_req.set_memory(absl::GetFlag(FLAGS_necessi_memory_mb));
+  create_req.set_shm_size(kNecessiShmSizeMb);
 
   // Volumes
   const std::string host_base = absl::GetFlag(FLAGS_necessi_host_path);
