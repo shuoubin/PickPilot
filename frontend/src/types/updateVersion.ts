@@ -14,6 +14,7 @@ export interface QueryUpdateVersionRequest {
   workstation_id: string;
   page_size: number;
   page_offset: number;
+  site_id?: string;
 }
 
 export interface QueryUpdateVersionResponse {
