@@ -31,9 +31,9 @@ ABSL_FLAG(bool, tls_insecure, false,
           "Disable TLS for tunnel (development only)");
 ABSL_FLAG(int, heartbeat_idle_seconds, 15,
           "Send heartbeat after this many idle seconds");
-ABSL_FLAG(int, reconnect_initial_ms, 1000,
+ABSL_FLAG(int, reconnect_initial_ms, 3000,
           "Initial reconnect backoff in milliseconds");
-ABSL_FLAG(int, reconnect_max_ms, 8000,
+ABSL_FLAG(int, reconnect_max_ms, 1200'000,
           "Maximum reconnect backoff in milliseconds");
 ABSL_FLAG(std::string, necessi_data_path, "/data/necessi/data",
           "Data directory monitored for disk cleanup");
@@ -45,7 +45,6 @@ ABSL_FLAG(std::string, necessi_models_path, "/data/necessi/models",
           "Root directory for published model files");
 ABSL_FLAG(std::string, debug_vip, "",
           "Override VIP for development; empty reads /run/agent-vip");
-ABSL_FLAG(int, reconnect_count, 10, "Reconnect retry count");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
           "MongoDB connection URI for necessi database");
 
@@ -100,7 +99,6 @@ int main(int argc, char **argv) {
   options.reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
   options.reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
   options.debug_vip = absl::GetFlag(FLAGS_debug_vip);
-  options.reconnect_count = absl::GetFlag(FLAGS_reconnect_count);
   options.necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
   options.disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
   options.disk_check_interval =

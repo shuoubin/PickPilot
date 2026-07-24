@@ -189,7 +189,6 @@ void TunnelClient::ConnectToServer() {
   heartbeat_running_.store(true);
   std::thread heartbeat_thread([this] { HeartbeatLoop(); });
 
-  curr_retry_count_ = 0;
   ServerMessage msg;
   while (running_.load() && stream_->Read(&msg)) {
     if (!Dispatch(msg)) {
@@ -218,9 +217,6 @@ void TunnelClient::RunUntilDisconnected() {
     LOG(INFO) << "Reconnecting in " << backoff_ms << " ms";
     std::this_thread::sleep_for(std::chrono::milliseconds(backoff_ms));
     backoff_ms = std::min(backoff_ms * 2, options_.reconnect_max_ms);
-    if (++curr_retry_count_ > options_.reconnect_count) {
-      break;
-    }
   }
 }
 

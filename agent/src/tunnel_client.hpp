@@ -31,7 +31,6 @@ struct TunnelClientOptions {
   int reconnect_initial_ms;
   int reconnect_max_ms;
   std::string debug_vip;
-  int reconnect_count;
 
   std::string necessi_data_path;
   double disk_threshold;
@@ -93,7 +92,6 @@ class TunnelClient {
   TunnelClientOptions options_{};
   std::atomic<bool> running_{true};
   std::atomic<bool> heartbeat_running_{true};
-  int curr_retry_count_{};
   PendingManager<ServerMessage> pending_{};
   std::unique_ptr<DataCleaner> data_cleaner_{};
   std::unique_ptr<MongodbHelper> mongodb_helper_{};

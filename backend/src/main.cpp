@@ -24,7 +24,7 @@ ABSL_FLAG(
     "Container base path for necessi workstation container volume mounts");
 ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
 ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
-ABSL_FLAG(uint16_t, tunnel_port, 50052, "Tunnel gRPC server port");
+ABSL_FLAG(uint16_t, tunnel_port, 50051, "Tunnel gRPC server port");
 ABSL_FLAG(std::string, tunnel_tls_cert, "", "Tunnel server TLS certificate");
 ABSL_FLAG(std::string, tunnel_tls_key, "", "Tunnel server TLS private key");
 ABSL_FLAG(std::string, tunnel_tls_client_ca, "",
