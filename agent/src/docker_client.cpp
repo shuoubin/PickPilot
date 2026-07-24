@@ -308,9 +308,19 @@ void DockerClient::CreateContainer(const CreateContainerRequest &container_info,
     host_config["Binds"] = std::vector<std::string>(
         container_info.volumes().begin(), container_info.volumes().end());
   }
-  host_config["Memory"] = container_info.memory() * kMB;
+  if (container_info.memory() > 0) {
+    host_config["Memory"] = container_info.memory() * kMB;
+  }
   host_config["NetworkMode"] =
       NetworkEnumModeToString(container_info.network());
+  if (!container_info.restart().empty()) {
+    crow::json::wvalue restart_policy;
+    restart_policy["Name"] = container_info.restart();
+    host_config["RestartPolicy"] = std::move(restart_policy);
+  }
+  if (container_info.shm_size() > 0) {
+    host_config["ShmSize"] = container_info.shm_size() * kMB;
+  }
   // 设置NVIDIA GPU支持
   if (container_info.gpus() == "all") {
     crow::json::wvalue device_request;

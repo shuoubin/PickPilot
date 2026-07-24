@@ -40,10 +40,13 @@ message CreateContainerRequest {
   repeated string env = 4;
   repeated string volumes = 5;
   repeated string cpus = 6;
-  int32 memory = 7;
+  int32 memory = 7;  // MB, 0 = 无限制
   string workstation_id = 8;
   NetworkMode network = 9;
   string gpus = 10;
+  string restart =
+      11;  // RestartPolicy.Name，"" "no" "always" "unless-stopped" "on-failure"
+  int32 shm_size = 12;  // MB，0 = 默认64MB
 }
 
 message CreateContainerResponse {
