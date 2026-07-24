@@ -11,8 +11,8 @@
 
 namespace greenseer {
 
-const size_t kKB = 1024U;      // 单位为KB, 1KB=1,024B
-const size_t kMB = kKB * kKB;  // 单位为MB, 1MB=1,024*1,024B
+const int64_t kKB = 1024LL;     // 单位为KB, 1KB=1,024B
+const int64_t kMB = kKB * kKB;  // 单位为MB, 1MB=1,024*1,024B
 
 const std::string kDockerHost = "unix:///var/run/docker.sock";
 const std::string kDockerHostHttp = "http://localhost";

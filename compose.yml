@@ -37,6 +37,7 @@ services:
       - --necessi_container_path=${NECESSI_CONTAINER_PATH:-/workspaces/necessi}
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD}
+      - --necessi_memory_mb=${NECESSI_MEMORY_MB:-10240}
       - --tunnel_port=${TUNNEL_PORT:-50051}
       - --tunnel_tls_cert=${TUNNEL_TLS_CERT:-/app/certs/server.crt}
       - --tunnel_tls_key=${TUNNEL_TLS_KEY:-/app/certs/server.key}
