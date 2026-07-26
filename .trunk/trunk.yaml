@@ -18,7 +18,7 @@ runtimes:
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
 lint:
   enabled:
-    - trivy@0.67.2
+    - trivy@0.72.0
     - checkov@3.2.474
     - hadolint@2.14.0
     - clang-tidy@16.0.3
@@ -55,6 +55,9 @@ lint:
         - "**/build/**" # 忽略编译输出
         - "**/package-lock.json"
         - "**/yarn.lock"
+        - "**/public/**"
+        - "**/bin/**"
+        - .trunk/configs/**
 actions:
   disabled:
     - git-lfs

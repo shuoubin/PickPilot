@@ -99,3 +99,5 @@ node_modules/
 !/scripts/certs/ca.srl
 !/scripts/certs/server.crt
 !/scripts/certs/server.key
+
+.cursor/
