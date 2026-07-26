@@ -1,6 +1,6 @@
 # ⚠️ 修改此文件后，请务必手动在本地执行 docker/(docker compose) build 并 push 推送新镜像，随后手动去 .gitlab-ci.yml 中升级 RUNTIME_VERSION 号
-# trunk-ignore-all(trivy/DS002)
-# trunk-ignore-all(trivy/DS026)
+# trunk-ignore-all(trivy/DS-0002)
+# trunk-ignore-all(trivy/DS-0026)
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
 FROM registry.jihulab.com/yincheng/greenseer/base:dev AS dev

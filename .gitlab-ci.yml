@@ -48,7 +48,11 @@ build-and-check:
     - npm --prefix frontend run build
     - npm --prefix agent-mongodb-sync ci
     - npm --prefix agent-mongodb-sync run build
-    - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
+    # Trivy 0.72+ downloads a policy bundle on first config scan. Trunk runs many
+    # trivy invocations in parallel, which races on that download and corrupts the
+    # shared cache. Warm the bundle with one serial scan, then skip re-downloads.
+    - HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --filter=trivy -j 1 compose.yml
+    - TRIVY_SKIP_POLICY_UPDATE=true HTTPS_PROXY=http://10.0.0.12:7890 ./trunk check --ci --all
   artifacts:
     name: "build-${CI_COMMIT_SHA}"
     paths:
