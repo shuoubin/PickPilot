@@ -69,7 +69,8 @@ export function deriveVip(
   productionCode: string,
   workstationNumber: number,
 ): string {
-  const lastOctet = 10 + Math.floor(((workstationNumber - 1) % 4) / 2);
+  const workstationIndex = workstationNumber - 1;
+  const lastOctet = 10 + Math.floor(workstationIndex / 2);
   return `${productionCode}.${lastOctet}`;
 }
 
