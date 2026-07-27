@@ -19,8 +19,10 @@ export type ServerStatus = (typeof ServerStatus)[keyof typeof ServerStatus];
 export interface ServerInfo {
   id: string;
   name: string;
-  vip: string;
+  vip?: string;
   ip?: string;
+  site_id?: string;
+  site_name?: string;
   status: ServerStatus;
   description?: string;
   disk_total_bytes?: string; // uint64 serialized as string
@@ -38,8 +40,9 @@ export interface GetServerResponse {
 
 export interface CreateServerRequest {
   name: string;
-  vip: string;
   ip: string;
+  site_id: string;
+  site_name?: string;
   description?: string;
 }
 

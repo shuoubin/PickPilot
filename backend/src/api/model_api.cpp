@@ -120,7 +120,7 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
             });
 
   for (const ServerInfo *srv_ptr : sorted) {
-    const auto connection = tunnel_registry_->GetByVip(srv_ptr->vip());
+    const auto connection = tunnel_registry_->GetByIp(srv_ptr->ip());
     if (!connection) {
       AppendPublishServerResult(&response, srv_ptr->id(), false,
                                 "代理节点离线");

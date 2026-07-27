@@ -141,10 +141,17 @@ const ServerLists = ({ servers }: { servers: ServerInfo[] }) => {
       render: (ip: string) => ip || "-",
     },
     {
+      title: "场地名称",
+      dataIndex: "site_name",
+      key: "site_name",
+      render: (siteName: string) => siteName || "-",
+    },
+    {
       title: "VIP",
       dataIndex: "vip",
       key: "vip",
-      render: (vip: string) => vip || "-",
+      render: (vip: string, record: ServerInfo) =>
+        record.status === ServerStatus.ONLINE && vip ? vip : "-",
     },
     {
       title: "状态",

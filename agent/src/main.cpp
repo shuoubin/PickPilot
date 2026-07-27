@@ -45,6 +45,7 @@ ABSL_FLAG(std::string, necessi_models_path, "/data/necessi/models",
           "Root directory for published model files");
 ABSL_FLAG(std::string, debug_vip, "",
           "Override VIP for development; empty reads /run/agent-vip");
+ABSL_FLAG(std::string, agent_ip, "", "Agent node IP reported to backend");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
           "MongoDB connection URI for necessi database");
 
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
   options.reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
   options.reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
   options.debug_vip = absl::GetFlag(FLAGS_debug_vip);
+  options.agent_ip = absl::GetFlag(FLAGS_agent_ip);
   options.necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
   options.disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
   options.disk_check_interval =
