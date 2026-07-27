@@ -2,7 +2,6 @@ import type { Document } from "mongodb";
 
 const COLLECTION_TIMESTAMP_FIELDS: Record<string, string> = {
   grab_data_detail: "current_stamp_str",
-  packages_info_items: "timestamp",
   picture_summary: "timestamp",
 };
 

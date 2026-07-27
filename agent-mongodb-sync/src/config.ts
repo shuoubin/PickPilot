@@ -17,6 +17,12 @@ export interface AppConfig {
   reconnectBaseDelayMs: number;
   reconnectMaxDelayMs: number;
   applyMaxRetries: number;
+  dataCleanEnabled: boolean;
+  dataCleanCollections: string[];
+  dataCleanRetentionDays: number;
+  dataCleanBatchSize: number;
+  dataCleanScheduleHour: number;
+  dataCleanScheduleMinute: number;
 }
 
 function parseBool(value: string | undefined, defaultValue: boolean): boolean {
@@ -59,7 +65,7 @@ function parseSyncMinTimestamp(value: string | undefined): string | undefined {
 
 export function loadConfig(): AppConfig {
   const defaultCollections =
-    "calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info,packages_info_items";
+    "calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info";
 
   return {
     siteId: requireEnv("SITE_ID"),
@@ -73,7 +79,7 @@ export function loadConfig(): AppConfig {
       .filter(Boolean),
     backfillOnStart: parseBool(process.env.BACKFILL_ON_START, true),
     backfillBatchSize: parseIntOrDefault(process.env.BACKFILL_BATCH_SIZE, 1000),
-    syncDeletes: parseBool(process.env.SYNC_DELETES, false),
+    syncDeletes: false, // Hardcoded — local deletes (including DataCleaner) must never propagate to cloud.
     syncMinTimestamp: parseSyncMinTimestamp(process.env.SYNC_MIN_TIMESTAMP),
     resumeTokenPath:
       process.env.RESUME_TOKEN_PATH ??
@@ -89,5 +95,29 @@ export function loadConfig(): AppConfig {
       60000,
     ),
     applyMaxRetries: parseIntOrDefault(process.env.APPLY_MAX_RETRIES, 5),
+    dataCleanEnabled: parseBool(process.env.DATA_CLEAN_ENABLED, true),
+    dataCleanCollections: (
+      process.env.DATA_CLEAN_COLLECTIONS ??
+      "grab_data_detail,picture_summary,packages_info_items"
+    )
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+    dataCleanRetentionDays: parseIntOrDefault(
+      process.env.DATA_CLEAN_RETENTION_DAYS,
+      30,
+    ),
+    dataCleanBatchSize: parseIntOrDefault(
+      process.env.DATA_CLEAN_BATCH_SIZE,
+      1000,
+    ),
+    dataCleanScheduleHour: parseIntOrDefault(
+      process.env.DATA_CLEAN_SCHEDULE_HOUR,
+      3,
+    ),
+    dataCleanScheduleMinute: parseIntOrDefault(
+      process.env.DATA_CLEAN_SCHEDULE_MINUTE,
+      0,
+    ),
   };
 }
