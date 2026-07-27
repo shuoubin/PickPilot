@@ -32,6 +32,39 @@ export function workstationSlot(workstationNumber: number): number {
   return ((workstationNumber - 1) % 4) + 1;
 }
 
+/** 从完整 IPv4 VIP 取前 24 位产线网段，如 10.0.8.10 → 10.0.8 */
+export function deriveProductionCodeFromVip(vip: string): string | null {
+  const parts = vip.trim().split(".");
+  if (parts.length !== 4) {
+    return null;
+  }
+  const isValid = parts.every((part) => {
+    if (!/^\d+$/.test(part)) {
+      return false;
+    }
+    const num = Number(part);
+    return num >= 0 && num <= 255;
+  });
+  if (!isValid) {
+    return null;
+  }
+  return parts.slice(0, 3).join(".");
+}
+
+/** 工位号 1–4 中，推导 VIP 与 serverVip 一致的序号 */
+export function matchingWorkstationNumbers(
+  productionCode: string,
+  serverVip: string,
+): number[] {
+  const matches: number[] = [];
+  for (let n = 1; n <= 4; n++) {
+    if (deriveVip(productionCode, n) === serverVip) {
+      matches.push(n);
+    }
+  }
+  return matches;
+}
+
 export function deriveVip(
   productionCode: string,
   workstationNumber: number,

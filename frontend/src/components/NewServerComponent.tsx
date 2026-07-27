@@ -108,7 +108,7 @@ const NewServerComponent: React.FC = () => {
         icon={<PlusOutlined />}
         loading={mutation.isPending}
       >
-        添加
+        添加服务器
       </Button>
       <Drawer
         title="添加一个服务器"

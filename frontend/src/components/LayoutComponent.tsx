@@ -1,10 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import {
-  CloudSyncOutlined,
-  DesktopOutlined,
-  ProductOutlined,
-} from "@ant-design/icons";
+import { CloudSyncOutlined, DesktopOutlined } from "@ant-design/icons";
 import { Layout, Menu, theme, type MenuProps } from "antd";
 import { Footer } from "antd/es/layout/layout";
 
@@ -51,11 +47,6 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
               key: "1",
               icon: <DesktopOutlined />,
               label: <a href="#server">服务器</a>,
-            },
-            {
-              key: "2",
-              icon: <ProductOutlined />,
-              label: <a href="#workstation">工位</a>,
             },
             {
               key: "3",

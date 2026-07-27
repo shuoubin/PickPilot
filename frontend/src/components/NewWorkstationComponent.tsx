@@ -16,15 +16,21 @@ import {
   Upload,
   message,
   Select,
+  Tooltip,
 } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createWorkstation, getSites } from "../api/MonitorAPI";
 import type { BottomScanPos } from "../types/productionReport";
+import type { ServerInfo } from "../types/server";
+import { ServerStatus } from "../types/server";
 import {
   DEFAULT_MONGO_DB_NAME,
   DEFAULT_MONGO_DB_URL,
   buildCreateWorkstationRequest,
+  deriveProductionCodeFromVip,
+  deriveVip,
   deriveWorkstationFields,
+  matchingWorkstationNumbers,
 } from "../utils/workstationDefaults";
 
 interface NewWorkstationFormValues {
@@ -37,10 +43,62 @@ interface NewWorkstationFormValues {
   config_json?: string;
 }
 
-const NewWorkstationComponent: React.FC = () => {
+interface NewWorkstationComponentProps {
+  server: ServerInfo;
+  existingWorkstationCount?: number;
+}
+
+const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
+  server,
+  existingWorkstationCount = 0,
+}) => {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<NewWorkstationFormValues>();
+
+  const productionCodeFromServer = useMemo(
+    () => (server.vip ? deriveProductionCodeFromVip(server.vip) : null),
+    [server.vip],
+  );
+
+  const validWorkstationNumbers = useMemo(() => {
+    if (!productionCodeFromServer || !server.vip) {
+      return [];
+    }
+    return matchingWorkstationNumbers(productionCodeFromServer, server.vip);
+  }, [productionCodeFromServer, server.vip]);
+
+  const isButtonDisabled =
+    server.status !== ServerStatus.ONLINE ||
+    !server.vip ||
+    existingWorkstationCount >= 4 ||
+    productionCodeFromServer == null ||
+    validWorkstationNumbers.length === 0;
+
+  const disabledReason = useMemo(() => {
+    if (server.status !== ServerStatus.ONLINE) {
+      return "服务器离线，无法获取 VIP";
+    }
+    if (!server.vip) {
+      return "服务器 VIP 未知，请确认 Agent 已连接";
+    }
+    if (existingWorkstationCount >= 4) {
+      return "该服务器下工位已达上限（4 个）";
+    }
+    if (productionCodeFromServer == null) {
+      return "服务器 VIP 格式无效，无法推导产线网段";
+    }
+    if (validWorkstationNumbers.length === 0) {
+      return "无可用工位号与服务器 VIP 匹配";
+    }
+    return undefined;
+  }, [
+    server.status,
+    server.vip,
+    existingWorkstationCount,
+    productionCodeFromServer,
+    validWorkstationNumbers.length,
+  ]);
 
   const siteId = Form.useWatch("site_id", form);
   const productionCode = Form.useWatch("production_code", form);
@@ -66,8 +124,14 @@ const NewWorkstationComponent: React.FC = () => {
 
   const selectedSiteName = useMemo(() => {
     const match = siteOptions.find((opt) => opt.value === siteId);
-    return match?.site_name ?? "";
-  }, [siteId, siteOptions]);
+    if (match?.site_name) {
+      return match.site_name;
+    }
+    if (siteId && server.site_id === siteId && server.site_name) {
+      return server.site_name;
+    }
+    return "";
+  }, [siteId, siteOptions, server.site_id, server.site_name]);
 
   const derived = useMemo(() => {
     if (
@@ -109,6 +173,14 @@ const NewWorkstationComponent: React.FC = () => {
   });
 
   const showDrawer = () => {
+    const defaultNumber = validWorkstationNumbers[0] ?? 1;
+    form.setFieldsValue({
+      site_id: server.site_id,
+      production_code: productionCodeFromServer ?? undefined,
+      workstation_number: defaultNumber,
+      mongo_db_url: DEFAULT_MONGO_DB_URL,
+      bottom_scan_pos: "TAIL",
+    });
     setOpen(true);
   };
 
@@ -121,6 +193,18 @@ const NewWorkstationComponent: React.FC = () => {
       const values = await form.validateFields();
       if (!selectedSiteName) {
         message.error("请选择场地");
+        return;
+      }
+      if (!server.vip) {
+        message.error("服务器 VIP 未知，无法创建工位");
+        return;
+      }
+      const derivedVip = deriveVip(
+        values.production_code,
+        values.workstation_number,
+      );
+      if (derivedVip !== server.vip) {
+        message.error("该工位号对应的 VIP 与服务器不匹配");
         return;
       }
       const req = buildCreateWorkstationRequest({
@@ -149,18 +233,28 @@ const NewWorkstationComponent: React.FC = () => {
     return false;
   };
 
+  const addButton = (
+    <Button
+      type="link"
+      size="small"
+      onClick={showDrawer}
+      icon={<PlusOutlined />}
+      loading={mutation.isPending}
+      disabled={isButtonDisabled}
+    >
+      添加工位
+    </Button>
+  );
+
   return (
     <>
-      <Button
-        type="primary"
-        onClick={showDrawer}
-        icon={<PlusOutlined />}
-        loading={mutation.isPending}
-      >
-        添加
-      </Button>
+      {disabledReason ? (
+        <Tooltip title={disabledReason}>{addButton}</Tooltip>
+      ) : (
+        addButton
+      )}
       <Drawer
-        title="添加一个工位"
+        title={`为 ${server.name} 添加工位`}
         size="large"
         onClose={onClose}
         open={open}
@@ -192,15 +286,7 @@ const NewWorkstationComponent: React.FC = () => {
           ) : null
         }
       >
-        <Form
-          form={form}
-          layout="vertical"
-          initialValues={{
-            workstation_number: 1,
-            mongo_db_url: DEFAULT_MONGO_DB_URL,
-            bottom_scan_pos: "TAIL",
-          }}
-        >
+        <Form form={form} layout="vertical">
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item
@@ -214,22 +300,17 @@ const NewWorkstationComponent: React.FC = () => {
                   loading={sitesLoading}
                   placeholder="请选择场地"
                   options={siteOptions}
+                  disabled={Boolean(server.site_id)}
                 />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="production_code"
-                label="产线网段 (production_code)"
-                rules={[
-                  { required: true, message: "请输入产线网段" },
-                  {
-                    pattern: /^\d{1,3}\.\d{1,3}\.\d{1,3}$/,
-                    message: "格式如 10.0.8",
-                  },
-                ]}
+                label="产线网段（由服务器 VIP 自动推导）"
+                rules={[{ required: true, message: "产线网段无效" }]}
               >
-                <Input placeholder="例如 10.0.8" />
+                <Input disabled placeholder="由服务器 VIP 自动推导" />
               </Form.Item>
             </Col>
           </Row>
@@ -240,7 +321,7 @@ const NewWorkstationComponent: React.FC = () => {
                 label="工位号"
                 rules={[{ required: true, message: "请输入工位号" }]}
               >
-                <InputNumber min={1} max={16} style={{ width: "100%" }} />
+                <InputNumber min={1} max={4} style={{ width: "100%" }} />
               </Form.Item>
             </Col>
             <Col span={12}>

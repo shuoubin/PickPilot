@@ -1,4 +1,4 @@
-import type { ContainerInfo } from "./container";
+import type { ContainerInfo, ContainerStatus } from "./container";
 import type { BottomScanPos } from "./productionReport";
 
 export interface WorkstationInfo {
@@ -11,6 +11,11 @@ export interface WorkstationInfo {
   container?: ContainerInfo;
   description?: string;
   bottom_scan_pos?: BottomScanPos;
+}
+
+export interface WorkstationDisplayInfo extends WorkstationInfo {
+  imageVersion?: string;
+  status?: ContainerStatus;
 }
 
 export interface Param {
