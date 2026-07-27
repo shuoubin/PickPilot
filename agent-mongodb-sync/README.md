@@ -4,14 +4,13 @@ MongoDB Change Streams sync agent for greenseer. Each site runs one instance tha
 
 ## Synced collections
 
-| Collection            | Strategy                                                               |
-| --------------------- | ---------------------------------------------------------------------- |
-| `calibration_data`    | Replace by `_id` (source `_id` preserved on target)                    |
-| `grab_data_detail`    | Replace by `_id` (source `_id` preserved on target)                    |
-| `picture_summary`     | Replace by `_id` (source `_id` preserved on target)                    |
-| `params_manager`      | Replace by `_id` (source `_id` preserved on target)                    |
-| `workstation_info`    | Replace by `_id` (source `_id` preserved on target)                    |
-| `packages_info_items` | Replace by `_id`; fields: `workstation_id`, `timestamp`, `id`, `label` |
+| Collection         | Strategy                                            |
+| ------------------ | --------------------------------------------------- |
+| `calibration_data` | Replace by `_id` (source `_id` preserved on target) |
+| `grab_data_detail` | Replace by `_id` (source `_id` preserved on target) |
+| `picture_summary`  | Replace by `_id` (source `_id` preserved on target) |
+| `params_manager`   | Replace by `_id` (source `_id` preserved on target) |
+| `workstation_info` | Replace by `_id` (source `_id` preserved on target) |
 
 On startup the agent verifies the default `_id` index exists on each target
 collection (MongoDB creates it automatically; the check is idempotent).
@@ -24,11 +23,10 @@ to avoid duplicates.
 
 When `SYNC_MIN_TIMESTAMP` is set (format `YYYY-MM-DD_HH:MM:SS.mmm`), only documents with a timestamp **greater than or equal to** that value are synced for:
 
-| Collection            | Timestamp field     |
-| --------------------- | ------------------- |
-| `grab_data_detail`    | `current_stamp_str` |
-| `packages_info_items` | `timestamp`         |
-| `picture_summary`     | `timestamp`         |
+| Collection         | Timestamp field     |
+| ------------------ | ------------------- |
+| `grab_data_detail` | `current_stamp_str` |
+| `picture_summary`  | `timestamp`         |
 
 Documents missing the timestamp field are skipped. Other collections are unaffected. When unset, all documents sync as before.
 
@@ -64,6 +62,35 @@ See root [`.env.example`](../.env.example) for all variables. Required:
 Optional:
 
 - `SYNC_MIN_TIMESTAMP` — minimum document timestamp for filtered collections (see table above)
+- `DATA_CLEAN_ENABLED` — enable periodic data cleaning (default `true`)
+- `DATA_CLEAN_COLLECTIONS` — collections to clean (default `grab_data_detail,picture_summary,packages_info_items`)
+- `DATA_CLEAN_RETENTION_DAYS` — delete documents older than N days (default `30`)
+- `DATA_CLEAN_BATCH_SIZE` — documents per delete batch (default `1000`)
+- `DATA_CLEAN_SCHEDULE_HOUR` — hour of day to run (default `3`, i.e. 03:00)
+- `DATA_CLEAN_SCHEDULE_MINUTE` — minute of hour to run (default `0`)
+
+## Data cleaning
+
+The agent includes a periodic data cleaner that removes old documents from
+the **source** (local) database to keep its size under control. This runs
+independently of the sync process.
+
+| Collection            | Timestamp field     | Retention |
+| --------------------- | ------------------- | --------- |
+| `grab_data_detail`    | `current_stamp_str` | 30 days   |
+| `picture_summary`     | `timestamp`         | 30 days   |
+| `packages_info_items` | `timestamp`         | 30 days   |
+
+The cleaner runs once daily (default 03:00). Each run:
+
+1. Computes a cutoff timestamp (`now − retentionDays`).
+2. Scans each configured collection for documents whose timestamp field is
+   **strictly less than** the cutoff (`$lt`).
+3. Deletes matching documents in configurable batch sizes (default 1000).
+
+Documents missing the timestamp field are **not** deleted.
+
+Set `DATA_CLEAN_ENABLED=false` to disable cleaning entirely.
 
 ## Local development
 
@@ -133,6 +160,12 @@ Health endpoints:
 
 Resume tokens are stored at `/var/lib/agent-mongodb-sync/resume-tokens.json` (persisted via Docker volume `sync-state`). If the oplog window is exceeded, the agent clears the token and runs a full backfill automatically.
 
-## Conflict notes
+## Delete handling
 
-- Deletes are ignored unless `SYNC_DELETES=true`.
+Source-side document deletions (whether manual or performed by the built-in
+DataCleaner) are **never** synced to the cloud. This is hardcoded to protect
+cloud data integrity — the cloud retains a complete historical record even as
+the local database prunes old documents.
+
+The `syncDeletes` flag is fixed to `false` and cannot be changed via
+environment variables.

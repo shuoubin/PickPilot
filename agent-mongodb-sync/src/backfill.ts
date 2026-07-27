@@ -2,7 +2,7 @@ import type { Document, MongoClient, Timestamp } from "mongodb";
 
 import type { AppConfig } from "./config.js";
 import type { TargetApplier } from "./applier.js";
-import type { CollectionHandler, SyncMetadata } from "./handlers/index.js";
+import type { CollectionHandler, SyncMetadata } from "./handlers/types.js";
 import type { Logger } from "./logger.js";
 import type { ResumeTokenStore } from "./resume-token.js";
 import { getBackfillFilter } from "./timestamp-filter.js";

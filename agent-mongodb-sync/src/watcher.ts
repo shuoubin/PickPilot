@@ -10,13 +10,10 @@ import type {
 import type { AppConfig } from "./config.js";
 import type { TargetApplier } from "./applier.js";
 import { captureClusterTime, runBackfill } from "./backfill.js";
-import {
-  createCollectionHandler,
-  type CollectionHandler,
-  type SyncMetadata,
-} from "./handlers/index.js";
+import { type CollectionHandler, type SyncMetadata } from "./handlers/types.js";
 import type { Logger } from "./logger.js";
 import type { ResumeTokenStore } from "./resume-token.js";
+import { createDefaultHandler } from "./handlers/default.js";
 
 export type StreamStatus = "starting" | "connected" | "reconnecting" | "error";
 
@@ -141,7 +138,7 @@ export class ChangeStreamWatcher {
     collectionName: string,
     signal: AbortSignal,
   ): Promise<void> {
-    const handler = createCollectionHandler(collectionName, this.config);
+    const handler = createDefaultHandler(collectionName, this.config);
     const collection = this.sourceClient
       .db(this.config.sourceDbName)
       .collection<Document>(collectionName);

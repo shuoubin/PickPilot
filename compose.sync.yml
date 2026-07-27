@@ -19,14 +19,19 @@ services:
       - TARGET_MONGO_URI=${TARGET_MONGO_URI:-mongodb://mongo-b:27017/?replicaSet=rs0&directConnection=true}
       - SOURCE_DB_NAME=${SOURCE_DB_NAME:-necessi}
       - TARGET_DB_NAME=${TARGET_DB_NAME:-necessi}
-      - SYNC_COLLECTIONS=${SYNC_COLLECTIONS:-calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info,packages_info_items}
+      - SYNC_COLLECTIONS=${SYNC_COLLECTIONS:-calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info}
       - BACKFILL_ON_START=${BACKFILL_ON_START:-true}
       - BACKFILL_BATCH_SIZE=${BACKFILL_BATCH_SIZE:-1000}
-      - SYNC_DELETES=${SYNC_DELETES:-false}
       - SYNC_MIN_TIMESTAMP=${SYNC_MIN_TIMESTAMP:-}
       - RESUME_TOKEN_PATH=/var/lib/agent-mongodb-sync/resume-tokens.json
       - HEALTH_PORT=${SYNC_AGENT_HEALTH_PORT:-8082}
       - LOG_LEVEL=${SYNC_AGENT_LOG_LEVEL:-info}
+      - DATA_CLEAN_ENABLED=${DATA_CLEAN_ENABLED:-true}
+      - DATA_CLEAN_COLLECTIONS=${DATA_CLEAN_COLLECTIONS:-grab_data_detail,picture_summary,packages_info_items}
+      - DATA_CLEAN_RETENTION_DAYS=${DATA_CLEAN_RETENTION_DAYS:-30}
+      - DATA_CLEAN_BATCH_SIZE=${DATA_CLEAN_BATCH_SIZE:-1000}
+      - DATA_CLEAN_SCHEDULE_HOUR=${DATA_CLEAN_SCHEDULE_HOUR:-3}
+      - DATA_CLEAN_SCHEDULE_MINUTE=${DATA_CLEAN_SCHEDULE_MINUTE:-0}
     ports:
       - "${SYNC_AGENT_HOST_PORT:-8082}:${SYNC_AGENT_HEALTH_PORT:-8082}"
     volumes:

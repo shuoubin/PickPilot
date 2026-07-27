@@ -3,6 +3,7 @@ import { MongoClient } from "mongodb";
 import { TargetApplier } from "./applier.js";
 import { verifyReplicaSet } from "./backfill.js";
 import { loadConfig } from "./config.js";
+import { DataCleaner } from "./data-cleaner.js";
 import { startHealthServer } from "./health.js";
 import { createLogger } from "./logger.js";
 import { ResumeTokenStore } from "./resume-token.js";
@@ -50,8 +51,24 @@ async function main(): Promise<void> {
 
   const healthServer = startHealthServer({ config, watcher, logger });
 
+  const dataCleaner = new DataCleaner(
+    sourceClient,
+    {
+      enabled: config.dataCleanEnabled,
+      sourceDbName: config.sourceDbName,
+      collections: config.dataCleanCollections,
+      retentionDays: config.dataCleanRetentionDays,
+      batchSize: config.dataCleanBatchSize,
+      scheduleHour: config.dataCleanScheduleHour,
+      scheduleMinute: config.dataCleanScheduleMinute,
+    },
+    logger,
+  );
+  dataCleaner.start();
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutting down");
+    dataCleaner.stop();
     await watcher.stop();
     healthServer.close();
     await sourceClient.close();
