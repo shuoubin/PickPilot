@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MonitorContext, type MonitorContextValue } from "./MonitorContext";
 import type { ServerInfo } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
+import { getSites } from "../api/MonitorAPI";
 
 export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -29,8 +30,23 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
     refetchIntervalInBackground: false,
   });
 
+  const { data: sitesData } = useQuery({
+    queryKey: ["sites"],
+    queryFn: getSites,
+  });
+
   const value: MonitorContextValue = useMemo(() => {
-    const servers = (serverData?.servers ?? []) as ServerInfo[];
+    const siteNameById = new Map(
+      (sitesData?.sites ?? []).map((site) => [site.id, site.site_name]),
+    );
+    const servers = ((serverData?.servers ?? []) as ServerInfo[]).map(
+      (server) => ({
+        ...server,
+        site_name: server.site_id
+          ? (siteNameById.get(server.site_id) ?? server.site_name)
+          : server.site_name,
+      }),
+    );
     const workstations = (
       (workstationData?.workstations ?? []) as WorkstationInfo[]
     )
@@ -48,6 +64,7 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [
     serverData,
+    sitesData,
     workstationData,
     isServerPending,
     isWorkstationPending,

@@ -77,15 +77,21 @@ grpc::Status TunnelServer::Connect(
     LOG(WARNING) << "Client rejected: empty vip";
     return grpc::Status(grpc::StatusCode::CANCELLED, "expected valid vip");
   }
+  if (first_health.ip().empty()) {
+    LOG(WARNING) << "Client rejected: empty ip";
+    return grpc::Status(grpc::StatusCode::CANCELLED, "expected valid ip");
+  }
 
   const auto connection =
       std::make_shared<TunnelConnection>(stream, first_health);
 
-  if (!registry_->Register(first_health.vip(), connection)) {
-    LOG(WARNING) << "Client rejected: vip already connected";
-    return grpc::Status(grpc::StatusCode::CANCELLED, "vip already connected");
+  if (!registry_->Register(first_health.ip(), first_health.vip(), connection)) {
+    LOG(WARNING) << "Client rejected: ip or vip already connected";
+    return grpc::Status(grpc::StatusCode::CANCELLED,
+                        "ip or vip already connected");
   }
-  LOG(INFO) << "Client connected: vip=" << first_health.vip();
+  LOG(INFO) << "Client connected: ip=" << first_health.ip()
+            << " vip=" << first_health.vip();
 
   while (stream->Read(&msg)) {
     if (!connection->Dispatch(msg, this)) {
@@ -93,8 +99,9 @@ grpc::Status TunnelServer::Connect(
     }
   }
 
-  LOG(INFO) << "Client disconnected: vip="
-            << connection->CurrentHealthInfo().vip();
+  LOG(INFO) << "Client disconnected: ip="
+            << connection->CurrentHealthInfo().ip()
+            << " vip=" << connection->CurrentHealthInfo().vip();
   connection->Shutdown();
   registry_->Unregister(connection);
   return grpc::Status::OK;

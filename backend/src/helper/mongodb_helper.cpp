@@ -6,6 +6,7 @@
 #include "absl/log/log.h"
 #include "container.pb.h"
 #include "mongocxx/options/find.hpp"
+#include "mongocxx/options/index.hpp"
 #include "mongocxx/pipeline.hpp"
 
 using bsoncxx::builder::basic::array;
@@ -53,8 +54,8 @@ constexpr std::string_view kKeyServerName = "name";
 constexpr std::string_view kKeyServerDiskThresholdPercent =
     "disk_threshold_percent";
 constexpr std::string_view kKeyServerDescription = "description";
-constexpr std::string_view kKeyServerVip = "vip";
 constexpr std::string_view kKeyServerIp = "ip";
+constexpr std::string_view kKeyServerSiteId = "site_id";
 
 constexpr std::string_view kKeySiteCustomerId = "customer_id";
 constexpr std::string_view kKeySiteCountry = "country";
@@ -163,8 +164,12 @@ MongodbHelper::MongodbHelper(const std::string &uri)
     collection.create_index(
         make_document(kvp(kKeyWorkstationId, 1), kvp(kKeyUpdateTime, -1)));
     collection.create_index(make_document(kvp(kKeyUpdateTime, -1)));
+
+    auto server_collection = (*client)[kDbNecessi][kClServerInfo];
+    server_collection.create_index(make_document(kvp(kKeyServerIp, 1)),
+                                   mongocxx::options::index{}.unique(true));
   } catch (const std::exception &e) {
-    LOG(ERROR) << "创建镜像更新记录索引失败: " << e.what();
+    LOG(ERROR) << "创建索引失败: " << e.what();
   }
 }
 
@@ -179,11 +184,18 @@ bool MongodbHelper::ListServers(GetServerResponse &response) {
       auto *server = response.add_servers();
       server->set_id(doc[kKeyId].get_oid().value.to_string());
       server->set_name(doc[kKeyServerName].get_string());
-      server->set_vip(doc[kKeyServerVip].get_string().value);
       server->set_ip(doc[kKeyServerIp].get_string().value);
       server->set_disk_threshold_percent(
           GetServerDiskThresholdFromDocument(doc));
-      auto iter = doc.find(kKeyServerDescription);
+      auto iter = doc.find(kKeyServerSiteId);
+      if (iter != doc.end()) {
+        server->set_site_id(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteName);
+      if (iter != doc.end()) {
+        server->set_site_name(iter->get_string().value);
+      }
+      iter = doc.find(kKeyServerDescription);
       if (iter != doc.end()) {
         server->set_description(iter->get_string());
       }
@@ -204,10 +216,13 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
 
     document to_insert{};
     to_insert.append(kvp(kKeyServerName, request.name()));
-    to_insert.append(kvp(kKeyServerVip, request.vip()));
     to_insert.append(kvp(kKeyServerIp, request.ip()));
+    to_insert.append(kvp(kKeyServerSiteId, request.site_id()));
     to_insert.append(
         kvp(kKeyServerDiskThresholdPercent, kDefaultDiskThresholdPercent));
+    if (!request.site_name().empty()) {
+      to_insert.append(kvp(kKeySiteName, request.site_name()));
+    }
     if (request.has_description()) {
       to_insert.append(kvp(kKeyServerDescription, request.description()));
     }
@@ -225,22 +240,6 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
   }
 }
 
-bool MongodbHelper::UpdateServerVip(const ServerVipUpdate &update) {
-  try {
-    auto client = pool_.acquire();
-    auto db_necessi = (*client)[kDbNecessi];
-    auto cl_server_info = db_necessi[kClServerInfo];
-    auto filter = make_document(kvp(kKeyId, bsoncxx::oid(update.server_id)));
-    auto update_doc = make_document(
-        kvp("$set", make_document(kvp(kKeyServerVip, update.vip))));
-    auto result = cl_server_info.update_one(filter.view(), update_doc.view());
-    return result.has_value();
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "更新服务器VIP失败: " << e.what();
-    return false;
-  }
-}
-
 bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
   try {
     auto client = pool_.acquire();
@@ -254,11 +253,18 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     const auto doc_view = doc->view();
     out.set_id(server_id);
     out.set_name(doc_view[kKeyServerName].get_string().value);
-    out.set_vip(doc_view[kKeyServerVip].get_string().value);
     out.set_ip(doc_view[kKeyServerIp].get_string().value);
     out.set_disk_threshold_percent(
         GetServerDiskThresholdFromDocument(doc_view));
-    auto iter = doc_view.find(kKeyServerDescription);
+    auto iter = doc_view.find(kKeyServerSiteId);
+    if (iter != doc_view.end()) {
+      out.set_site_id(iter->get_string().value);
+    }
+    iter = doc_view.find(kKeySiteName);
+    if (iter != doc_view.end()) {
+      out.set_site_name(iter->get_string().value);
+    }
+    iter = doc_view.find(kKeyServerDescription);
     if (iter != doc_view.end()) {
       out.set_description(iter->get_string().value);
     }

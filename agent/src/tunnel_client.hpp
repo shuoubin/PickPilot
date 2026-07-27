@@ -31,6 +31,7 @@ struct TunnelClientOptions {
   int reconnect_initial_ms;
   int reconnect_max_ms;
   std::string debug_vip;
+  std::string agent_ip;
 
   std::string necessi_data_path;
   double disk_threshold;

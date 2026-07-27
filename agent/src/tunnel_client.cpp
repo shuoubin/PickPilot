@@ -178,13 +178,19 @@ void TunnelClient::ConnectToServer() {
     FinishStream();
     return;
   }
+  if (reg_msg.register_().health_check().ip().empty()) {
+    LOG(ERROR) << "Agent IP is required (--agent_ip)";
+    FinishStream();
+    return;
+  }
   if (!Send(reg_msg)) {
     LOG(ERROR) << "Failed to send Register message";
     FinishStream();
     return;
   }
-  LOG(INFO) << "Tunnel connected, registered vip="
-            << reg_msg.register_().health_check().vip();
+  LOG(INFO) << "Tunnel connected, registered ip="
+            << reg_msg.register_().health_check().ip()
+            << " vip=" << reg_msg.register_().health_check().vip();
 
   heartbeat_running_.store(true);
   std::thread heartbeat_thread([this] { HeartbeatLoop(); });
@@ -244,6 +250,9 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &health) {
   const std::optional<std::string> vip = ResolveVip();
   if (vip.has_value()) {
     health.set_vip(vip.value());
+  }
+  if (!options_.agent_ip.empty()) {
+    health.set_ip(options_.agent_ip);
   }
 
   const DiskUsageCollector disk_usage_collector;

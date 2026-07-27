@@ -15,6 +15,7 @@ message HealthCheckRequest {
   optional double cpu_usage_percent = 5;
   optional uint64 memory_total_bytes = 6;
   optional uint64 memory_used_bytes = 7;
+  string ip = 8;
 }
 
 message ListContainerStateResponse {

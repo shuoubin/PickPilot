@@ -1,9 +1,18 @@
 "use client";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { PlusOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Form, Input, Space, message } from "antd";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createServer } from "../api/MonitorAPI";
+import {
+  Alert,
+  Button,
+  Drawer,
+  Form,
+  Input,
+  Select,
+  Space,
+  message,
+} from "antd";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createServer, getSites } from "../api/MonitorAPI";
 import type { CreateServerRequest } from "../types/server";
 
 const validateIpv4 = (_: unknown, value: string | undefined) => {
@@ -34,6 +43,8 @@ const NewServerComponent: React.FC = () => {
     mutationFn: createServer,
     onSuccess: () => {
       message.success("创建服务器成功");
+      setOpen(false);
+      form.resetFields();
     },
     onError: (error) => {
       console.error("创建服务器失败:", error);
@@ -41,6 +52,22 @@ const NewServerComponent: React.FC = () => {
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["serverData"] }),
   });
+
+  const { data: sitesData, isLoading: sitesLoading } = useQuery({
+    queryKey: ["sites"],
+    queryFn: getSites,
+    enabled: open,
+  });
+
+  const siteOptions = useMemo(
+    () =>
+      (sitesData?.sites ?? []).map((site) => ({
+        value: site.id,
+        label: `${site.site_name} (${site.region || site.country || site.customer_id})`,
+        site_name: site.site_name,
+      })),
+    [sitesData],
+  );
 
   const showDrawer = () => {
     setOpen(true);
@@ -53,11 +80,17 @@ const NewServerComponent: React.FC = () => {
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
+      const selectedSite = siteOptions.find(
+        (opt) => opt.value === values.site_id,
+      );
       const req: CreateServerRequest = {
         name: values.name,
-        vip: values.vip,
         ip: values.ip,
+        site_id: values.site_id,
       };
+      if (selectedSite?.site_name) {
+        req.site_name = selectedSite.site_name;
+      }
       if (values.description) {
         req.description = values.description;
       }
@@ -127,14 +160,17 @@ const NewServerComponent: React.FC = () => {
             <Input placeholder="请输入IP地址" />
           </Form.Item>
           <Form.Item
-            name="vip"
-            label="VIP"
-            rules={[
-              { required: true, message: "请输入VIP地址" },
-              { validator: validateIpv4 },
-            ]}
+            name="site_id"
+            label="场地"
+            rules={[{ required: true, message: "请选择场地" }]}
           >
-            <Input placeholder="请输入VIP地址" />
+            <Select
+              placeholder="请选择场地"
+              loading={sitesLoading}
+              options={siteOptions}
+              showSearch
+              optionFilterProp="label"
+            />
           </Form.Item>
           <Form.Item name="description" label="描述">
             <Input placeholder="请输入服务器描述（可选）" />

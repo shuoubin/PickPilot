@@ -11,30 +11,59 @@ TunnelRegistry::TunnelRegistry(MongodbHelper *mongodb,
     : mongodb_(mongodb),
       offline_threshold_(std::chrono::seconds(agent_offline_seconds)) {}
 
-bool TunnelRegistry::Register(const std::string &vip,
-                              std::shared_ptr<TunnelConnection> connection) {
+bool TunnelRegistry::RejectIfAlive(
+    const std::string &key,
+    const std::unordered_map<std::string, std::weak_ptr<TunnelConnection>>
+        &index,
+    const char *label) {
   std::shared_ptr<TunnelConnection> existing_conn;
   {
     const std::lock_guard lock(lock_);
-    const auto existing = vip_to_connection_.find(vip);
-    if (existing != vip_to_connection_.end()) {
+    const auto existing = index.find(key);
+    if (existing != index.end()) {
       existing_conn = existing->second.lock();
     }
   }
   if (existing_conn) {
     if (existing_conn->IsAlive(offline_threshold_)) {
-      LOG(WARNING) << "tunnel connection for vip=" << vip << " is alive";
-      return false;
+      LOG(WARNING) << "tunnel connection for " << label << "=" << key
+                   << " is alive";
+      return true;
     }
     existing_conn->Shutdown();
   }
+  return false;
+}
+
+bool TunnelRegistry::Register(const std::string &host_ip,
+                              const std::string &vip,
+                              std::shared_ptr<TunnelConnection> connection) {
+  if (RejectIfAlive(host_ip, ip_to_connection_, "ip")) {
+    return false;
+  }
+  if (RejectIfAlive(vip, vip_to_connection_, "vip")) {
+    return false;
+  }
   const std::lock_guard lock(lock_);
+  ip_to_connection_[host_ip] = connection;
   vip_to_connection_[vip] = connection;
   return true;
 }
 
 void TunnelRegistry::Unregister(std::shared_ptr<TunnelConnection> connection) {
   const std::lock_guard lock(lock_);
+  for (auto it = ip_to_connection_.begin(); it != ip_to_connection_.end();) {
+    const auto conn = it->second.lock();
+    if (conn) {
+      if (conn.get() == connection.get()) {
+        it = ip_to_connection_.erase(it);
+      } else {
+        ++it;
+      }
+    } else {
+      it = ip_to_connection_.erase(it);
+    }
+  }
   for (auto it = vip_to_connection_.begin(); it != vip_to_connection_.end();) {
     const auto conn = it->second.lock();
     if (conn) {
@@ -74,12 +103,42 @@ void TunnelRegistry::UpdateVip(const std::string &old_vip,
   vip_to_connection_[new_vip] = connection;
 }
 
+void TunnelRegistry::UpdateIp(const std::string &old_ip,
+                              const std::string &new_ip,
+                              std::shared_ptr<TunnelConnection> connection) {
+  if (old_ip == new_ip) {
+    return;
+  }
+  const std::lock_guard lock(lock_);
+  if (!old_ip.empty()) {
+    ip_to_connection_.erase(old_ip);
+  }
+  ip_to_connection_[new_ip] = connection;
+}
+
 std::shared_ptr<TunnelConnection> TunnelRegistry::ResolveConnection(
     const std::shared_ptr<TunnelConnection> &connection) const {
   if (connection && connection->IsAlive(offline_threshold_)) {
     return connection;
   }
   return nullptr;
+}
+
+std::shared_ptr<TunnelConnection> TunnelRegistry::GetByIp(
+    const std::string &host_ip) {
+  if (host_ip.empty()) {
+    return nullptr;
+  }
+  std::shared_ptr<TunnelConnection> conn;
+  {
+    const std::lock_guard lock(lock_);
+    const auto iter = ip_to_connection_.find(host_ip);
+    if (iter == ip_to_connection_.end()) {
+      return nullptr;
+    }
+    conn = iter->second.lock();
+  }
+  return ResolveConnection(conn);
 }
 
 std::shared_ptr<TunnelConnection> TunnelRegistry::GetByVip(

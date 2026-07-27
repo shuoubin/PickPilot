@@ -14,7 +14,7 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
 
   for (int i = 0; i < res.servers_size(); ++i) {
     auto *server = res.mutable_servers(i);
-    const auto connection = tunnel_registry_->GetByVip(server->vip());
+    const auto connection = tunnel_registry_->GetByIp(server->ip());
     if (!connection) {
       server->set_status(ServerState::SERVER_STATE_OFFLINE);
       continue;
@@ -86,12 +86,7 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
     }
 
     if (!health_info.vip().empty()) {
-      const std::string stored_vip = server->vip();
       server->set_vip(health_info.vip());
-      if (stored_vip != health_info.vip()) {
-        mongodb_helper_->UpdateServerVip(
-            ServerVipUpdate{server->id(), health_info.vip()});
-      }
     }
   }
   return crow::status::OK;
@@ -126,7 +121,7 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
 
   UpdateDiskThresholdResult threshold_result;
   bool update_ok = false;
-  const auto connection = tunnel_registry_->GetByVip(server_info.vip());
+  const auto connection = tunnel_registry_->GetByIp(server_info.ip());
   if (connection) {
     auto result = connection->UpdateDiskThreshold(threshold_request);
     if (result) {
@@ -165,6 +160,10 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
                                          CreateServerResponse &res) {
   if (req.ip().empty()) {
     res.set_message("创建服务器时必须提供有效的ip");
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.site_id().empty()) {
+    res.set_message("创建服务器时必须选择场地");
     return crow::status::BAD_REQUEST;
   }
   if (!mongodb_helper_->CreateServer(req, res)) {
