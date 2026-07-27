@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   message,
-  Skeleton,
   Table,
   Button,
   Space,
@@ -13,12 +12,14 @@ import {
   Collapse,
   Popconfirm,
   Tooltip,
+  Empty,
 } from "antd";
-import type { TableColumnsType } from "antd";
-import type { WorkstationInfo } from "../types/workstation";
-import NewWorkstationComponent from "./NewWorkstationComponent";
+import type { TableColumnsType, TableProps } from "antd";
+import type {
+  WorkstationDisplayInfo,
+  WorkstationInfo,
+} from "../types/workstation";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
-import { ProductionExportSection } from "./production-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteContainer,
@@ -30,17 +31,11 @@ import {
   stopContainer,
   updateNecessi,
 } from "../api/MonitorAPI";
-import { useMonitor } from "../context/MonitorContext";
 import {
   ContainerStatus,
   ConvertToContainerStatus,
   type ContainerInfo,
 } from "../types/container";
-
-interface WorkstationDisplayInfo extends WorkstationInfo {
-  imageVersion?: string;
-  status?: ContainerStatus;
-}
 
 const getContainerIdentifier = (container: ContainerInfo): string =>
   container.name || container.id;
@@ -90,67 +85,22 @@ const parseVersionOption = (
   return null;
 };
 
-const WorkstationComponent: React.FC = () => {
-  const {
-    workstations: rawWorkstations,
-    isWorkstationPending: isPending,
-    workstationError: error,
-  } = useMonitor();
+interface WorkstationTableProps {
+  workstations: WorkstationDisplayInfo[];
+  selectedIds?: string[];
+  onSelectionChange?: (ids: string[]) => void;
+  size?: TableProps<WorkstationDisplayInfo>["size"];
+  showEmpty?: boolean;
+}
 
-  const [selectedWorkstationIds, setSelectedWorkstationIds] = useState<
-    string[]
-  >([]);
-
-  const workstations: WorkstationDisplayInfo[] = useMemo(
-    () =>
-      rawWorkstations.map((w) => ({
-        ...w,
-        imageVersion: w.container?.image ?? "",
-        status: w.container?.status ?? ContainerStatus.UNSPECIFIED,
-      })),
-    [rawWorkstations],
-  );
-
-  if (isPending) {
-    return <Skeleton active />;
-  }
-
-  if (error) {
-    return (
-      <Alert
-        message={"获取工位信息失败" + error.message}
-        type="error"
-        showIcon
-      />
-    );
-  }
-
-  return (
-    <>
-      <ProductionExportSection
-        workstations={workstations}
-        selectedWorkstationIds={selectedWorkstationIds}
-      />
-      <WorkstationLists
-        workstations={workstations}
-        selectedIds={selectedWorkstationIds}
-        onSelectionChange={setSelectedWorkstationIds}
-      />
-      <NewWorkstationComponent />
-    </>
-  );
-};
-
-const WorkstationLists = ({
+const WorkstationTable: React.FC<WorkstationTableProps> = ({
   workstations,
   selectedIds,
   onSelectionChange,
-}: {
-  workstations: WorkstationDisplayInfo[];
-  selectedIds: string[];
-  onSelectionChange: (ids: string[]) => void;
+  size,
+  showEmpty = true,
 }) => {
-  const WorksationColumns: TableColumnsType<WorkstationDisplayInfo> = [
+  const columns: TableColumnsType<WorkstationDisplayInfo> = [
     {
       title: "名称",
       dataIndex: "name",
@@ -190,15 +140,27 @@ const WorkstationLists = ({
     { title: "描述", dataIndex: "description", key: "description" },
   ];
 
+  if (workstations.length === 0 && showEmpty) {
+    return (
+      <Empty description="暂无工位" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+    );
+  }
+
   return (
     <Table<WorkstationDisplayInfo>
       rowKey={(e: WorkstationDisplayInfo) => e.id}
-      columns={WorksationColumns}
+      columns={columns}
       dataSource={workstations}
-      rowSelection={{
-        selectedRowKeys: selectedIds,
-        onChange: (keys) => onSelectionChange(keys as string[]),
-      }}
+      size={size}
+      pagination={false}
+      rowSelection={
+        selectedIds && onSelectionChange
+          ? {
+              selectedRowKeys: selectedIds,
+              onChange: (keys) => onSelectionChange(keys as string[]),
+            }
+          : undefined
+      }
     />
   );
 };
@@ -564,4 +526,4 @@ const WorkstationActionButtons = ({
   );
 };
 
-export default WorkstationComponent;
+export default WorkstationTable;
