@@ -20,7 +20,6 @@
       }
     }
   },
-  "forwardPorts": [50052],
   "remoteEnv": {
     "TRUNK_CACHE": "/workspace/.trunk_cache",
     "TRUNK_TELEMETRY": "off",
