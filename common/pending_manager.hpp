@@ -47,17 +47,6 @@ class PendingManager {
     return msg;
   }
 
-  std::optional<TWaitFor> WaitForReply(uint64_t msg_id,
-                                       std::chrono::milliseconds timeout) {
-    auto future = AsyncWaitForReply(msg_id, timeout);
-    if (future.wait_for(timeout) != std::future_status::ready) {
-      const std::lock_guard lock(lock_);
-      pending_.erase(msg_id);
-      return std::nullopt;
-    }
-    return future.get();
-  }
-
   std::future<TWaitFor> AsyncWaitForReply(uint64_t msg_id,
                                           std::chrono::milliseconds timeout) {
     auto promise = std::make_shared<std::promise<TWaitFor>>();

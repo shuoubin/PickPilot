@@ -23,26 +23,21 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
     const std::string server_id = server->id();
     const double disk_threshold = server->disk_threshold_percent();
     const auto health_info = connection->CurrentHealthInfo();
+    const auto resource_info = connection->CurrentResourceUsage();
 
     server->set_status(health_info.status());
-    server->set_disk_total_bytes(health_info.disk_total_bytes());
-    server->set_disk_used_bytes(health_info.disk_used_bytes());
+    server->set_disk_total_bytes(resource_info.disk_total_bytes());
+    server->set_disk_used_bytes(resource_info.disk_used_bytes());
     double usage_percent = 0.0;
-    if (health_info.disk_total_bytes() > 0) {
-      usage_percent = static_cast<double>(health_info.disk_used_bytes()) /
-                      static_cast<double>(health_info.disk_total_bytes());
+    if (resource_info.disk_total_bytes() > 0) {
+      usage_percent = static_cast<double>(resource_info.disk_used_bytes()) /
+                      static_cast<double>(resource_info.disk_total_bytes());
     }
     server->set_disk_usage_percent(usage_percent);
     server->set_disk_threshold_percent(disk_threshold);
-    if (health_info.has_cpu_usage_percent()) {
-      server->set_cpu_usage_percent(health_info.cpu_usage_percent());
-    }
-    if (health_info.has_memory_total_bytes()) {
-      server->set_memory_total_bytes(health_info.memory_total_bytes());
-    }
-    if (health_info.has_memory_used_bytes()) {
-      server->set_memory_used_bytes(health_info.memory_used_bytes());
-    }
+    server->set_cpu_usage_percent(resource_info.cpu_usage_percent());
+    server->set_memory_total_bytes(resource_info.memory_total_bytes());
+    server->set_memory_used_bytes(resource_info.memory_used_bytes());
 
     bool should_sync_threshold = false;
     {

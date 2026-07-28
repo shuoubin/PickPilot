@@ -33,6 +33,12 @@ export function ConvertToContainerStatus(num: number) {
 export type ContainerStatus =
   (typeof ContainerStatus)[keyof typeof ContainerStatus];
 
+export function hasContainer(
+  container?: ContainerInfo | null,
+): container is ContainerInfo {
+  return container != null && container.status !== ContainerStatus.UNSPECIFIED;
+}
+
 export const NetworkMode = {
   BRIDGE: 1,
   HOST: 2,

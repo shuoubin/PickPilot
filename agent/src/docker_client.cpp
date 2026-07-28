@@ -256,10 +256,36 @@ void DockerClient::ListContainerState(ListContainerStateResult &result) {
         }
         container->set_name(docker_name);
       }
-      container->set_status(ConvertStringToContainerState(item["State"].s()));
+
+      // NOTE 停止容器后如果短时间内再次枚举得到的仍然是正在运行
+      // Inspect没有此问题
+      InspectContainerStateResult state_result;
+      InspectContainer(container->name(), state_result);
+      if (state_result.code() == crow::status::OK) {
+        container->set_status(state_result.status());
+      } else {
+        container->set_status(ConvertStringToContainerState(item["State"].s()));
+      }
     }
   } else {
     resp->set_message(data["message"].s());
+  }
+}
+
+void DockerClient::InspectContainer(const std::string &name,
+                                    InspectContainerStateResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointInspect, {{"name", name}});
+
+  std::string response;
+  const int http_status_code = PerformRequest(endpoint, "GET", "", &response);
+  result.set_code(http_status_code);
+  const crow::json::rvalue data = crow::json::load(response);
+  if (http_status_code == crow::status::OK) {
+    result.set_status(
+        ConvertStringToContainerState(data["State"]["Status"].s()));
+  } else {
+    result.set_message(data["message"].s());
   }
 }
 

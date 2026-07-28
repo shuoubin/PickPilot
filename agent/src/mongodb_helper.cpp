@@ -32,7 +32,6 @@ constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
 
 constexpr std::string_view kKeyContainerName = "name";
 constexpr std::string_view kKeyContainerImage = "image";
-constexpr std::string_view kKeyContainerStatus = "status";
 
 constexpr std::string_view kKeyParamMgrNodeName = "node_name";
 constexpr std::string_view kKeyParamMgrParamKey = "param_key";
@@ -54,10 +53,6 @@ inline void ApplyContainerSubdocument(
   iter = container_view.find(kKeyContainerImage);
   if (iter != container_view.end()) {
     container->set_image(iter->get_string().value);
-  }
-  iter = container_view.find(kKeyContainerStatus);
-  if (iter != container_view.end()) {
-    container->set_status(static_cast<ContainerState>(iter->get_int32().value));
   }
 }
 
@@ -117,6 +112,30 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
     ParseWorkstationDocument(doc->view(), workstation_id, info);
     return true;
   } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::ListContainer(std::string_view vip,
+                                  ContainerStateReportRequest &response) {
+  try {
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_workstation_info = db_necessi[kClWorkstationInfo];
+
+    auto cursor =
+        cl_workstation_info.find(make_document(kvp(kKeyWorkstationVip, vip)));
+    for (const auto &doc : cursor) {
+      auto iter = doc.find(kKeyWorkstationContainer);
+      if (iter != doc.end() && iter->type() == bsoncxx::type::k_document) {
+        ApplyContainerSubdocument(iter->get_document().view(),
+                                  response.add_containers());
+      }
+    }
+    return true;
+  } catch (const std::exception &e) {
+    response.clear_containers();
     LOG(ERROR) << e.what();
     return false;
   }
@@ -277,9 +296,7 @@ bool MongodbHelper::UpsertWorkstationContainer(
         make_document(kvp(
             kKeyWorkstationContainer,
             make_document(kvp(kKeyContainerName, container_info.name()),
-                          kvp(kKeyContainerImage, container_info.image()),
-                          kvp(kKeyContainerStatus,
-                              static_cast<int>(container_info.status())))))));
+                          kvp(kKeyContainerImage, container_info.image()))))));
     auto result = cl_workstation_info.update_one(filter.view(), update.view());
     return result && result->matched_count() > 0;
   } catch (const std::exception &e) {

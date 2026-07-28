@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "../../common/parameter.hpp"
+#include "agent.pb.h"
 #include "container.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
@@ -25,6 +26,8 @@ class MongodbHelper {
 
   int64_t CountContainersByWorkstationId(const std::string &workstation_id);
 
+  bool ListContainer(std::string_view vip,
+                     ContainerStateReportRequest &response);
   bool CreateContainer(const CreateContainerRequest &request,
                        CreateContainerResponse &response);
   bool DeleteContainer(const DeleteContainerRequest &request,

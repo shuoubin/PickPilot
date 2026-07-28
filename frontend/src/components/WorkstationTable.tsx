@@ -34,6 +34,7 @@ import {
 import {
   ContainerStatus,
   ConvertToContainerStatus,
+  hasContainer,
   type ContainerInfo,
 } from "../types/container";
 
@@ -342,8 +343,9 @@ const WorkstationActionButtons = ({
   const anyDeletePending =
     deleteContainerMutation.isPending || deleteMutation.isPending;
 
-  const isContainerRunning =
-    workstation.container?.status === ContainerStatus.RUNNING;
+  const isContainerRunning = hasContainer(workstation.container)
+    ? workstation.container?.status === ContainerStatus.RUNNING
+    : false;
 
   const handleOk = () => {
     if (isContainerRunning) {

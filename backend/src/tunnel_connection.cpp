@@ -1,3 +1,5 @@
+#include "tunnel_connection.hpp"
+
 #include <utility>
 
 #include "absl/log/log.h"
@@ -41,7 +43,6 @@ std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
     return std::nullopt;
   }
   ClientMessage reply = future.get();
-  cancel_guard.Disable();
   if (reply.payload_case() != expected_reply) {
     return std::nullopt;
   }
@@ -52,6 +53,12 @@ bool TunnelConnection::Dispatch(ClientMessage &msg, TunnelServer *server) {
   switch (msg.payload_case()) {
     case ClientMessage::kHealthCheck:
       HealthCheck(msg, server);
+      break;
+    case ClientMessage::kResourceReport:
+      ServerResourceUsageReport(msg, server);
+      break;
+    case ClientMessage::kContainerReport:
+      ContainerStateReport(msg, server);
       break;
     default:
       return false;
@@ -85,6 +92,32 @@ void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
   ServerMessage reply;
   reply.set_id(msg.id());
   reply.mutable_health_check();
+  Send(reply);
+}
+
+void TunnelConnection::ServerResourceUsageReport(ClientMessage &msg,
+                                                 TunnelServer * /*server*/) {
+  const std::lock_guard lock(pending_.Mutex());
+  curr_resource_info_ = std::move(*msg.mutable_resource_report());
+  ServerMessage reply;
+  reply.set_id(msg.id());
+  reply.mutable_resource_report();
+  Send(reply);
+}
+
+void TunnelConnection::ContainerStateReport(ClientMessage &msg,
+                                            TunnelServer * /*server*/) {
+  const std::lock_guard lock(pending_.Mutex());
+  curr_container_state_.clear();
+  for (auto &container :
+       *msg.mutable_container_report()->mutable_containers()) {
+    curr_container_state_.insert(std::make_pair(
+        std::move(*container.mutable_name()), container.status()));
+  }
+
+  ServerMessage reply;
+  reply.set_id(msg.id());
+  reply.mutable_container_report();
   Send(reply);
 }
 
@@ -262,21 +295,6 @@ std::optional<CreateDockerImageResult> TunnelConnection::CreateImage(
   return std::move(*reply->mutable_create_image());
 }
 
-std::optional<SyncWorkstationContainerStatesResult>
-TunnelConnection::SyncWorkstationContainerStates(
-    const SyncWorkstationContainerStatesRequest &req,
-    std::chrono::milliseconds timeout) {
-  ServerMessage request;
-  request.set_id(pending_.NextId());
-  *request.mutable_sync_workstation_container_states() = req;
-  auto reply = SendWaitReceive(
-      request, ClientMessage::kSyncWorkstationContainerStates, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return std::move(*reply->mutable_sync_workstation_container_states());
-}
-
 std::optional<CreateWorkstationResult> TunnelConnection::CreateWorkstation(
     const CreateWorkstationRequest &req, std::chrono::milliseconds timeout) {
   ServerMessage request;
@@ -301,6 +319,16 @@ std::optional<DeleteWorkstationResult> TunnelConnection::DeleteWorkstation(
     return std::nullopt;
   }
   return std::move(*reply->mutable_delete_workstation());
+}
+
+ContainerState TunnelConnection::CurrentContainerState(
+    const std::string &name) {
+  const std::lock_guard lock(pending_.Mutex());
+  const auto iter = curr_container_state_.find(name);
+  if (iter == curr_container_state_.end()) {
+    return ContainerState::CONTAINER_STATE_UNSPECIFIED;
+  }
+  return iter->second;
 }
 
 }  // namespace greenseer

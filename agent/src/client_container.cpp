@@ -3,20 +3,6 @@
 
 namespace greenseer {
 
-namespace {
-
-bool SyncWorkstationContainerStatus(MongodbHelper *mongodb,
-                                    const std::string &workstation_id,
-                                    const WorkstationContainerInfo &container) {
-  if (mongodb->UpsertWorkstationContainer(workstation_id, container)) {
-    return true;
-  }
-  LOG(ERROR) << "同步工位容器状态到 MongoDB 失败: " << workstation_id;
-  return false;
-}
-
-}  // namespace
-
 void TunnelClient::CreateContainer(ServerMessage &msg) {
   ClientMessage reply;
   reply.set_id(msg.id());
@@ -54,6 +40,7 @@ void TunnelClient::CreateContainer(ServerMessage &msg) {
     return;
   }
 
+  ReportContainerState(true);
   res.set_code(crow::status::CREATED);
   Send(reply);
 }
@@ -88,16 +75,7 @@ void TunnelClient::StartContainer(ServerMessage &msg) {
     return;
   }
 
-  if (res.code() == crow::status::NO_CONTENT ||
-      res.code() == crow::status::NOT_MODIFIED) {
-    if (workstation.container().status() != CONTAINER_STATE_RUNNING) {
-      auto updated = workstation.container();
-      updated.set_status(CONTAINER_STATE_RUNNING);
-      SyncWorkstationContainerStatus(mongodb_helper_.get(),
-                                     req.workstation_id(), updated);
-    }
-  }
-
+  ReportContainerState(true);
   Send(reply);
 }
 
@@ -131,16 +109,7 @@ void TunnelClient::StopContainer(ServerMessage &msg) {
     return;
   }
 
-  if (res.code() == crow::status::NO_CONTENT ||
-      res.code() == crow::status::NOT_MODIFIED) {
-    if (workstation.container().status() != CONTAINER_STATE_EXITED) {
-      auto updated = workstation.container();
-      updated.set_status(CONTAINER_STATE_EXITED);
-      SyncWorkstationContainerStatus(mongodb_helper_.get(),
-                                     req.workstation_id(), updated);
-    }
-  }
-
+  ReportContainerState(true);
   Send(reply);
 }
 
@@ -174,16 +143,7 @@ void TunnelClient::RestartContainer(ServerMessage &msg) {
     return;
   }
 
-  if (res.code() == crow::status::NO_CONTENT ||
-      res.code() == crow::status::NOT_MODIFIED) {
-    if (workstation.container().status() != CONTAINER_STATE_RUNNING) {
-      auto updated = workstation.container();
-      updated.set_status(CONTAINER_STATE_RUNNING);
-      SyncWorkstationContainerStatus(mongodb_helper_.get(),
-                                     req.workstation_id(), updated);
-    }
-  }
-
+  ReportContainerState(true);
   Send(reply);
 }
 
@@ -224,8 +184,67 @@ void TunnelClient::DeleteContainer(ServerMessage &msg) {
     return;
   }
 
+  ReportContainerState(true);
   res.set_code(crow::status::NO_CONTENT);
   Send(reply);
+}
+
+std::optional<google::protobuf::Empty> TunnelClient::ReportContainerState(
+    bool fire_and_forget, std::chrono::milliseconds timeout) {
+  ClientMessage request;
+  request.set_id(pending_.NextId());
+  if (!QueryContainerState(*request.mutable_container_report())) {
+    return std::nullopt;
+  }
+  {
+    const std::lock_guard lock(pending_.Mutex());
+    last_container_report_ = std::chrono::steady_clock::now();
+  }
+
+  if (fire_and_forget) {
+    Send(request);
+    return google::protobuf::Empty{};
+  }
+  auto reply =
+      SendWaitReceive(request, ServerMessage::kContainerReport, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->container_report();
+}
+
+bool TunnelClient::QueryContainerState(ContainerStateReportRequest &msg) {
+  const auto vip = ResolveVip();
+  if (!vip.has_value()) {
+    LOG(ERROR) << "读取VIP失败";
+    return false;
+  }
+  ListContainerStateResult res;
+  DockerClient::GetInstance().ListContainerState(res);
+  if (res.code() != crow::status::OK) {
+    LOG(ERROR) << "枚举Docker容器失败，code = " << res.code() << "， message"
+               << res.response().message();
+    return false;
+  }
+
+  if (!mongodb_helper_->ListContainer(*vip, msg)) {
+    LOG(ERROR) << "查询数据库失败";
+    return false;
+  }
+
+  std::unordered_map<std::string_view, ContainerState> name_to_state{};
+  for (const auto &item : res.response().containers()) {
+    name_to_state.insert(
+        std::make_pair(std::string_view{item.name()}, item.status()));
+  }
+
+  for (auto &cont : *msg.mutable_containers()) {
+    const auto iter = name_to_state.find(cont.name());
+    if (iter != name_to_state.end()) {
+      cont.set_status(iter->second);
+    }
+  }
+  return true;
 }
 
 }  // namespace greenseer

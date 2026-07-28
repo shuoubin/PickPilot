@@ -18,6 +18,7 @@ const std::string kDockerHost = "unix:///var/run/docker.sock";
 const std::string kDockerHostHttp = "http://localhost";
 
 const std::string kDockerEndpointList = "/containers/json?all=true";
+const std::string kDockerEndpointInspect = "/containers/{name}/json";
 const std::string kDockerEndpointCreate = "/containers/create?name={name}";
 const std::string kDockerEndpointStart = "/containers/{id}/start";
 const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
@@ -82,6 +83,8 @@ class DockerClient {
   static DockerClient &GetInstance(std::string host = kDockerHost);
 
   void ListContainerState(ListContainerStateResult &result);
+  void InspectContainer(const std::string &name,
+                        InspectContainerStateResult &result);
   void CreateContainer(const CreateContainerRequest &container_info,
                        CreateContainerResult &result);
   void StartContainer(const StartContainerRequest &container_info,
