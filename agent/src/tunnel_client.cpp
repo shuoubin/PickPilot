@@ -96,21 +96,49 @@ std::optional<std::string> TunnelClient::ResolveVip() {
 void TunnelClient::HeartbeatLoop() {
   const auto idle_interval =
       std::chrono::seconds(options_.heartbeat_idle_seconds);
-  std::chrono::steady_clock::time_point last_heartbeat =
+  const auto res_interval =
+      std::chrono::seconds(options_.resource_report_interval_seconds);
+  const auto container_interval =
+      std::chrono::seconds(options_.container_report_interval_seconds);
+
+  std::chrono::steady_clock::time_point last_health_check =
       std::chrono::steady_clock::now();
+  std::chrono::steady_clock::time_point last_res_report{};
+  std::chrono::steady_clock::time_point last_container_report{};
   while (heartbeat_running_.load()) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!heartbeat_running_.load()) {
       break;
     }
-    const auto now = std::chrono::steady_clock::now();
-    if (now - last_heartbeat < idle_interval) {
-      continue;
+
+    auto now = std::chrono::steady_clock::now();
+    if (now - last_health_check >= idle_interval) {
+      last_health_check = now;
+      const auto reply = HealthCheck();
+      if (!reply) {
+        LOG(ERROR) << "HealthCheck no reply";
+      }
     }
-    last_heartbeat = now;
-    const auto reply = HealthCheck();
-    if (!reply) {
-      LOG(ERROR) << "HealthCheck no reply";
+
+    {
+      const std::lock_guard lock(pending_.Mutex());
+      last_container_report = last_container_report_;
+    }
+    now = std::chrono::steady_clock::now();
+    if (now - last_container_report >= container_interval) {
+      const auto reply = ReportContainerState();
+      if (!reply) {
+        LOG(ERROR) << "ReportContainerState no reply";
+      }
+    }
+
+    now = std::chrono::steady_clock::now();
+    if (now - last_res_report >= res_interval) {
+      last_res_report = now;
+      const auto reply = ReportServerResourceUsage();
+      if (!reply) {
+        LOG(ERROR) << "ReportServerResourceUsage no reply";
+      }
     }
   }
 }
@@ -129,12 +157,11 @@ std::optional<ServerMessage> TunnelClient::SendWaitReceive(
     std::chrono::milliseconds timeout) {
   const uint64_t msg_id = request.id();
   auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto cancel_guard = pending_.MakeCancelGuard(msg_id);
   if (!Send(request)) {
-    pending_.Cancel(msg_id);
     return std::nullopt;
   }
   if (future.wait_for(timeout) != std::future_status::ready) {
-    pending_.Cancel(msg_id);
     return std::nullopt;
   }
   ServerMessage reply = future.get();
@@ -245,27 +272,43 @@ std::optional<google::protobuf::Empty> TunnelClient::HealthCheck(
   }
   return reply->health_check();
 }
-void TunnelClient::QueryHealthInfo(HealthCheckRequest &health) {
-  health.set_status(ServerState::SERVER_STATE_ONLINE);
-  const std::optional<std::string> vip = ResolveVip();
-  if (vip.has_value()) {
-    health.set_vip(vip.value());
-  }
-  if (!options_.agent_ip.empty()) {
-    health.set_ip(options_.agent_ip);
-  }
 
+std::optional<google::protobuf::Empty> TunnelClient::ReportServerResourceUsage(
+    std::chrono::milliseconds timeout) {
+  ClientMessage request;
+  request.set_id(pending_.NextId());
+  QueryServerResourceUsage(*request.mutable_resource_report());
+  auto reply =
+      SendWaitReceive(request, ServerMessage::kResourceReport, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return reply->resource_report();
+}
+
+void TunnelClient::QueryServerResourceUsage(ServerResourceReportRequest &msg) {
   const DiskUsageCollector disk_usage_collector;
   const ByteUsageStats disk = greenseer::DiskUsageCollector::Collect();
-  health.set_disk_total_bytes(disk.total_bytes);
-  health.set_disk_used_bytes(disk.used_bytes);
+  msg.set_disk_total_bytes(disk.total_bytes);
+  msg.set_disk_used_bytes(disk.used_bytes);
 
-  health.set_cpu_usage_percent(CpuUsageCollector::GetLatestUsage());
+  msg.set_cpu_usage_percent(CpuUsageCollector::GetLatestUsage());
 
   const MemoryUsageCollector memory_usage_collector;
   const ByteUsageStats memory = greenseer::MemoryUsageCollector::Collect();
-  health.set_memory_total_bytes(memory.total_bytes);
-  health.set_memory_used_bytes(memory.used_bytes);
+  msg.set_memory_total_bytes(memory.total_bytes);
+  msg.set_memory_used_bytes(memory.used_bytes);
+}
+
+void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
+  msg.set_status(ServerState::SERVER_STATE_ONLINE);
+  const std::optional<std::string> vip = ResolveVip();
+  if (vip.has_value()) {
+    msg.set_vip(vip.value());
+  }
+  if (!options_.agent_ip.empty()) {
+    msg.set_ip(options_.agent_ip);
+  }
 }
 
 void TunnelClient::ListImage(ServerMessage &msg) {
@@ -357,9 +400,6 @@ bool TunnelClient::Dispatch(ServerMessage &msg) {
       break;
     case ServerMessage::kCreateImage:
       CreateImage(msg);
-      break;
-    case ServerMessage::kSyncWorkstationContainerStates:
-      SyncWorkstationContainerStates(msg);
       break;
     case ServerMessage::kCreateWorkstation:
       CreateWorkstation(msg);

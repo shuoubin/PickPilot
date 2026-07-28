@@ -16,8 +16,6 @@ namespace greenseer {
 
 namespace {
 
-constexpr std::string_view kWatchdogNode = "watchdog_node";
-
 constexpr std::string_view kDefaultHostPath = "/data/necessi";
 constexpr std::string_view kDefaultContainerPath = "/workspaces/necessi";
 
@@ -49,17 +47,6 @@ std::string ExtractTagFromImage(std::string_view image) {
   return std::string(image.substr(separator + 1));
 }
 
-bool ShouldSyncContainerState(const WorkstationInfo &before,
-                              const WorkstationInfo &after) {
-  if (!after.has_container()) {
-    return false;
-  }
-  if (!before.has_container()) {
-    return true;
-  }
-  return before.container().status() != after.container().status();
-}
-
 }  // namespace
 
 crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
@@ -67,53 +54,15 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
-  std::unordered_map<std::string, GetWorkstationResponse> by_vip;
   for (auto &workstation : *res.mutable_workstations()) {
-    *by_vip[workstation.vip()].add_workstations() = std::move(workstation);
-  }
-  res.clear_workstations();
-
-  for (auto &[vip, group] : by_vip) {
-    const auto connection = tunnel_registry_->GetByVip(vip);
+    const auto connection = tunnel_registry_->GetByVip(workstation.vip());
     if (!connection) {
-      for (auto &workstation : *group.mutable_workstations()) {
-        *res.add_workstations() = std::move(workstation);
-      }
       continue;
     }
 
-    SyncWorkstationContainerStatesRequest sync_req;
-    for (const auto &workstation : group.workstations()) {
-      *sync_req.add_workstations() = workstation;
-    }
-    const auto result = connection->SyncWorkstationContainerStates(sync_req);
-    if (result && result->code() == crow::status::OK) {
-      std::unordered_map<std::string, WorkstationInfo> before_by_id;
-      for (const auto &workstation : group.workstations()) {
-        before_by_id.emplace(workstation.id(), workstation);
-      }
-      for (const auto &workstation : result->response().workstations()) {
-        *res.add_workstations() = workstation;
-        const auto before_it = before_by_id.find(workstation.id());
-        const WorkstationInfo &before = before_it != before_by_id.end()
-                                            ? before_it->second
-                                            : WorkstationInfo{};
-        if (!ShouldSyncContainerState(before, workstation)) {
-          continue;
-        }
-        if (!mongodb_helper_->UpsertWorkstationContainer(
-                workstation.id(), workstation.container())) {
-          LOG(WARNING) << "同步工位容器状态到 MongoDB 失败: "
-                       << workstation.id();
-        }
-      }
-      continue;
-    }
-
-    LOG(WARNING) << "同步工位容器状态失败, vip=" << vip;
-    for (auto &workstation : *group.mutable_workstations()) {
-      *res.add_workstations() = std::move(workstation);
-    }
+    const auto state =
+        connection->CurrentContainerState(workstation.container().name());
+    workstation.mutable_container()->set_status(state);
   }
 
   return crow::status::OK;

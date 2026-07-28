@@ -31,6 +31,10 @@ ABSL_FLAG(bool, tls_insecure, false,
           "Disable TLS for tunnel (development only)");
 ABSL_FLAG(int, heartbeat_idle_seconds, 15,
           "Send heartbeat after this many idle seconds");
+ABSL_FLAG(int, resource_report_interval_seconds, 3,
+          "Interval in seconds between server resource usage reports");
+ABSL_FLAG(int, container_report_interval_seconds, 20,
+          "Interval in seconds between container state reports");
 ABSL_FLAG(int, reconnect_initial_ms, 3000,
           "Initial reconnect backoff in milliseconds");
 ABSL_FLAG(int, reconnect_max_ms, 1200'000,
@@ -63,6 +67,20 @@ void ValidateAndNormalizeFlags() {
     LOG(WARNING) << "Invalid disk_check_interval_seconds: " << interval
                  << ", using default 60";
     absl::SetFlag(&FLAGS_disk_check_interval_seconds, 60);
+  }
+  const auto resource_interval =
+      absl::GetFlag(FLAGS_resource_report_interval_seconds);
+  if (resource_interval <= 0) {
+    LOG(WARNING) << "Invalid resource_report_interval_seconds: "
+                 << resource_interval << ", using default 3";
+    absl::SetFlag(&FLAGS_resource_report_interval_seconds, 3);
+  }
+  const auto container_interval =
+      absl::GetFlag(FLAGS_container_report_interval_seconds);
+  if (container_interval <= 0) {
+    LOG(WARNING) << "Invalid container_report_interval_seconds: "
+                 << container_interval << ", using default 20";
+    absl::SetFlag(&FLAGS_container_report_interval_seconds, 20);
   }
 }
 
@@ -97,6 +115,10 @@ int main(int argc, char **argv) {
   options.tls_server_name = absl::GetFlag(FLAGS_tls_server_name);
   options.use_tls = !absl::GetFlag(FLAGS_tls_insecure);
   options.heartbeat_idle_seconds = absl::GetFlag(FLAGS_heartbeat_idle_seconds);
+  options.resource_report_interval_seconds =
+      absl::GetFlag(FLAGS_resource_report_interval_seconds);
+  options.container_report_interval_seconds =
+      absl::GetFlag(FLAGS_container_report_interval_seconds);
   options.reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
   options.reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
   options.debug_vip = absl::GetFlag(FLAGS_debug_vip);

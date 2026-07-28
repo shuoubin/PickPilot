@@ -7,8 +7,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include "../../common/pending_manager.hpp"
+#include "agent.grpc.pb.h"
+#include "container.grpc.pb.h"
 #include "grpcpp/grpcpp.h"
 
 namespace greenseer {
@@ -52,6 +55,8 @@ class TunnelConnection final
 
  private:
   void HealthCheck(ClientMessage &msg, TunnelServer *server);
+  void ServerResourceUsageReport(ClientMessage &msg, TunnelServer *server);
+  void ContainerStateReport(ClientMessage &msg, TunnelServer *server);
 
  public:
   // ==========ServerCallClient==========
@@ -89,10 +94,6 @@ class TunnelConnection final
       const CreateDockerImageRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
-  std::optional<SyncWorkstationContainerStatesResult>
-  SyncWorkstationContainerStates(
-      const SyncWorkstationContainerStatesRequest &req,
-      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
   std::optional<CreateWorkstationResult> CreateWorkstation(
       const CreateWorkstationRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
@@ -106,10 +107,18 @@ class TunnelConnection final
     const std::lock_guard lock(pending_.Mutex());
     return curr_health_info_;
   }
+  ServerResourceReportRequest CurrentResourceUsage() {
+    const std::lock_guard lock(pending_.Mutex());
+    return curr_resource_info_;
+  }
+  ContainerState CurrentContainerState(const std::string &name);
 
  private:
   PendingManager<ClientMessage> pending_{};
   HealthCheckRequest curr_health_info_{};
+  ServerResourceReportRequest curr_resource_info_{};
+  // vip -> 容器状态
+  std::unordered_map<std::string, ContainerState> curr_container_state_{};
   Stream *stream_{};
 };
 

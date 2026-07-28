@@ -23,20 +23,6 @@ const std::string kKeyParamValue = "param_value";
 const std::string kKeyCanModify = "can_modify";
 const std::string kKeyDescription = "description";
 
-// Docker API返回的Names常带前导'/'，与MongoDB中存储的裸名不一致
-std::string NormalizeDockerContainerName(const std::string &name) {
-  if (!name.empty() && name.front() == '/') {
-    return name.substr(1);
-  }
-  return name;
-}
-
-bool ContainerNamesMatch(const std::string &stored_name,
-                         const std::string &docker_name) {
-  return NormalizeDockerContainerName(stored_name) ==
-         NormalizeDockerContainerName(docker_name);
-}
-
 bool ParseJsonFromString(const std::string &json_str,
                          std::vector<Parameter> &parameters) {
   try {
@@ -139,41 +125,6 @@ void ProcessWorkstationParameter(
 }
 
 }  // namespace
-
-void TunnelClient::SyncWorkstationContainerStates(ServerMessage &msg) {
-  ClientMessage reply;
-  reply.set_id(msg.id());
-
-  const auto &req = msg.sync_workstation_container_states();
-  auto &res = *reply.mutable_sync_workstation_container_states();
-  auto &api_res = *res.mutable_response();
-
-  ListContainerStateResult states;
-  DockerClient::GetInstance().ListContainerState(states);
-
-  for (const auto &input_workstation : req.workstations()) {
-    auto workstation = input_workstation;
-    if (workstation.has_container()) {
-      auto &container = *workstation.mutable_container();
-      for (const auto &item : states.response().containers()) {
-        if (ContainerNamesMatch(container.name(), item.name())) {
-          if (item.status() != container.status()) {
-            container.set_status(item.status());
-            if (!mongodb_helper_->UpsertWorkstationContainer(workstation.id(),
-                                                             container)) {
-              LOG(WARNING) << "同步工位容器状态失败: " << workstation.id();
-            }
-          }
-          break;
-        }
-      }
-    }
-    *api_res.add_workstations() = std::move(workstation);
-  }
-
-  res.set_code(crow::status::OK);
-  Send(reply);
-}
 
 void TunnelClient::CreateWorkstation(ServerMessage &msg) {
   ClientMessage reply;

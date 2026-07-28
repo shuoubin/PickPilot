@@ -13,19 +13,6 @@ enum ContainerState {
   CONTAINER_STATE_DEAD = 7;
 }
 
-message ContainerInfo {
-  string _id = 1;
-  string id = 2;
-  string name = 3;
-  string image = 4;
-  ContainerState status = 5;
-  string workstation_id = 6;
-}
-
-message GetContainerResponse {
-  repeated ContainerInfo containers = 1;
-}
-
 enum NetworkMode {
   NETWORK_MODE_UNSPECIFIED = 0;
   NETWORK_MODE_BRIDGE = 1;

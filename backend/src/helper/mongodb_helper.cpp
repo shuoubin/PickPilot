@@ -40,7 +40,6 @@ constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
 
 constexpr std::string_view kKeyContainerName = "name";
 constexpr std::string_view kKeyContainerImage = "image";
-constexpr std::string_view kKeyContainerStatus = "status";
 
 constexpr std::string_view kKeyUpdateVersion = "version";
 constexpr std::string_view kKeyUpdateTime = "update_time";
@@ -94,10 +93,6 @@ void ApplyContainerSubdocument(const bsoncxx::document::view &container_view,
   iter = container_view.find(kKeyContainerImage);
   if (iter != container_view.end()) {
     container->set_image(iter->get_string().value);
-  }
-  iter = container_view.find(kKeyContainerStatus);
-  if (iter != container_view.end()) {
-    container->set_status(static_cast<ContainerState>(iter->get_int32().value));
   }
 }
 
@@ -468,9 +463,7 @@ bool MongodbHelper::UpsertWorkstationContainer(
         make_document(kvp(
             kKeyWorkstationContainer,
             make_document(kvp(kKeyContainerName, container_info.name()),
-                          kvp(kKeyContainerImage, container_info.image()),
-                          kvp(kKeyContainerStatus,
-                              static_cast<int>(container_info.status())))))));
+                          kvp(kKeyContainerImage, container_info.image()))))));
     const auto result =
         cl_workstation_info.update_one(filter.view(), update.view());
     return result && result->matched_count() > 0;

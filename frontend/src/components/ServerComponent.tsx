@@ -27,7 +27,7 @@ import { ProductionExportSection } from "./production-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { deleteServer, updateServer } from "../api/MonitorAPI";
 import { useMonitor } from "../context/MonitorContext";
-import { ContainerStatus } from "../types/container";
+import { ContainerStatus, hasContainer } from "../types/container";
 import {
   groupWorkstationsByServer,
   type ServerWithWorkstations,
@@ -49,11 +49,15 @@ const ServerComponent: React.FC = () => {
 
   const workstations: WorkstationDisplayInfo[] = useMemo(
     () =>
-      rawWorkstations.map((w) => ({
-        ...w,
-        imageVersion: w.container?.image ?? "",
-        status: w.container?.status ?? ContainerStatus.UNSPECIFIED,
-      })),
+      rawWorkstations.map((w) => {
+        const container = hasContainer(w.container) ? w.container : undefined;
+        return {
+          ...w,
+          container,
+          imageVersion: container?.image ?? "",
+          status: container?.status ?? ContainerStatus.UNSPECIFIED,
+        };
+      }),
     [rawWorkstations],
   );
 

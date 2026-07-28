@@ -28,6 +28,8 @@ struct TunnelClientOptions {
   std::string tls_server_name;
   bool use_tls;
   int heartbeat_idle_seconds;
+  int resource_report_interval_seconds;
+  int container_report_interval_seconds;
   int reconnect_initial_ms;
   int reconnect_max_ms;
   std::string debug_vip;
@@ -60,7 +62,16 @@ class TunnelClient {
   std::optional<google::protobuf::Empty> HealthCheck(
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
-  void QueryHealthInfo(HealthCheckRequest &health);
+  std::optional<google::protobuf::Empty> ReportServerResourceUsage(
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+
+  std::optional<google::protobuf::Empty> ReportContainerState(
+      bool fire_and_forget = false,
+      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
+
+  void QueryHealthInfo(HealthCheckRequest &msg);
+  static void QueryServerResourceUsage(ServerResourceReportRequest &msg);
+  bool QueryContainerState(ContainerStateReportRequest &msg);
 
   // ==========ServerCallClient==========
 
@@ -78,7 +89,6 @@ class TunnelClient {
 
   void UpdateDiskThreshold(ServerMessage &msg);
 
-  void SyncWorkstationContainerStates(ServerMessage &msg);
   void CreateWorkstation(ServerMessage &msg);
   void DeleteWorkstation(ServerMessage &msg);
 
@@ -101,6 +111,7 @@ class TunnelClient {
   std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>
       stream_{};
   std::unique_ptr<grpc::ClientContext> context_{};
+  std::chrono::steady_clock::time_point last_container_report_{};
 };
 
 }  // namespace greenseer
