@@ -123,8 +123,8 @@ do_init() {
   "
 
 	echo "  Waiting for PRIMARY election …"
+	local state
 	for i in $(seq 1 15); do
-		local state
 		state=$(docker exec mongodb mongosh -u admin -p admin123 --authenticationDatabase admin --quiet --eval "
       rs.status().members.find(m => m.self === true).stateStr
     " 2>/dev/null || echo "UNKNOWN")

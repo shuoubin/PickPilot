@@ -10,6 +10,7 @@ services:
   mongod:
     image: mongo:7.0.2
     container_name: mongodb
+    init: true
     network_mode: host # port 27017 is directly on the host
     restart: unless-stopped
 
@@ -55,5 +56,5 @@ services:
         - db.adminCommand('ping').ok
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 3
       start_period: 120s
