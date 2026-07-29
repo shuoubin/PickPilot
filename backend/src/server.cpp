@@ -9,7 +9,8 @@ namespace greenseer {
 constexpr int kConcurrency = 10;
 
 Server::Server(const std::string &mongodb_uri, int port,
-               TunnelServerOptions tunnel_options, int agent_offline_seconds)
+               std::unique_ptr<TunnelServerOptions> tunnel_options,
+               int agent_offline_seconds)
     : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)),
       tunnel_registry_(std::make_unique<TunnelRegistry>(mongodb_helper_.get(),
                                                         agent_offline_seconds)),

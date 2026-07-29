@@ -62,16 +62,16 @@ int main(int argc, char **argv) {
   // 初始化MongoDB实例
   const mongocxx::instance instance;
 
-  greenseer::TunnelServerOptions tunnel_options;
-  tunnel_options.port = absl::GetFlag(FLAGS_tunnel_port);
-  tunnel_options.tls_cert = absl::GetFlag(FLAGS_tunnel_tls_cert);
-  tunnel_options.tls_key = absl::GetFlag(FLAGS_tunnel_tls_key);
-  tunnel_options.tls_client_ca = absl::GetFlag(FLAGS_tunnel_tls_client_ca);
-  tunnel_options.use_tls = !absl::GetFlag(FLAGS_tunnel_insecure);
+  auto tunnel_options = std::make_unique<greenseer::TunnelServerOptions>();
+  tunnel_options->port = absl::GetFlag(FLAGS_tunnel_port);
+  tunnel_options->tls_cert = absl::GetFlag(FLAGS_tunnel_tls_cert);
+  tunnel_options->tls_key = absl::GetFlag(FLAGS_tunnel_tls_key);
+  tunnel_options->tls_client_ca = absl::GetFlag(FLAGS_tunnel_tls_client_ca);
+  tunnel_options->use_tls = !absl::GetFlag(FLAGS_tunnel_insecure);
 
-  if (tunnel_options.use_tls &&
-      (tunnel_options.tls_cert.empty() || tunnel_options.tls_key.empty() ||
-       tunnel_options.tls_client_ca.empty())) {
+  if (tunnel_options->use_tls &&
+      (tunnel_options->tls_cert.empty() || tunnel_options->tls_key.empty() ||
+       tunnel_options->tls_client_ca.empty())) {
     LOG(ERROR) << "Tunnel mTLS requires --tunnel_tls_cert, --tunnel_tls_key, "
                   "and --tunnel_tls_client_ca (or --tunnel_insecure for dev)";
     return 1;

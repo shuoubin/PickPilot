@@ -6,21 +6,21 @@
 namespace greenseer {
 
 TunnelServer::TunnelServer(TunnelRegistry *registry,
-                           TunnelServerOptions options)
+                           std::unique_ptr<TunnelServerOptions> options)
     : registry_(registry), options_(std::move(options)) {}
 
 TunnelServer::~TunnelServer() { Stop(); }
 
 std::shared_ptr<grpc::ServerCredentials> TunnelServer::MakeServerCredentials()
     const {
-  if (!options_.use_tls) {
+  if (!options_->use_tls) {
     return grpc::InsecureServerCredentials();
   }
   grpc::SslServerCredentialsOptions ssl_opts;
-  ssl_opts.pem_root_certs = ReadFileContents(options_.tls_client_ca);
+  ssl_opts.pem_root_certs = ReadFileContents(options_->tls_client_ca);
   grpc::SslServerCredentialsOptions::PemKeyCertPair key_cert;
-  key_cert.private_key = ReadFileContents(options_.tls_key);
-  key_cert.cert_chain = ReadFileContents(options_.tls_cert);
+  key_cert.private_key = ReadFileContents(options_->tls_key);
+  key_cert.cert_chain = ReadFileContents(options_->tls_cert);
   ssl_opts.pem_key_cert_pairs.push_back(std::move(key_cert));
   ssl_opts.client_certificate_request =
       GRPC_SSL_REQUEST_AND_REQUIRE_CLIENT_CERTIFICATE_AND_VERIFY;
@@ -32,7 +32,7 @@ bool TunnelServer::Start() {
     return true;
   }
 
-  const std::string address = absl::StrFormat("0.0.0.0:%d", options_.port);
+  const std::string address = absl::StrFormat("0.0.0.0:%d", options_->port);
   grpc::ServerBuilder builder;
   builder.AddListeningPort(address, MakeServerCredentials(), nullptr);
   builder.RegisterService(this);
@@ -42,7 +42,7 @@ bool TunnelServer::Start() {
     return false;
   }
   LOG(INFO) << "Tunnel gRPC server listening on " << address
-            << (options_.use_tls ? " (mTLS)" : " (insecure)");
+            << (options_->use_tls ? " (mTLS)" : " (insecure)");
   return true;
 }
 

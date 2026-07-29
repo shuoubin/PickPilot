@@ -45,7 +45,7 @@ constexpr int kGrpcTimeout = 10;
 
 class TunnelClient {
  public:
-  TunnelClient(TunnelClientOptions options);
+  TunnelClient(std::unique_ptr<TunnelClientOptions> options);
 
   void RunUntilDisconnected();
 
@@ -100,7 +100,7 @@ class TunnelClient {
   void HeartbeatLoop();
   grpc::Status FinishStream();
 
-  TunnelClientOptions options_{};
+  std::unique_ptr<TunnelClientOptions> options_{};
   std::atomic<bool> running_{true};
   std::atomic<bool> heartbeat_running_{true};
   PendingManager<ServerMessage> pending_{};
