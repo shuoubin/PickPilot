@@ -47,15 +47,15 @@ std::optional<std::string> ReadVipFromStateFile(const std::string &path) {
 
 }  // namespace
 
-TunnelClient::TunnelClient(TunnelClientOptions options)
+TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
     : options_(std::move(options)) {
   data_cleaner_ = std::make_unique<DataCleaner>(
-      options_.necessi_data_path, options_.disk_threshold,
-      std::chrono::seconds(options_.disk_check_interval));
+      options_->necessi_data_path, options_->disk_threshold,
+      std::chrono::seconds(options_->disk_check_interval));
   data_cleaner_->StartMonitoring();
 
-  if (!options_.mongodb_uri.empty()) {
-    mongodb_helper_ = std::make_unique<MongodbHelper>(options_.mongodb_uri);
+  if (!options_->mongodb_uri.empty()) {
+    mongodb_helper_ = std::make_unique<MongodbHelper>(options_->mongodb_uri);
   }
 
   CpuUsageCollector::GetInstance();
@@ -63,43 +63,43 @@ TunnelClient::TunnelClient(TunnelClientOptions options)
 
 std::shared_ptr<grpc::Channel> TunnelClient::CreateChannel() const {
   const std::string target =
-      absl::StrFormat("%s:%d", options_.backend_host, options_.backend_port);
+      absl::StrFormat("%s:%d", options_->backend_host, options_->backend_port);
   grpc::ChannelArguments args;
   args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20 * 1000);
   args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10 * 1000);
   args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
-  if (!options_.tls_server_name.empty()) {
-    args.SetSslTargetNameOverride(options_.tls_server_name);
-    LOG(INFO) << "TLS server name override: " << options_.tls_server_name;
+  if (!options_->tls_server_name.empty()) {
+    args.SetSslTargetNameOverride(options_->tls_server_name);
+    LOG(INFO) << "TLS server name override: " << options_->tls_server_name;
   }
 
-  if (!options_.use_tls) {
+  if (!options_->use_tls) {
     return grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(),
                                      args);
   }
 
   grpc::SslCredentialsOptions ssl_opts;
-  ssl_opts.pem_root_certs = ReadFileContents(options_.tls_ca);
-  ssl_opts.pem_private_key = ReadFileContents(options_.tls_client_key);
-  ssl_opts.pem_cert_chain = ReadFileContents(options_.tls_client_cert);
+  ssl_opts.pem_root_certs = ReadFileContents(options_->tls_ca);
+  ssl_opts.pem_private_key = ReadFileContents(options_->tls_client_key);
+  ssl_opts.pem_cert_chain = ReadFileContents(options_->tls_client_cert);
   return grpc::CreateCustomChannel(target, grpc::SslCredentials(ssl_opts),
                                    args);
 }
 
 std::optional<std::string> TunnelClient::ResolveVip() {
-  if (options_.debug_vip.empty()) {
+  if (options_->debug_vip.empty()) {
     return ReadVipFromStateFile("/run/agent-vip");
   }
-  return options_.debug_vip;
+  return options_->debug_vip;
 }
 
 void TunnelClient::HeartbeatLoop() {
   const auto idle_interval =
-      std::chrono::seconds(options_.heartbeat_idle_seconds);
+      std::chrono::seconds(options_->heartbeat_idle_seconds);
   const auto res_interval =
-      std::chrono::seconds(options_.resource_report_interval_seconds);
+      std::chrono::seconds(options_->resource_report_interval_seconds);
   const auto container_interval =
-      std::chrono::seconds(options_.container_report_interval_seconds);
+      std::chrono::seconds(options_->container_report_interval_seconds);
 
   std::chrono::steady_clock::time_point last_health_check =
       std::chrono::steady_clock::now();
@@ -241,7 +241,7 @@ void TunnelClient::ConnectToServer() {
 }
 
 void TunnelClient::RunUntilDisconnected() {
-  int backoff_ms = options_.reconnect_initial_ms;
+  int backoff_ms = options_->reconnect_initial_ms;
   while (running_.load()) {
     ConnectToServer();
     if (!running_.load()) {
@@ -249,7 +249,7 @@ void TunnelClient::RunUntilDisconnected() {
     }
     LOG(INFO) << "Reconnecting in " << backoff_ms << " ms";
     std::this_thread::sleep_for(std::chrono::milliseconds(backoff_ms));
-    backoff_ms = std::min(backoff_ms * 2, options_.reconnect_max_ms);
+    backoff_ms = std::min(backoff_ms * 2, options_->reconnect_max_ms);
   }
 }
 
@@ -306,8 +306,8 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
   if (vip.has_value()) {
     msg.set_vip(vip.value());
   }
-  if (!options_.agent_ip.empty()) {
-    msg.set_ip(options_.agent_ip);
+  if (!options_->agent_ip.empty()) {
+    msg.set_ip(options_->agent_ip);
   }
 }
 

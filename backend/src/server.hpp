@@ -28,9 +28,9 @@ constexpr int64_t kHttpTimeoutSeconds = 10;
 
 class Server {
  public:
-  Server(const std::string &mongodb_uri, int port = 8080,
-         TunnelServerOptions tunnel_options = {},
-         int agent_offline_seconds = 45);
+  Server(const std::string &mongodb_uri, int port,
+         std::unique_ptr<TunnelServerOptions> tunnel_options,
+         int agent_offline_seconds);
   virtual ~Server();
   void Start();
   void Stop();

@@ -18,7 +18,8 @@ struct TunnelServerOptions {
 
 class TunnelServer final : public TunnelService::Service {
  public:
-  TunnelServer(TunnelRegistry *registry, TunnelServerOptions options);
+  TunnelServer(TunnelRegistry *registry,
+               std::unique_ptr<TunnelServerOptions> options);
   ~TunnelServer();
 
   bool Start();
@@ -35,7 +36,7 @@ class TunnelServer final : public TunnelService::Service {
   std::shared_ptr<grpc::ServerCredentials> MakeServerCredentials() const;
 
   TunnelRegistry *registry_;
-  TunnelServerOptions options_;
+  std::unique_ptr<TunnelServerOptions> options_;
   std::unique_ptr<grpc::Server> server_;
 };
 

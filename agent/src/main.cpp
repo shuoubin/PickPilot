@@ -106,37 +106,37 @@ int main(int argc, char **argv) {
 
   const mongocxx::instance mongo_instance;
 
-  greenseer::TunnelClientOptions options{};
-  options.backend_host = absl::GetFlag(FLAGS_backend_host);
-  options.backend_port = absl::GetFlag(FLAGS_backend_port);
-  options.tls_ca = absl::GetFlag(FLAGS_tls_ca);
-  options.tls_client_cert = absl::GetFlag(FLAGS_tls_client_cert);
-  options.tls_client_key = absl::GetFlag(FLAGS_tls_client_key);
-  options.tls_server_name = absl::GetFlag(FLAGS_tls_server_name);
-  options.use_tls = !absl::GetFlag(FLAGS_tls_insecure);
-  options.heartbeat_idle_seconds = absl::GetFlag(FLAGS_heartbeat_idle_seconds);
-  options.resource_report_interval_seconds =
+  auto options = std::make_unique<greenseer::TunnelClientOptions>();
+  options->backend_host = absl::GetFlag(FLAGS_backend_host);
+  options->backend_port = absl::GetFlag(FLAGS_backend_port);
+  options->tls_ca = absl::GetFlag(FLAGS_tls_ca);
+  options->tls_client_cert = absl::GetFlag(FLAGS_tls_client_cert);
+  options->tls_client_key = absl::GetFlag(FLAGS_tls_client_key);
+  options->tls_server_name = absl::GetFlag(FLAGS_tls_server_name);
+  options->use_tls = !absl::GetFlag(FLAGS_tls_insecure);
+  options->heartbeat_idle_seconds = absl::GetFlag(FLAGS_heartbeat_idle_seconds);
+  options->resource_report_interval_seconds =
       absl::GetFlag(FLAGS_resource_report_interval_seconds);
-  options.container_report_interval_seconds =
+  options->container_report_interval_seconds =
       absl::GetFlag(FLAGS_container_report_interval_seconds);
-  options.reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
-  options.reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
-  options.debug_vip = absl::GetFlag(FLAGS_debug_vip);
-  options.agent_ip = absl::GetFlag(FLAGS_agent_ip);
-  options.necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
-  options.disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
-  options.disk_check_interval =
+  options->reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
+  options->reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
+  options->debug_vip = absl::GetFlag(FLAGS_debug_vip);
+  options->agent_ip = absl::GetFlag(FLAGS_agent_ip);
+  options->necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
+  options->disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
+  options->disk_check_interval =
       absl::GetFlag(FLAGS_disk_check_interval_seconds);
-  options.mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
+  options->mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
 
-  if (options.mongodb_uri.empty()) {
+  if (options->mongodb_uri.empty()) {
     LOG(ERROR) << "MongoDB URI is required (--mongodb_uri)";
     return 1;
   }
 
-  if (options.use_tls &&
-      (options.tls_ca.empty() || options.tls_client_cert.empty() ||
-       options.tls_client_key.empty())) {
+  if (options->use_tls &&
+      (options->tls_ca.empty() || options->tls_client_cert.empty() ||
+       options->tls_client_key.empty())) {
     LOG(ERROR) << "Tunnel mTLS requires --tls_ca, --tls_client_cert, and "
                   "--tls_client_key (or --tls_insecure for dev)";
     return 1;
