@@ -31,9 +31,7 @@ usage() {
 	echo "	export THIS_HOST_IP='10.0.0.12'"
 	echo "	export PRIMARY_HOST='10.0.0.11'"
 	echo "  sudo -E bash deploy-mongo.sh join"
-	echo "3. 查看集群状态的场景:"
-	echo "  sudo -E bash deploy-mongo.sh status"
-	echo "4. 其余可选环境变量:"
+	echo "3. 其余可选环境变量:"
 	echo "	MONGO_CPU_LIMIT     default 6"
 	echo "	MONGO_MEMORY_LIMIT  default 8g"
 	echo "	WIREDTIGER_CACHE_GB default 4"
@@ -107,6 +105,13 @@ do_init() {
 	prepare_dirs
 	start_container
 
+	echo ""
+	echo "======================================"
+	echo "  First node deployed successfully"
+	echo "======================================"
+}
+
+do_init_rs0() {
 	# ── Initiate replica set ────────────────────────────────────
 	echo "=== Step 3: Initiate replica set ==="
 	docker exec mongodb mongosh -u admin -p admin123 --authenticationDatabase admin --quiet --eval "
@@ -152,10 +157,6 @@ do_init() {
     }
   "
 
-	echo ""
-	echo "======================================"
-	echo "  First node deployed successfully"
-	echo "======================================"
 	echo ""
 	echo "  Replica set : ${REPLICA_SET_NAME}"
 	echo "  Address     : ${THIS_HOST_IP}:${MONGO_PORT}"
@@ -252,53 +253,11 @@ do_join() {
 }
 
 # ═══════════════════════════════════════════════════════════════
-#  STATUS  —  show replica-set state & find PRIMARY
-# ═══════════════════════════════════════════════════════════════
-do_status() {
-	PRIMARY_HOST="${PRIMARY_HOST-}"
-
-	# Prefer explicit PRIMARY_HOST; fallback to local container
-	local target="${PRIMARY_HOST:-127.0.0.1}"
-	local port=27017
-
-	echo "=== Replica Set Status ==="
-	echo "  target : ${target}:${port}"
-	echo ""
-
-	# Use a throwaway container so this works on any machine with Docker
-	local output rc
-	output=$(docker run --rm --network host "${MONGO_IMAGE}" \
-		mongosh -u admin -p admin123 --authenticationDatabase admin --quiet --host "${target}" --port "${port}" \
-		--eval "
-			const status = rs.status();
-			print('set     : ' + status.set);
-			print('members : ' + status.members.length);
-			print('');
-			status.members.forEach(m => {
-				const tag = (m.stateStr === 'PRIMARY') ? ' ★ PRIMARY' : '';
-				print('  ' + m.name + '  [' + m.stateStr + ']  health=' + m.health + tag);
-			});
-			print('');
-			const secondaries = status.members.filter(m => m.stateStr === 'SECONDARY').length;
-			print('(' + status.members.length + ' node' + (status.members.length > 1 ? 's' : '') + ', ' + secondaries + ' secondary)');
-		" 2>&1) && rc=0 || rc=$?
-
-	if [[ ${rc} -ne 0 ]]; then
-		echo "[ERROR] Cannot connect to ${target}:${port}"
-		echo "        ${output}"
-		echo "        If the cluster is on another host, set PRIMARY_HOST."
-		exit 1
-	fi
-
-	echo "${output}"
-}
-
-# ═══════════════════════════════════════════════════════════════
 #  Entry point
 # ═══════════════════════════════════════════════════════════════
 case "${MODE}" in
 init) do_init ;;
+init_rs) do_init_rs0 ;;
 join) do_join ;;
-status) do_status ;;
 *) usage ;;
 esac
