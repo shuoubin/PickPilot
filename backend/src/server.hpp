@@ -2,8 +2,11 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "agent.pb.h"
 #include "bsoncxx/builder/basic/document.hpp"
@@ -12,6 +15,8 @@
 #include "crow.h"
 #include "google/protobuf/util/json_util.h"
 #include "grpcpp/grpcpp.h"
+#include "helper/auth_context.hpp"
+#include "helper/auth_helper.hpp"
 #include "helper/mongodb_helper.hpp"
 #include "model.pb.h"
 #include "mongocxx/pool.hpp"
@@ -20,6 +25,7 @@
 #include "threshold_sync_service.hpp"
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
+#include "user.pb.h"
 #include "worker_queue.hpp"
 #include "workstation.pb.h"
 
@@ -50,22 +56,52 @@ class Server {
   crow::response ResponseMessage(const google::protobuf::Message &message,
                                  int status_code = crow::status::OK);
   void RegisterRouter();
+  void BootstrapAdminIfNeeded();
+
+  static std::optional<AuthContext> ParseAuthContext(const crow::request &req);
+  static std::optional<std::string_view> SiteFilterFor(const AuthContext &auth);
+  static bool EnsureWriteAccess(const AuthContext &auth);
+  bool EnsureWorkstationAccess(const AuthContext &auth,
+                               const std::string &workstation_id) const;
+
+  // User API
+  void RegisterUserAPI();
+  crow::status LoginHandler(const LoginRequest &req, LoginResponse &res);
+  crow::status GetCurrentUserHandler(const AuthContext &auth,
+                                     GetCurrentUserResponse &res);
+  crow::status ListUsersHandler(const AuthContext &auth,
+                                ListUsersResponse &res);
+  crow::status CreateUserHandler(const AuthContext &auth,
+                                 const CreateUserRequest &req,
+                                 CreateUserResponse &res);
+  crow::status UpdateUserHandler(const AuthContext &auth,
+                                 const UpdateUserRequest &req,
+                                 UpdateUserResponse &res);
+  crow::status DeleteUserHandler(const AuthContext &auth,
+                                 const DeleteUserRequest &req,
+                                 DeleteUserResponse &res);
 
   // Server API
   void RegisterServerAPI();
-  crow::status ListServerHandler(GetServerResponse &res);
-  crow::status CreateServerHandler(const CreateServerRequest &req,
+  crow::status ListServerHandler(const AuthContext &auth,
+                                 GetServerResponse &res);
+  crow::status CreateServerHandler(const AuthContext &auth,
+                                   const CreateServerRequest &req,
                                    CreateServerResponse &res);
-  crow::status UpdateServerHandler(const UpdateServerRequest &req,
+  crow::status UpdateServerHandler(const AuthContext &auth,
+                                   const UpdateServerRequest &req,
                                    UpdateServerResponse &res);
-  crow::status DeleteServerHandler(const DeleteServerRequest &req,
+  crow::status DeleteServerHandler(const AuthContext &auth,
+                                   const DeleteServerRequest &req,
                                    DeleteServerResponse &res);
   crow::status UpdateServerSettingsHandler(
-      const UpdateServerSettingsRequest &req,
+      const AuthContext &auth, const UpdateServerSettingsRequest &req,
       UpdateServerSettingsResponse &res);
-  crow::status ServerSleepHandler(const ServerSleepRequest &req,
+  crow::status ServerSleepHandler(const AuthContext &auth,
+                                  const ServerSleepRequest &req,
                                   ServerSleepResponse &res);
-  crow::status ServerWakeHandler(const ServerWakeRequest &req,
+  crow::status ServerWakeHandler(const AuthContext &auth,
+                                 const ServerWakeRequest &req,
                                  ServerWakeResponse &res);
 
   crow::status SaveVipConfigToDatabase(
@@ -83,16 +119,20 @@ class Server {
       std::string &error_message, crow::status &error_status);
   static bool IsAgentResultAcceptable(int32_t code);
   void RegisterSiteAPI();
-  crow::status ListSiteHandler(GetSiteResponse &res);
+  crow::status ListSiteHandler(const AuthContext &auth, GetSiteResponse &res);
 
   // Workstation API
   void RegisterWorkstationAPI();
-  crow::status ListWorkstationHandler(GetWorkstationResponse &res);
-  crow::status CreateWorkstationHandler(const CreateWorkstationRequest &req,
+  crow::status ListWorkstationHandler(const AuthContext &auth,
+                                      GetWorkstationResponse &res);
+  crow::status CreateWorkstationHandler(const AuthContext &auth,
+                                        const CreateWorkstationRequest &req,
                                         CreateWorkstationResponse &res);
-  crow::status DeleteWorkstationHandler(const DeleteWorkstationRequest &req,
+  crow::status DeleteWorkstationHandler(const AuthContext &auth,
+                                        const DeleteWorkstationRequest &req,
                                         DeleteWorkstationResponse &res);
-  crow::status UpdateNecessiHandler(const UpdateNecessiRequest &req,
+  crow::status UpdateNecessiHandler(const AuthContext &auth,
+                                    const UpdateNecessiRequest &req,
                                     UpdateNecessiResponse &res);
 
   static std::string MakeDockerAuthJson();
@@ -101,34 +141,44 @@ class Server {
       const GetNecessiVersionListRequest &req,
       GetNecessiVersionListResponse &res);
   crow::status ListNecessiVersionHandler(
-      const GetNecessiVersionListRequest &req,
+      const AuthContext &auth, const GetNecessiVersionListRequest &req,
       GetNecessiVersionListResponse &res);
 
-  crow::status PullNecessiVersionHandler(const PullNecessiVersionRequest &req,
+  crow::status PullNecessiVersionHandler(const AuthContext &auth,
+                                         const PullNecessiVersionRequest &req,
                                          PullNecessiVersionResponse &res);
-  crow::status QueryUpdateVersionsHandler(const QueryUpdateVersionRequest &req,
+  crow::status QueryUpdateVersionsHandler(const AuthContext &auth,
+                                          const QueryUpdateVersionRequest &req,
                                           QueryUpdateVersionResponse &res);
 
   crow::status QueryProductionReportsHandler(
-      const QueryProductionReportsRequest &req, ProductionReportsResponse &res);
-  crow::status QueryProductionPeakHandler(const QueryProductionPeakRequest &req,
+      const AuthContext &auth, const QueryProductionReportsRequest &req,
+      ProductionReportsResponse &res);
+  crow::status QueryProductionPeakHandler(const AuthContext &auth,
+                                          const QueryProductionPeakRequest &req,
                                           ProductionPeakResponse &res);
 
   // Model publish (multipart)
   void RegisterModelAPI();
-  crow::response PublishModelMultipartHandler(const crow::request &req);
+  crow::response PublishModelMultipartHandler(const crow::request &req,
+                                              const AuthContext &auth);
 
   // Container API
   void RegisterContainerAPI();
-  crow::status CreateContainerHandler(const CreateContainerRequest &req,
+  crow::status CreateContainerHandler(const AuthContext &auth,
+                                      const CreateContainerRequest &req,
                                       CreateContainerResponse &res);
-  crow::status StartContainerHandler(const StartContainerRequest &req,
+  crow::status StartContainerHandler(const AuthContext &auth,
+                                     const StartContainerRequest &req,
                                      StartContainerResponse &res);
-  crow::status StopContainerHandler(const StopContainerRequest &req,
+  crow::status StopContainerHandler(const AuthContext &auth,
+                                    const StopContainerRequest &req,
                                     StopContainerResponse &res);
-  crow::status RestartContainerHandler(const RestartContainerRequest &req,
+  crow::status RestartContainerHandler(const AuthContext &auth,
+                                       const RestartContainerRequest &req,
                                        RestartContainerResponse &res);
-  crow::status DeleteContainerHandler(const DeleteContainerRequest &req,
+  crow::status DeleteContainerHandler(const AuthContext &auth,
+                                      const DeleteContainerRequest &req,
                                       DeleteContainerResponse &res);
 
   template <typename Request, typename Response>
@@ -139,15 +189,26 @@ class Server {
   template <typename Response>
   crow::response GetHandler(
       const std::function<crow::status(Response &)> &handler);
+
+  template <typename Response>
+  crow::response AuthenticatedGetHandler(
+      const crow::request &req,
+      const std::function<crow::status(const AuthContext &, Response &)>
+          &handler);
+
+  template <typename Request, typename Response>
+  crow::response AuthenticatedPostHandler(
+      const crow::request &req, bool require_write,
+      const std::function<crow::status(const AuthContext &, const Request &,
+                                       Response &)> &handler);
+
+  template <typename Request, typename Response>
+  crow::response AuthenticatedAdminPostHandler(
+      const crow::request &req,
+      const std::function<crow::status(const AuthContext &, const Request &,
+                                       Response &)> &handler);
 };
 
-/**
- * @brief Post Handler
- * 将请求的http请求体转换为protobuf消息，并调用handler处理
- * @param req Request
- * @param handler Handler
- * @return crow::response
- */
 template <typename Request, typename Response>
 crow::response Server::PostHandler(
     const crow::request &req,
@@ -163,17 +224,73 @@ crow::response Server::PostHandler(
   return ResponseMessage(response, status_code);
 }
 
-/**
- * @brief Get Handler
- * 调用handler处理，并返回响应
- * @param handler Handler
- * @return crow::response
- */
 template <typename Response>
 crow::response Server::GetHandler(
     const std::function<crow::status(Response &)> &handler) {
   Response response;
   crow::status status_code = handler(response);
+  return ResponseMessage(response, status_code);
+}
+
+template <typename Response>
+crow::response Server::AuthenticatedGetHandler(
+    const crow::request &req,
+    const std::function<crow::status(const AuthContext &, Response &)>
+        &handler) {
+  const auto auth = ParseAuthContext(req);
+  if (!auth.has_value()) {
+    return crow::response(crow::status::UNAUTHORIZED);
+  }
+  Response response;
+  const crow::status status_code = handler(*auth, response);
+  return ResponseMessage(response, status_code);
+}
+
+template <typename Request, typename Response>
+crow::response Server::AuthenticatedPostHandler(
+    const crow::request &req, bool require_write,
+    const std::function<crow::status(const AuthContext &, const Request &,
+                                     Response &)> &handler) {
+  const auto auth = ParseAuthContext(req);
+  if (!auth.has_value()) {
+    return crow::response(crow::status::UNAUTHORIZED);
+  }
+  if (require_write && !EnsureWriteAccess(*auth)) {
+    return crow::response(crow::status::FORBIDDEN);
+  }
+
+  using google::protobuf::util::JsonStringToMessage;
+  Request request;
+  Response response;
+  if (!JsonStringToMessage(req.body, &request).ok()) {
+    return crow::response(crow::status::BAD_REQUEST);
+  }
+
+  const crow::status status_code = handler(*auth, request, response);
+  return ResponseMessage(response, status_code);
+}
+
+template <typename Request, typename Response>
+crow::response Server::AuthenticatedAdminPostHandler(
+    const crow::request &req,
+    const std::function<crow::status(const AuthContext &, const Request &,
+                                     Response &)> &handler) {
+  const auto auth = ParseAuthContext(req);
+  if (!auth.has_value()) {
+    return crow::response(crow::status::UNAUTHORIZED);
+  }
+  if (!auth->IsAdmin()) {
+    return crow::response(crow::status::FORBIDDEN);
+  }
+
+  using google::protobuf::util::JsonStringToMessage;
+  Request request;
+  Response response;
+  if (!JsonStringToMessage(req.body, &request).ok()) {
+    return crow::response(crow::status::BAD_REQUEST);
+  }
+
+  const crow::status status_code = handler(*auth, request, response);
   return ResponseMessage(response, status_code);
 }
 

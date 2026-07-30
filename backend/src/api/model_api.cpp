@@ -88,7 +88,8 @@ class TempFileRemove final {
 
 }  // namespace
 
-crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
+crow::response Server::PublishModelMultipartHandler(const crow::request &req,
+                                                    const AuthContext &auth) {
   PublishModelAgentsResponse response;
 
   crow::multipart::message msg(req);
@@ -104,7 +105,7 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
   const TempFileRemove tmp_rm{std::filesystem::path(temp_path)};
 
   GetServerResponse servers_snapshot;
-  if (!mongodb_helper_->ListServers(servers_snapshot)) {
+  if (!mongodb_helper_->ListServers(servers_snapshot, SiteFilterFor(auth))) {
     LOG(ERROR) << "ListServers 失败（模型分发）";
     return ResponseMessage(response, crow::status::INTERNAL_SERVER_ERROR);
   }
@@ -146,8 +147,15 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req) {
 void Server::RegisterModelAPI() {
   CROW_ROUTE((*app_), "/api/model/publish")
       .methods("POST"_method)([this](const crow::request &req) {
+        const auto auth = ParseAuthContext(req);
+        if (!auth.has_value()) {
+          return crow::response(crow::status::UNAUTHORIZED);
+        }
+        if (!EnsureWriteAccess(*auth)) {
+          return crow::response(crow::status::FORBIDDEN);
+        }
         try {
-          return PublishModelMultipartHandler(req);
+          return PublishModelMultipartHandler(req, *auth);
         } catch (...) {
           const PublishModelAgentsResponse empty_response{};
           return ResponseMessage(empty_response, crow::status::BAD_REQUEST);

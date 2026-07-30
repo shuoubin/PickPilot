@@ -4,8 +4,11 @@ import { CaretRightOutlined } from "@ant-design/icons";
 import { Collapse, theme } from "antd";
 import ServerComponent from "./ServerComponent";
 import UpdateVersionComponent from "./UpdateVersionComponent";
+import UserManagementComponent from "./UserManagementComponent";
+import { useAuth } from "../context/AuthContext";
 
 const CollapseComponent: React.FC = () => {
+  const { isAdmin } = useAuth();
   const { token } = theme.useToken();
 
   const panelStyle: React.CSSProperties = {
@@ -38,6 +41,17 @@ const CollapseComponent: React.FC = () => {
           children: <UpdateVersionComponent />,
           style: panelStyle,
         },
+        ...(isAdmin
+          ? [
+              {
+                id: "users",
+                key: "4",
+                label: "用户管理",
+                children: <UserManagementComponent />,
+                style: panelStyle,
+              },
+            ]
+          : []),
       ]}
     />
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, DatePicker, Flex, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
@@ -6,6 +6,8 @@ import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { getSites, queryUpdateVersions } from "../api/MonitorAPI";
 import { useMonitor } from "../context/MonitorContext";
+import { useAuth } from "../context/AuthContext";
+import { UserRole } from "../types/user";
 import type { UpdateVersionRecord } from "../types/updateVersion";
 import { parseEpochMs } from "../utils/parseEpochMs";
 
@@ -49,12 +51,20 @@ function formatVersion(record: UpdateVersionRecord): string {
 }
 
 const UpdateVersionComponent = () => {
+  const { user } = useAuth();
   const { workstations } = useMonitor();
   const [siteId, setSiteId] = useState<string>();
   const [workstationId, setWorkstationId] = useState<string>();
   const [timeRange, setTimeRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [queryFilters, setQueryFilters] = useState<QueryFilters>(EMPTY_FILTER);
   const [currentPage, setCurrentPage] = useState(1);
+  const isSiteUser = user?.role === UserRole.SITE;
+
+  useEffect(() => {
+    if (isSiteUser && user?.site_id) {
+      setSiteId(user.site_id);
+    }
+  }, [isSiteUser, user?.site_id]);
 
   const {
     data: siteData,
@@ -199,7 +209,8 @@ const UpdateVersionComponent = () => {
           loading={isSitePending}
           showSearch
           optionFilterProp="label"
-          allowClear
+          allowClear={!isSiteUser}
+          disabled={isSiteUser}
           style={{ width: 200 }}
         />
         <Select

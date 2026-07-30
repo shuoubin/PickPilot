@@ -33,6 +33,7 @@ Server::Server(const std::string &mongodb_uri, int port,
 }
 
 void Server::RegisterRouter() {
+  RegisterUserAPI();
   RegisterServerAPI();
   RegisterSiteAPI();
   RegisterWorkstationAPI();
@@ -45,6 +46,7 @@ void Server::Start() {
     return;
   }
 
+  BootstrapAdminIfNeeded();
   RegisterRouter();
 
   if (!tunnel_server_->Start()) {

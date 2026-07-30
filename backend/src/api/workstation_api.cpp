@@ -49,8 +49,9 @@ std::string ExtractTagFromImage(std::string_view image) {
 
 }  // namespace
 
-crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
-  if (!mongodb_helper_->ListWorkstations(res)) {
+crow::status Server::ListWorkstationHandler(const AuthContext &auth,
+                                            GetWorkstationResponse &res) {
+  if (!mongodb_helper_->ListWorkstations(res, SiteFilterFor(auth))) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
@@ -73,7 +74,8 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
 }
 
 crow::status Server::CreateWorkstationHandler(
-    const CreateWorkstationRequest &req, CreateWorkstationResponse &res) {
+    const AuthContext & /*auth*/, const CreateWorkstationRequest &req,
+    CreateWorkstationResponse &res) {
   if (req.vip().empty()) {
     res.set_message("创建工位时必须提供有效的vip");
     return crow::status::BAD_REQUEST;
@@ -101,7 +103,8 @@ crow::status Server::CreateWorkstationHandler(
 }
 
 crow::status Server::DeleteWorkstationHandler(
-    const DeleteWorkstationRequest &req, DeleteWorkstationResponse &res) {
+    const AuthContext & /*auth*/, const DeleteWorkstationRequest &req,
+    DeleteWorkstationResponse &res) {
   WorkstationInfo workstation;
   if (!mongodb_helper_->GetWorkstation(req.id(), workstation)) {
     return crow::status::NOT_FOUND;
@@ -129,7 +132,8 @@ crow::status Server::DeleteWorkstationHandler(
   return status;
 }
 
-crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
+crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
+                                          const UpdateNecessiRequest &req,
                                           UpdateNecessiResponse &res) {
   WorkstationInfo info;
   if (!mongodb_helper_->GetWorkstation(req.workstation_id(), info)) {
@@ -147,7 +151,7 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
     del_req.set_id(info.container().name());
     del_req.set_workstation_id(req.workstation_id());
     DeleteContainerResponse del_res;
-    DeleteContainerHandler(del_req, del_res);
+    DeleteContainerHandler(auth, del_req, del_res);
   }
 
   CreateContainerRequest create_req;
@@ -180,7 +184,7 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   create_req.add_env("WORKSTATION_ID=" + info.id());
 
   CreateContainerResponse create_res;
-  crow::status status = CreateContainerHandler(create_req, create_res);
+  crow::status status = CreateContainerHandler(auth, create_req, create_res);
   if (status != crow::status::CREATED) {
     res.set_message(create_res.message());
     LOG(ERROR) << "创建 necessi 容器失败: " << create_res.message();
@@ -194,7 +198,7 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
   start_req.set_id(create_res.id());
   start_req.set_workstation_id(req.workstation_id());
   StartContainerResponse start_res;
-  status = StartContainerHandler(start_req, start_res);
+  status = StartContainerHandler(auth, start_req, start_res);
   if (status != crow::status::OK && status != crow::status::NO_CONTENT) {
     res.set_message(start_res.message());
     LOG(ERROR) << "启动necessi容器失败: " << status << " "
@@ -214,19 +218,31 @@ crow::status Server::UpdateNecessiHandler(const UpdateNecessiRequest &req,
 }
 
 crow::status Server::QueryUpdateVersionsHandler(
-    const QueryUpdateVersionRequest &req, QueryUpdateVersionResponse &res) {
+    const AuthContext &auth, const QueryUpdateVersionRequest &req,
+    QueryUpdateVersionResponse &res) {
+  QueryUpdateVersionRequest scoped = req;
+  if (!auth.IsAdmin()) {
+    if (!req.workstation_id().empty() &&
+        !EnsureWorkstationAccess(auth, req.workstation_id())) {
+      return crow::status::FORBIDDEN;
+    }
+    if (req.workstation_id().empty() && auth.site_id.has_value()) {
+      scoped.set_site_id(*auth.site_id);
+    }
+  }
+
   constexpr uint32_t kMaxPageSize = 100;
-  if (req.page_size() == 0 || req.page_size() > kMaxPageSize) {
+  if (scoped.page_size() == 0 || scoped.page_size() > kMaxPageSize) {
     return crow::status::BAD_REQUEST;
   }
-  if ((req.start_time() > 0) != (req.end_time() > 0)) {
+  if ((scoped.start_time() > 0) != (scoped.end_time() > 0)) {
     return crow::status::BAD_REQUEST;
   }
-  if (req.start_time() > 0 && req.end_time() > 0 &&
-      req.start_time() > req.end_time()) {
+  if (scoped.start_time() > 0 && scoped.end_time() > 0 &&
+      scoped.start_time() > scoped.end_time()) {
     return crow::status::BAD_REQUEST;
   }
-  if (!mongodb_helper_->ListUpdateVersions(req, res)) {
+  if (!mongodb_helper_->ListUpdateVersions(scoped, res)) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   return crow::status::OK;
@@ -350,8 +366,12 @@ crow::status Server::RequestRemoteVersion(
 }
 
 crow::status Server::ListNecessiVersionHandler(
-    const GetNecessiVersionListRequest &req,
+    const AuthContext &auth, const GetNecessiVersionListRequest &req,
     GetNecessiVersionListResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   auto ret = RequestRemoteVersion(req, res);
   bool remote_failed = false;
   if (ret != crow::status::OK) {
@@ -391,8 +411,12 @@ crow::status Server::ListNecessiVersionHandler(
 }
 
 crow::status Server::PullNecessiVersionHandler(
-    const PullNecessiVersionRequest &req,
+    const AuthContext &auth, const PullNecessiVersionRequest &req,
     PullNecessiVersionResponse & /*res*/) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -416,7 +440,11 @@ crow::status Server::PullNecessiVersionHandler(
 }
 
 crow::status Server::QueryProductionReportsHandler(
-    const QueryProductionReportsRequest &req, ProductionReportsResponse &res) {
+    const AuthContext &auth, const QueryProductionReportsRequest &req,
+    ProductionReportsResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
   if (!mongodb_helper_->GetProductionHourlyReports(req, res)) {
     return crow::status::BAD_REQUEST;
   }
@@ -424,7 +452,11 @@ crow::status Server::QueryProductionReportsHandler(
 }
 
 crow::status Server::QueryProductionPeakHandler(
-    const QueryProductionPeakRequest &req, ProductionPeakResponse &res) {
+    const AuthContext &auth, const QueryProductionPeakRequest &req,
+    ProductionPeakResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
   if (!mongodb_helper_->GetProductionPeakReports(req, res)) {
     return crow::status::BAD_REQUEST;
   }
@@ -433,88 +465,104 @@ crow::status Server::QueryProductionPeakHandler(
 
 void Server::RegisterWorkstationAPI() {
   CROW_ROUTE((*app_), "/api/workstations")
-  ([this] {
-    return GetHandler<GetWorkstationResponse>(
-        [this](GetWorkstationResponse &res) {
-          return ListWorkstationHandler(res);
+  ([this](const crow::request &req) {
+    return AuthenticatedGetHandler<GetWorkstationResponse>(
+        req, [this](const AuthContext &auth, GetWorkstationResponse &response) {
+          return ListWorkstationHandler(auth, response);
         });
   });
 
   CROW_ROUTE((*app_), "/api/workstation")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<CreateWorkstationRequest, CreateWorkstationResponse>(
-            req, [this](const CreateWorkstationRequest &req,
-                        CreateWorkstationResponse &res) {
-              return CreateWorkstationHandler(req, res);
+        return AuthenticatedPostHandler<CreateWorkstationRequest,
+                                        CreateWorkstationResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const CreateWorkstationRequest &request,
+                   CreateWorkstationResponse &response) {
+              return CreateWorkstationHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/workstation/delete")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<DeleteWorkstationRequest, DeleteWorkstationResponse>(
-            req, [this](const DeleteWorkstationRequest &req,
-                        DeleteWorkstationResponse &res) {
-              return DeleteWorkstationHandler(req, res);
+        return AuthenticatedPostHandler<DeleteWorkstationRequest,
+                                        DeleteWorkstationResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const DeleteWorkstationRequest &request,
+                   DeleteWorkstationResponse &response) {
+              return DeleteWorkstationHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/necessi/deploy")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<UpdateNecessiRequest, UpdateNecessiResponse>(
-            req, [this](const UpdateNecessiRequest &req,
-                        UpdateNecessiResponse &res) {
-              return UpdateNecessiHandler(req, res);
+        return AuthenticatedPostHandler<UpdateNecessiRequest,
+                                        UpdateNecessiResponse>(
+            req, true,
+            [this](const AuthContext &auth, const UpdateNecessiRequest &request,
+                   UpdateNecessiResponse &response) {
+              return UpdateNecessiHandler(auth, request, response);
             });
       });
 
-  // 镜像版本列表
   CROW_ROUTE((*app_), "/api/necessi/version")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<GetNecessiVersionListRequest,
-                           GetNecessiVersionListResponse>(
-            req, [this](const GetNecessiVersionListRequest &req,
-                        GetNecessiVersionListResponse &res) {
-              return ListNecessiVersionHandler(req, res);
+        return AuthenticatedPostHandler<GetNecessiVersionListRequest,
+                                        GetNecessiVersionListResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const GetNecessiVersionListRequest &request,
+                   GetNecessiVersionListResponse &response) {
+              return ListNecessiVersionHandler(auth, request, response);
             });
       });
 
-  // 拉取镜像
   CROW_ROUTE((*app_), "/api/necessi/pull")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<PullNecessiVersionRequest,
-                           PullNecessiVersionResponse>(
-            req, [this](const PullNecessiVersionRequest &req,
-                        PullNecessiVersionResponse &res) {
-              return PullNecessiVersionHandler(req, res);
+        return AuthenticatedPostHandler<PullNecessiVersionRequest,
+                                        PullNecessiVersionResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const PullNecessiVersionRequest &request,
+                   PullNecessiVersionResponse &response) {
+              return PullNecessiVersionHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/necessi/update-versions")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<QueryUpdateVersionRequest,
-                           QueryUpdateVersionResponse>(
-            req, [this](const QueryUpdateVersionRequest &req,
-                        QueryUpdateVersionResponse &res) {
-              return QueryUpdateVersionsHandler(req, res);
+        return AuthenticatedPostHandler<QueryUpdateVersionRequest,
+                                        QueryUpdateVersionResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const QueryUpdateVersionRequest &request,
+                   QueryUpdateVersionResponse &response) {
+              return QueryUpdateVersionsHandler(auth, request, response);
             });
       });
 
-  // 生产数据查询
   CROW_ROUTE((*app_), "/api/workstation/production/reports")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<QueryProductionReportsRequest,
-                           ProductionReportsResponse>(
-            req, [this](const QueryProductionReportsRequest &req,
-                        ProductionReportsResponse &res) {
-              return QueryProductionReportsHandler(req, res);
+        return AuthenticatedPostHandler<QueryProductionReportsRequest,
+                                        ProductionReportsResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const QueryProductionReportsRequest &request,
+                   ProductionReportsResponse &response) {
+              return QueryProductionReportsHandler(auth, request, response);
             });
       });
   CROW_ROUTE((*app_), "/api/workstation/production/peak")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<QueryProductionPeakRequest, ProductionPeakResponse>(
-            req, [this](const QueryProductionPeakRequest &req,
-                        ProductionPeakResponse &res) {
-              return QueryProductionPeakHandler(req, res);
+        return AuthenticatedPostHandler<QueryProductionPeakRequest,
+                                        ProductionPeakResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const QueryProductionPeakRequest &request,
+                   ProductionPeakResponse &response) {
+              return QueryProductionPeakHandler(auth, request, response);
             });
       });
 }

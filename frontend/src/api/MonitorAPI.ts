@@ -29,9 +29,10 @@ import type {
   QueryUpdateVersionRequest,
   QueryUpdateVersionResponse,
 } from "../types/updateVersion";
+import { fetchWithAuth } from "./authStorage";
 
 export const fetchServersRaw = async (): Promise<GetServerResponse> => {
-  const response = await fetch("/api/servers", { cache: "no-store" });
+  const response = await fetchWithAuth("/api/servers", { cache: "no-store" });
   if (!response.ok) {
     throw new Error("获取服务器列表失败");
   }
@@ -39,7 +40,7 @@ export const fetchServersRaw = async (): Promise<GetServerResponse> => {
 };
 
 export const getSites = async (): Promise<GetSiteResponse> => {
-  const response = await fetch("/api/sites");
+  const response = await fetchWithAuth("/api/sites");
   if (!response.ok) {
     throw new Error("获取场地列表失败");
   }
@@ -47,7 +48,7 @@ export const getSites = async (): Promise<GetSiteResponse> => {
 };
 
 export const createServer = async (server: CreateServerRequest) => {
-  const response = await fetch("/api/server", {
+  const response = await fetchWithAuth("/api/server", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -68,7 +69,7 @@ export const createServer = async (server: CreateServerRequest) => {
 export const deleteServer = async (
   req: DeleteServerRequest,
 ): Promise<DeleteServerResponse> => {
-  const response = await fetch("/api/server/delete", {
+  const response = await fetchWithAuth("/api/server/delete", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -88,7 +89,7 @@ export const deleteServer = async (
 export const updateServerSettings = async (
   req: UpdateServerSettingsRequest,
 ): Promise<{ message?: string }> => {
-  const response = await fetch("/api/server/settings", {
+  const response = await fetchWithAuth("/api/server/settings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
@@ -103,7 +104,7 @@ export const updateServerSettings = async (
 export const sleepServer = async (
   req: ServerSleepRequest,
 ): Promise<ServerSleepResponse> => {
-  const response = await fetch("/api/server/sleep", {
+  const response = await fetchWithAuth("/api/server/sleep", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
@@ -120,7 +121,7 @@ export const sleepServer = async (
 export const wakeServer = async (
   req: ServerWakeRequest,
 ): Promise<ServerWakeResponse> => {
-  const response = await fetch("/api/server/wake", {
+  const response = await fetchWithAuth("/api/server/wake", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
@@ -135,7 +136,7 @@ export const wakeServer = async (
 };
 
 export const getWorkstations = async (): Promise<GetWorkstationResponse> => {
-  const response = await fetch("/api/workstations");
+  const response = await fetchWithAuth("/api/workstations");
   const data = await response.json();
   return data;
 };
@@ -143,7 +144,7 @@ export const getWorkstations = async (): Promise<GetWorkstationResponse> => {
 export const createWorkstation = async (
   workstation: CreateWorkstationRequest,
 ) => {
-  const response = await fetch("/api/workstation", {
+  const response = await fetchWithAuth("/api/workstation", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -162,7 +163,7 @@ export const createWorkstation = async (
 };
 
 export const deleteWorkstation = async (workstation: { id: string }) => {
-  const response = await fetch("/api/workstation/delete", {
+  const response = await fetchWithAuth("/api/workstation/delete", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -183,7 +184,7 @@ export const deleteWorkstation = async (workstation: { id: string }) => {
 export const getNecessiVersionList = async (
   request: GetNecessiVersionListRequest,
 ): Promise<GetNecessiVersionListResponse> => {
-  const response = await fetch("/api/necessi/version", {
+  const response = await fetchWithAuth("/api/necessi/version", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -204,7 +205,7 @@ export const getNecessiVersionList = async (
 export const pullNecessiVersion = async (
   request: PullNecessiVersionRequest,
 ): Promise<PullNecessiVersionResponse> => {
-  const response = await fetch("/api/necessi/pull", {
+  const response = await fetchWithAuth("/api/necessi/pull", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -226,7 +227,7 @@ export const updateNecessi = async (data: {
   workstation_id: string;
   version: string;
 }) => {
-  const response = await fetch("/api/necessi/deploy", {
+  const response = await fetchWithAuth("/api/necessi/deploy", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -247,7 +248,7 @@ export const updateNecessi = async (data: {
 export const queryUpdateVersions = async (
   request: QueryUpdateVersionRequest,
 ): Promise<QueryUpdateVersionResponse> => {
-  const response = await fetch("/api/necessi/update-versions", {
+  const response = await fetchWithAuth("/api/necessi/update-versions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -274,7 +275,7 @@ interface Container {
   workstation_id: string;
 }
 export const createContainer = async (container: Container) => {
-  const response = await fetch("/api/container", {
+  const response = await fetchWithAuth("/api/container", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -296,7 +297,7 @@ export const startContainer = async (container: {
   id: string;
   workstation_id: string;
 }) => {
-  const response = await fetch("/api/container/start", {
+  const response = await fetchWithAuth("/api/container/start", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -318,7 +319,7 @@ export const stopContainer = async (container: {
   id: string;
   workstation_id: string;
 }) => {
-  const response = await fetch("/api/container/stop", {
+  const response = await fetchWithAuth("/api/container/stop", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -339,7 +340,7 @@ export const restartContainer = async (container: {
   id: string;
   workstation_id: string;
 }) => {
-  const response = await fetch("/api/container/restart", {
+  const response = await fetchWithAuth("/api/container/restart", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -361,7 +362,7 @@ export const deleteContainer = async (container: {
   id: string;
   workstation_id: string;
 }) => {
-  const response = await fetch("/api/container/delete", {
+  const response = await fetchWithAuth("/api/container/delete", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -382,7 +383,7 @@ export const deleteContainer = async (container: {
 export const queryProductionReports = async (
   request: QueryProductionReportsRequest,
 ): Promise<ProductionReportsResponse> => {
-  const response = await fetch("/api/workstation/production/reports", {
+  const response = await fetchWithAuth("/api/workstation/production/reports", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -401,7 +402,7 @@ export const queryProductionReports = async (
 export const queryProductionPeak = async (
   request: QueryProductionPeakRequest,
 ): Promise<ProductionPeakResponse> => {
-  const response = await fetch("/api/workstation/production/peak", {
+  const response = await fetchWithAuth("/api/workstation/production/peak", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -422,7 +423,7 @@ export const publishModelToAgents = async (params: {
 }): Promise<PublishModelAgentsResponse> => {
   const form = new FormData();
   form.append("file", params.file);
-  const response = await fetch("/api/model/publish", {
+  const response = await fetchWithAuth("/api/model/publish", {
     method: "POST",
     body: form,
   });

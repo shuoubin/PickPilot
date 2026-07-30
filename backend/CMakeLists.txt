@@ -1,6 +1,7 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 find_package(CURL REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 add_executable(RobotManager
     src/main.cpp
@@ -10,11 +11,13 @@ add_executable(RobotManager
     src/tunnel_registry.cpp
     src/tunnel_server.cpp
     src/helper/mongodb_helper.cpp
+    src/helper/auth_helper.cpp
     src/api/container_api.cpp
     src/api/workstation_api.cpp
     src/api/model_api.cpp
     src/api/server_api.cpp
     src/api/site_api.cpp
+    src/api/user_api.cpp
 )
 
 target_compile_definitions(RobotManager PRIVATE
@@ -41,6 +44,8 @@ target_link_libraries(RobotManager PRIVATE
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
     ${CURL_LIBRARIES}
+    OpenSSL::SSL
+    OpenSSL::Crypto
     ${gRPC_LIBRARIES}
     absl::flags
     absl::flags_parse

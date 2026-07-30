@@ -1,6 +1,7 @@
 #include "mongodb_helper.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string_view>
 
 #include "absl/log/log.h"
@@ -8,6 +9,7 @@
 #include "mongocxx/options/find.hpp"
 #include "mongocxx/options/index.hpp"
 #include "mongocxx/pipeline.hpp"
+#include "timestamp.hpp"
 
 using bsoncxx::builder::basic::array;
 using bsoncxx::builder::basic::document;
@@ -24,6 +26,12 @@ constexpr std::string_view kClWorkstationInfo = "workstation_info";
 constexpr std::string_view kClSiteInfo = "site_info";
 constexpr std::string_view kClGrabDataDetail = "grab_data_detail";
 constexpr std::string_view kClUpdateVersion = "update_version";
+constexpr std::string_view kClUserInfo = "user_info";
+
+constexpr std::string_view kKeyUsername = "username";
+constexpr std::string_view kKeyPasswordHash = "password_hash";
+constexpr std::string_view kKeyUserRole = "role";
+constexpr std::string_view kKeyCreatedAt = "created_at";
 
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
@@ -263,18 +271,30 @@ MongodbHelper::MongodbHelper(const std::string &uri)
     auto server_collection = (*client)[kDbNecessi][kClServerInfo];
     server_collection.create_index(make_document(kvp(kKeyServerIp, 1)),
                                    mongocxx::options::index{}.unique(true));
+
+    auto user_collection = (*client)[kDbNecessi][kClUserInfo];
+    user_collection.create_index(make_document(kvp(kKeyUsername, 1)),
+                                 mongocxx::options::index{}.unique(true));
   } catch (const std::exception &e) {
     LOG(ERROR) << "创建索引失败: " << e.what();
   }
 }
 
-bool MongodbHelper::ListServers(GetServerResponse &response) {
+bool MongodbHelper::ListServers(GetServerResponse &response,
+                                std::optional<std::string_view> site_id) {
   try {
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
     auto cl_server_info = db_necessi[kClServerInfo];
 
-    auto cursor = cl_server_info.find({});
+    bsoncxx::document::view_or_value filter = {};
+    document site_filter{};
+    if (site_id.has_value() && !site_id->empty()) {
+      site_filter.append(kvp(kKeyServerSiteId, std::string(*site_id)));
+      filter = site_filter.view();
+    }
+
+    auto cursor = cl_server_info.find(filter);
     for (const auto &doc : cursor) {
       auto *server = response.add_servers();
       server->set_id(doc[kKeyId].get_oid().value.to_string());
@@ -501,13 +521,21 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
   }
 }
 
-bool MongodbHelper::ListSites(GetSiteResponse &response) {
+bool MongodbHelper::ListSites(GetSiteResponse &response,
+                              std::optional<std::string_view> site_id) {
   try {
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
     auto cl_site_info = db_necessi[kClSiteInfo];
 
-    auto cursor = cl_site_info.find({});
+    bsoncxx::document::view_or_value filter = {};
+    document site_filter{};
+    if (site_id.has_value() && !site_id->empty()) {
+      site_filter.append(kvp(kKeyId, bsoncxx::oid(std::string(*site_id))));
+      filter = site_filter.view();
+    }
+
+    auto cursor = cl_site_info.find(filter);
     for (const auto &doc : cursor) {
       auto *site = response.add_sites();
       site->set_id(doc[kKeyId].get_oid().value.to_string());
@@ -558,13 +586,21 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
   }
 }
 
-bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response) {
+bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response,
+                                     std::optional<std::string_view> site_id) {
   try {
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
     auto cl_workstation_info = db_necessi[kClWorkstationInfo];
 
-    auto cursor = cl_workstation_info.find({});
+    bsoncxx::document::view_or_value filter = {};
+    document site_filter{};
+    if (site_id.has_value() && !site_id->empty()) {
+      site_filter.append(kvp(kKeyWorkstationSiteId, std::string(*site_id)));
+      filter = site_filter.view();
+    }
+
+    auto cursor = cl_workstation_info.find(filter);
     for (const auto &doc : cursor) {
       const std::string workstation_id =
           doc[kKeyId].get_oid().value.to_string();
@@ -1005,6 +1041,217 @@ bool MongodbHelper::GetProductionPeakReports(
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "查询生产数据失败: " << e.what();
+    return false;
+  }
+}
+
+namespace {
+
+UserRole ParseUserRole(std::string_view role) {
+  if (role == "admin") {
+    return USER_ROLE_ADMIN;
+  }
+  if (role == "site_user") {
+    return USER_ROLE_SITE;
+  }
+  return USER_ROLE_UNSPECIFIED;
+}
+
+std::string UserRoleToString(UserRole role) {
+  switch (role) {
+    case USER_ROLE_ADMIN:
+      return "admin";
+    case USER_ROLE_SITE:
+      return "site_user";
+    default:
+      return "";
+  }
+}
+
+void ApplyUserDocument(const bsoncxx::document::view &doc, UserInfo &user) {
+  user.set_id(doc[kKeyId].get_oid().value.to_string());
+  user.set_username(doc[kKeyUsername].get_string().value);
+  user.set_role(ParseUserRole(doc[kKeyUserRole].get_string().value));
+  auto iter = doc.find(kKeyWorkstationSiteId);
+  if (iter != doc.end()) {
+    user.set_site_id(iter->get_string().value);
+  }
+  iter = doc.find(kKeySiteName);
+  if (iter != doc.end()) {
+    user.set_site_name(iter->get_string().value);
+  }
+  iter = doc.find(kKeyCreatedAt);
+  if (iter != doc.end()) {
+    user.set_created_at(iter->get_string().value);
+  }
+}
+
+}  // namespace
+
+bool MongodbHelper::CountUsers(int64_t &count) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    count = collection.count_documents({});
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::CreateUser(const CreateUserRequest &request,
+                               const std::string &password_hash,
+                               CreateUserResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+
+    document to_insert{};
+    to_insert.append(kvp(kKeyUsername, request.username()));
+    to_insert.append(kvp(kKeyPasswordHash, password_hash));
+    to_insert.append(kvp(kKeyUserRole, UserRoleToString(request.role())));
+    if (!request.site_id().empty()) {
+      to_insert.append(kvp(kKeyWorkstationSiteId, request.site_id()));
+      std::string site_name;
+      if (GetSiteName(request.site_id(), site_name)) {
+        to_insert.append(kvp(kKeySiteName, site_name));
+      }
+    }
+    to_insert.append(kvp(kKeyCreatedAt, GetCurrentTimeString()));
+
+    auto result = collection.insert_one(to_insert.view());
+    if (!result || result->result().inserted_count() == 0) {
+      response.set_message("创建用户失败");
+      return false;
+    }
+    response.set_id(result->inserted_id().get_oid().value.to_string());
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "创建用户失败: " << e.what();
+    response.set_message("用户名已存在");
+    return false;
+  }
+}
+
+bool MongodbHelper::GetUserByUsername(const std::string &username,
+                                      UserInfo &user,
+                                      std::string &password_hash) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    const auto doc =
+        collection.find_one(make_document(kvp(kKeyUsername, username)));
+    if (!doc) {
+      return false;
+    }
+    ApplyUserDocument(doc->view(), user);
+    password_hash = doc->view()[kKeyPasswordHash].get_string().value;
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::GetUserById(const std::string &user_id, UserInfo &user) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    const auto doc =
+        collection.find_one(make_document(kvp(kKeyId, bsoncxx::oid(user_id))));
+    if (!doc) {
+      return false;
+    }
+    ApplyUserDocument(doc->view(), user);
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::ListUsers(ListUsersResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    auto cursor = collection.find({});
+    for (const auto &doc : cursor) {
+      UserInfo user;
+      ApplyUserDocument(doc, user);
+      *response.add_users() = std::move(user);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::UpdateUser(
+    const UpdateUserRequest &request,
+    const std::optional<std::string> &password_hash) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    document update_fields{};
+    if (password_hash.has_value()) {
+      update_fields.append(kvp(kKeyPasswordHash, *password_hash));
+    }
+    if (request.has_role()) {
+      update_fields.append(kvp(kKeyUserRole, UserRoleToString(request.role())));
+    }
+    if (request.has_site_id()) {
+      update_fields.append(kvp(kKeyWorkstationSiteId, request.site_id()));
+      std::string site_name;
+      if (GetSiteName(request.site_id(), site_name)) {
+        update_fields.append(kvp(kKeySiteName, site_name));
+      }
+    }
+    if (update_fields.view().empty()) {
+      return true;
+    }
+    const auto filter = make_document(kvp(kKeyId, bsoncxx::oid(request.id())));
+    const auto update = make_document(kvp("$set", update_fields.extract()));
+    const auto result = collection.update_one(filter.view(), update.view());
+    return result && result->matched_count() > 0;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::DeleteUser(const std::string &user_id) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClUserInfo];
+    const auto result = collection.delete_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(user_id))));
+    return result && result->deleted_count() > 0;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::GetSiteName(const std::string &site_id,
+                                std::string &site_name) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClSiteInfo];
+    const auto doc =
+        collection.find_one(make_document(kvp(kKeyId, bsoncxx::oid(site_id))));
+    if (!doc) {
+      return false;
+    }
+    auto iter = doc->view().find(kKeySiteName);
+    if (iter == doc->view().end()) {
+      return false;
+    }
+    site_name = iter->get_string().value;
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
     return false;
   }
 }

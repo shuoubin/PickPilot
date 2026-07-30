@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -8,6 +9,7 @@
 #include "mongocxx/uri.hpp"
 #include "server.pb.h"
 #include "site.pb.h"
+#include "user.pb.h"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -17,7 +19,8 @@ class MongodbHelper {
   explicit MongodbHelper(const std::string &uri);
   virtual ~MongodbHelper() = default;
 
-  bool ListServers(GetServerResponse &response);
+  bool ListServers(GetServerResponse &response,
+                   std::optional<std::string_view> site_id = std::nullopt);
   bool CreateServer(const CreateServerRequest &request,
                     CreateServerResponse &response);
   bool DeleteServer(const DeleteServerRequest &request,
@@ -35,10 +38,12 @@ class MongodbHelper {
                                     const std::string &exclude_server_id,
                                     ServerInfo &out);
 
-  bool ListSites(GetSiteResponse &response);
+  bool ListSites(GetSiteResponse &response,
+                 std::optional<std::string_view> site_id = std::nullopt);
 
   bool GetWorkstation(const std::string &workstation_id, WorkstationInfo &info);
-  bool ListWorkstations(GetWorkstationResponse &response);
+  bool ListWorkstations(GetWorkstationResponse &response,
+                        std::optional<std::string_view> site_id = std::nullopt);
 
   bool InsertWorkstation(const CreateWorkstationRequest &request,
                          const std::string &workstation_id);
@@ -59,6 +64,19 @@ class MongodbHelper {
                                   ProductionReportsResponse &response);
   bool GetProductionPeakReports(const QueryProductionPeakRequest &request,
                                 ProductionPeakResponse &response);
+
+  bool CountUsers(int64_t &count);
+  bool CreateUser(const CreateUserRequest &request,
+                  const std::string &password_hash,
+                  CreateUserResponse &response);
+  bool GetUserByUsername(const std::string &username, UserInfo &user,
+                         std::string &password_hash);
+  bool GetUserById(const std::string &user_id, UserInfo &user);
+  bool ListUsers(ListUsersResponse &response);
+  bool UpdateUser(const UpdateUserRequest &request,
+                  const std::optional<std::string> &password_hash);
+  bool DeleteUser(const std::string &user_id);
+  bool GetSiteName(const std::string &site_id, std::string &site_name);
 
  private:
   mongocxx::pool pool_;

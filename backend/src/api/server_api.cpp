@@ -10,8 +10,9 @@
 
 namespace greenseer {
 
-crow::status Server::ListServerHandler(GetServerResponse &res) {
-  if (!mongodb_helper_->ListServers(res)) {
+crow::status Server::ListServerHandler(const AuthContext &auth,
+                                       GetServerResponse &res) {
+  if (!mongodb_helper_->ListServers(res, SiteFilterFor(auth))) {
     return crow::status::BAD_REQUEST;
   }
 
@@ -49,7 +50,8 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
   return crow::status::OK;
 }
 
-crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
+crow::status Server::UpdateServerHandler(const AuthContext & /*auth*/,
+                                         const UpdateServerRequest &req,
                                          UpdateServerResponse &res) {
   if (req.id().empty()) {
     res.set_message("字段 id 不能为空");
@@ -80,7 +82,8 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
   return crow::status::OK;
 }
 
-crow::status Server::CreateServerHandler(const CreateServerRequest &req,
+crow::status Server::CreateServerHandler(const AuthContext & /*auth*/,
+                                         const CreateServerRequest &req,
                                          CreateServerResponse &res) {
   if (req.ip().empty()) {
     res.set_message("创建服务器时必须提供有效的ip");
@@ -96,7 +99,8 @@ crow::status Server::CreateServerHandler(const CreateServerRequest &req,
   return crow::status::CREATED;
 }
 
-crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
+crow::status Server::DeleteServerHandler(const AuthContext & /*auth*/,
+                                         const DeleteServerRequest &req,
                                          DeleteServerResponse &res) {
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
@@ -320,7 +324,8 @@ crow::status Server::ApplyVipConfigToAgent(const std::string &server_id,
 }
 
 crow::status Server::UpdateServerSettingsHandler(
-    const UpdateServerSettingsRequest &req, UpdateServerSettingsResponse &res) {
+    const AuthContext &auth, const UpdateServerSettingsRequest &req,
+    UpdateServerSettingsResponse &res) {
   if (req.id().empty()) {
     res.set_message("字段 id 不能为空");
     return crow::status::BAD_REQUEST;
@@ -335,7 +340,7 @@ crow::status Server::UpdateServerSettingsHandler(
   update_req.set_id(req.id());
   update_req.set_disk_threshold_percent(req.disk_threshold_percent());
   UpdateServerResponse update_res;
-  const auto update_status = UpdateServerHandler(update_req, update_res);
+  const auto update_status = UpdateServerHandler(auth, update_req, update_res);
   if (update_status != crow::status::OK) {
     res.set_message(update_res.message());
     return update_status;
@@ -359,7 +364,8 @@ crow::status Server::UpdateServerSettingsHandler(
   return crow::status::OK;
 }
 
-crow::status Server::ServerSleepHandler(const ServerSleepRequest &req,
+crow::status Server::ServerSleepHandler(const AuthContext & /*auth*/,
+                                        const ServerSleepRequest &req,
                                         ServerSleepResponse &res) {
   ServerInfo server_info;
   std::string error_message;
@@ -393,7 +399,8 @@ crow::status Server::ServerSleepHandler(const ServerSleepRequest &req,
   return crow::status::OK;
 }
 
-crow::status Server::ServerWakeHandler(const ServerWakeRequest &req,
+crow::status Server::ServerWakeHandler(const AuthContext & /*auth*/,
+                                       const ServerWakeRequest &req,
                                        ServerWakeResponse &res) {
   ServerInfo server_info;
   std::string error_message;
@@ -432,63 +439,76 @@ crow::status Server::ServerWakeHandler(const ServerWakeRequest &req,
 
 void Server::RegisterServerAPI() {
   CROW_ROUTE((*app_), "/api/servers")
-  ([this] {
-    return GetHandler<GetServerResponse>(
-        [this](GetServerResponse &res) { return ListServerHandler(res); });
+  ([this](const crow::request &req) {
+    return AuthenticatedGetHandler<GetServerResponse>(
+        req, [this](const AuthContext &auth, GetServerResponse &res) {
+          return ListServerHandler(auth, res);
+        });
   });
 
   CROW_ROUTE((*app_), "/api/server")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<CreateServerRequest, CreateServerResponse>(
-            req,
-            [this](const CreateServerRequest &req, CreateServerResponse &res) {
-              return CreateServerHandler(req, res);
+        return AuthenticatedPostHandler<CreateServerRequest,
+                                        CreateServerResponse>(
+            req, true,
+            [this](const AuthContext &auth, const CreateServerRequest &request,
+                   CreateServerResponse &response) {
+              return CreateServerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/delete")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<DeleteServerRequest, DeleteServerResponse>(
-            req,
-            [this](const DeleteServerRequest &req, DeleteServerResponse &res) {
-              return DeleteServerHandler(req, res);
+        return AuthenticatedPostHandler<DeleteServerRequest,
+                                        DeleteServerResponse>(
+            req, true,
+            [this](const AuthContext &auth, const DeleteServerRequest &request,
+                   DeleteServerResponse &response) {
+              return DeleteServerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/update")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<UpdateServerRequest, UpdateServerResponse>(
-            req, [this](const UpdateServerRequest &request,
-                        UpdateServerResponse &response) {
-              return UpdateServerHandler(request, response);
+        return AuthenticatedPostHandler<UpdateServerRequest,
+                                        UpdateServerResponse>(
+            req, true,
+            [this](const AuthContext &auth, const UpdateServerRequest &request,
+                   UpdateServerResponse &response) {
+              return UpdateServerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/settings")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<UpdateServerSettingsRequest,
-                           UpdateServerSettingsResponse>(
-            req, [this](const UpdateServerSettingsRequest &request,
-                        UpdateServerSettingsResponse &response) {
-              return UpdateServerSettingsHandler(request, response);
+        return AuthenticatedPostHandler<UpdateServerSettingsRequest,
+                                        UpdateServerSettingsResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const UpdateServerSettingsRequest &request,
+                   UpdateServerSettingsResponse &response) {
+              return UpdateServerSettingsHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/sleep")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<ServerSleepRequest, ServerSleepResponse>(
-            req, [this](const ServerSleepRequest &request,
-                        ServerSleepResponse &response) {
-              return ServerSleepHandler(request, response);
+        return AuthenticatedPostHandler<ServerSleepRequest,
+                                        ServerSleepResponse>(
+            req, true,
+            [this](const AuthContext &auth, const ServerSleepRequest &request,
+                   ServerSleepResponse &response) {
+              return ServerSleepHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/server/wake")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<ServerWakeRequest, ServerWakeResponse>(
-            req, [this](const ServerWakeRequest &request,
-                        ServerWakeResponse &response) {
-              return ServerWakeHandler(request, response);
+        return AuthenticatedPostHandler<ServerWakeRequest, ServerWakeResponse>(
+            req, true,
+            [this](const AuthContext &auth, const ServerWakeRequest &request,
+                   ServerWakeResponse &response) {
+              return ServerWakeHandler(auth, request, response);
             });
       });
 }

@@ -92,6 +92,8 @@ interface WorkstationTableProps {
   onSelectionChange?: (ids: string[]) => void;
   size?: TableProps<WorkstationDisplayInfo>["size"];
   showEmpty?: boolean;
+  canWrite?: boolean;
+  canControlContainers?: boolean;
 }
 
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
@@ -100,6 +102,8 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   onSelectionChange,
   size,
   showEmpty = true,
+  canWrite = false,
+  canControlContainers = false,
 }) => {
   const columns: TableColumnsType<WorkstationDisplayInfo> = [
     {
@@ -140,9 +144,16 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
     {
       title: "操作",
       key: "action",
-      render: (value: WorkstationInfo) => (
-        <WorkstationActionButtons workstation={value} />
-      ),
+      render: (value: WorkstationInfo) =>
+        canControlContainers || canWrite ? (
+          <WorkstationActionButtons
+            workstation={value}
+            canWrite={canWrite}
+            canControlContainers={canControlContainers}
+          />
+        ) : (
+          "-"
+        ),
     },
     { title: "描述", dataIndex: "description", key: "description" },
   ];
@@ -174,8 +185,12 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
 
 const WorkstationActionButtons = ({
   workstation,
+  canWrite,
+  canControlContainers,
 }: {
   workstation: WorkstationInfo;
+  canWrite: boolean;
+  canControlContainers: boolean;
 }) => {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -432,108 +447,114 @@ const WorkstationActionButtons = ({
 
   return (
     <Space>
-      {containerActionButtons()}
-      <Tooltip
-        title={
-          isContainerRunning ? "容器正在运行，请先停止后再更新" : undefined
-        }
-      >
-        <span>
-          <Button
-            type="link"
-            onClick={() => {
-              if (isContainerRunning) {
-                message.warning("容器正在运行，请先停止后再更新");
-                return;
-              }
-              setVersion("");
-              setIsModalOpen(true);
-            }}
-            disabled={isCurrentActionPending || isContainerRunning}
-            loading={updateMutation.isPending}
-          >
-            更新
-          </Button>
-        </span>
-      </Tooltip>
-
-      <Collapse
-        ghost
-        bordered={false}
-        size="small"
-        defaultActiveKey={[]}
-        items={[
-          {
-            key: "danger",
-            label: "危险操作",
-            children: (
-              <Space direction="vertical" size="small">
-                {workstation.container ? (
-                  <DeleteConfirmComponent
-                    loading={anyDeletePending}
-                    confirm={() => {
-                      const c = workstation.container;
-                      if (!c) return;
-                      deleteContainerMutation.mutate({
-                        id: getContainerIdentifier(c),
-                        workstation_id: workstation.id,
-                      });
-                    }}
-                    label="删除容器"
-                  />
-                ) : null}
-                <DeleteConfirmComponent
-                  loading={anyDeletePending}
-                  confirm={() => {
-                    deleteMutation.mutate({ id: workstation.id });
-                  }}
-                  label="删除工位"
-                />
-              </Space>
-            ),
-          },
-        ]}
-      />
-
-      <Modal
-        title="更新 necessi 服务"
-        open={isModalOpen}
-        onOk={handleOk}
-        onCancel={() => setIsModalOpen(false)}
-        confirmLoading={updateMutation.isPending}
-        okButtonProps={{ disabled: !version || isVersionListPending }}
-      >
-        {isVersionListError ? (
-          <Alert
-            type="error"
-            showIcon
-            message={
-              versionListError instanceof Error
-                ? versionListError.message
-                : "获取镜像列表失败"
+      {canControlContainers ? containerActionButtons() : null}
+      {canWrite ? (
+        <>
+          <Tooltip
+            title={
+              isContainerRunning ? "容器正在运行，请先停止后再更新" : undefined
             }
-            style={{ marginBottom: 12 }}
+          >
+            <span>
+              <Button
+                type="link"
+                onClick={() => {
+                  if (isContainerRunning) {
+                    message.warning("容器正在运行，请先停止后再更新");
+                    return;
+                  }
+                  setVersion("");
+                  setIsModalOpen(true);
+                }}
+                disabled={isCurrentActionPending || isContainerRunning}
+                loading={updateMutation.isPending}
+              >
+                更新
+              </Button>
+            </span>
+          </Tooltip>
+
+          <Collapse
+            ghost
+            bordered={false}
+            size="small"
+            defaultActiveKey={[]}
+            items={[
+              {
+                key: "danger",
+                label: "危险操作",
+                children: (
+                  <Space direction="vertical" size="small">
+                    {workstation.container ? (
+                      <DeleteConfirmComponent
+                        loading={anyDeletePending}
+                        confirm={() => {
+                          const c = workstation.container;
+                          if (!c) return;
+                          deleteContainerMutation.mutate({
+                            id: getContainerIdentifier(c),
+                            workstation_id: workstation.id,
+                          });
+                        }}
+                        label="删除容器"
+                      />
+                    ) : null}
+                    <DeleteConfirmComponent
+                      loading={anyDeletePending}
+                      confirm={() => {
+                        deleteMutation.mutate({ id: workstation.id });
+                      }}
+                      label="删除工位"
+                    />
+                  </Space>
+                ),
+              },
+            ]}
           />
-        ) : versionListData?.message ? (
-          <Alert
-            type="warning"
-            showIcon
-            message={versionListData.message}
-            style={{ marginBottom: 12 }}
-          />
-        ) : null}
-        <Select
-          style={{ width: "100%" }}
-          value={version || undefined}
-          onChange={setVersion}
-          placeholder="请选择镜像版本"
-          loading={isVersionListPending}
-          showSearch
-          optionFilterProp="label"
-          options={versionOptions}
-          notFoundContent={isVersionListPending ? "加载中..." : "暂无可用镜像"}
-        />
-      </Modal>
+
+          <Modal
+            title="更新 necessi 服务"
+            open={isModalOpen}
+            onOk={handleOk}
+            onCancel={() => setIsModalOpen(false)}
+            confirmLoading={updateMutation.isPending}
+            okButtonProps={{ disabled: !version || isVersionListPending }}
+          >
+            {isVersionListError ? (
+              <Alert
+                type="error"
+                showIcon
+                message={
+                  versionListError instanceof Error
+                    ? versionListError.message
+                    : "获取镜像列表失败"
+                }
+                style={{ marginBottom: 12 }}
+              />
+            ) : versionListData?.message ? (
+              <Alert
+                type="warning"
+                showIcon
+                message={versionListData.message}
+                style={{ marginBottom: 12 }}
+              />
+            ) : null}
+            <Select
+              style={{ width: "100%" }}
+              value={version || undefined}
+              onChange={setVersion}
+              placeholder="请选择镜像版本"
+              loading={isVersionListPending}
+              showSearch
+              optionFilterProp="label"
+              options={versionOptions}
+              notFoundContent={
+                isVersionListPending ? "加载中..." : "暂无可用镜像"
+              }
+            />
+          </Modal>
+        </>
+      ) : null}
     </Space>
   );
 };

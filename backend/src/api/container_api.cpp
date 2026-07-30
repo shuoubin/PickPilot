@@ -3,8 +3,13 @@
 
 namespace greenseer {
 
-crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
+crow::status Server::CreateContainerHandler(const AuthContext &auth,
+                                            const CreateContainerRequest &req,
                                             CreateContainerResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -20,8 +25,13 @@ crow::status Server::CreateContainerHandler(const CreateContainerRequest &req,
   return static_cast<crow::status>(result->code());
 }
 
-crow::status Server::StartContainerHandler(const StartContainerRequest &req,
+crow::status Server::StartContainerHandler(const AuthContext &auth,
+                                           const StartContainerRequest &req,
                                            StartContainerResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -37,8 +47,13 @@ crow::status Server::StartContainerHandler(const StartContainerRequest &req,
   return static_cast<crow::status>(result->code());
 }
 
-crow::status Server::StopContainerHandler(const StopContainerRequest &req,
+crow::status Server::StopContainerHandler(const AuthContext &auth,
+                                          const StopContainerRequest &req,
                                           StopContainerResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -54,8 +69,13 @@ crow::status Server::StopContainerHandler(const StopContainerRequest &req,
   return static_cast<crow::status>(result->code());
 }
 
-crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
+crow::status Server::RestartContainerHandler(const AuthContext &auth,
+                                             const RestartContainerRequest &req,
                                              RestartContainerResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -71,8 +91,13 @@ crow::status Server::RestartContainerHandler(const RestartContainerRequest &req,
   return static_cast<crow::status>(result->code());
 }
 
-crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
+crow::status Server::DeleteContainerHandler(const AuthContext &auth,
+                                            const DeleteContainerRequest &req,
                                             DeleteContainerResponse &res) {
+  if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
+    return crow::status::FORBIDDEN;
+  }
+
   const auto connection =
       tunnel_registry_->GetByWorkstationId(req.workstation_id());
   if (!connection) {
@@ -91,46 +116,60 @@ crow::status Server::DeleteContainerHandler(const DeleteContainerRequest &req,
 void Server::RegisterContainerAPI() {
   CROW_ROUTE((*app_), "/api/container")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<CreateContainerRequest, CreateContainerResponse>(
-            req, [this](const CreateContainerRequest &req,
-                        CreateContainerResponse &res) {
-              return CreateContainerHandler(req, res);
+        return AuthenticatedPostHandler<CreateContainerRequest,
+                                        CreateContainerResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const CreateContainerRequest &request,
+                   CreateContainerResponse &response) {
+              return CreateContainerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/container/start")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<StartContainerRequest, StartContainerResponse>(
-            req, [this](const StartContainerRequest &req,
-                        StartContainerResponse &res) {
-              return StartContainerHandler(req, res);
+        return AuthenticatedPostHandler<StartContainerRequest,
+                                        StartContainerResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const StartContainerRequest &request,
+                   StartContainerResponse &response) {
+              return StartContainerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/container/stop")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<StopContainerRequest, StopContainerResponse>(
-            req, [this](const StopContainerRequest &req,
-                        StopContainerResponse &res) {
-              return StopContainerHandler(req, res);
+        return AuthenticatedPostHandler<StopContainerRequest,
+                                        StopContainerResponse>(
+            req, false,
+            [this](const AuthContext &auth, const StopContainerRequest &request,
+                   StopContainerResponse &response) {
+              return StopContainerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/container/restart")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<RestartContainerRequest, RestartContainerResponse>(
-            req, [this](const RestartContainerRequest &req,
-                        RestartContainerResponse &res) {
-              return RestartContainerHandler(req, res);
+        return AuthenticatedPostHandler<RestartContainerRequest,
+                                        RestartContainerResponse>(
+            req, false,
+            [this](const AuthContext &auth,
+                   const RestartContainerRequest &request,
+                   RestartContainerResponse &response) {
+              return RestartContainerHandler(auth, request, response);
             });
       });
 
   CROW_ROUTE((*app_), "/api/container/delete")
       .methods("POST"_method)([this](const crow::request &req) {
-        return PostHandler<DeleteContainerRequest, DeleteContainerResponse>(
-            req, [this](const DeleteContainerRequest &req,
-                        DeleteContainerResponse &res) {
-              return DeleteContainerHandler(req, res);
+        return AuthenticatedPostHandler<DeleteContainerRequest,
+                                        DeleteContainerResponse>(
+            req, true,
+            [this](const AuthContext &auth,
+                   const DeleteContainerRequest &request,
+                   DeleteContainerResponse &response) {
+              return DeleteContainerHandler(auth, request, response);
             });
       });
 }

@@ -46,8 +46,10 @@ import {
 } from "../utils/serverVip";
 import { patchServerInCache } from "../utils/serverDataCache";
 import { waitForVipConvergence } from "../utils/waitForVipConvergence";
+import { useAuth } from "../context/AuthContext";
 
 const ServerComponent: React.FC = () => {
+  const { canWrite, canControlContainers } = useAuth();
   const {
     servers,
     workstations: rawWorkstations,
@@ -106,7 +108,7 @@ const ServerComponent: React.FC = () => {
 
   return (
     <>
-      <PublishModelComponent />
+      {canWrite ? <PublishModelComponent /> : null}
       <ProductionExportSection
         workstations={workstations}
         selectedWorkstationIds={selectedWorkstationIds}
@@ -116,10 +118,14 @@ const ServerComponent: React.FC = () => {
         orphans={orphans}
         selectedWorkstationIds={selectedWorkstationIds}
         onSelectionChange={setSelectedWorkstationIds}
+        canWrite={canWrite}
+        canControlContainers={canControlContainers}
       />
-      <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <NewServerComponent />
-      </div>
+      {canWrite ? (
+        <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+          <NewServerComponent />
+        </div>
+      ) : null}
     </>
   );
 };
@@ -129,11 +135,15 @@ const ServerLists = ({
   orphans,
   selectedWorkstationIds,
   onSelectionChange,
+  canWrite,
+  canControlContainers,
 }: {
   grouped: ServerWithWorkstations[];
   orphans: WorkstationDisplayInfo[];
   selectedWorkstationIds: string[];
   onSelectionChange: (ids: string[]) => void;
+  canWrite: boolean;
+  canControlContainers: boolean;
 }) => {
   const queryClient = useQueryClient();
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -468,6 +478,9 @@ const ServerLists = ({
       title: "操作",
       key: "action",
       render: (_: unknown, record: ServerWithWorkstations) => {
+        if (!canWrite) {
+          return "-";
+        }
         const server = record.server;
         const isPowerLoading = powerActionId === server.id;
         const canSleep =
@@ -544,6 +557,8 @@ const ServerLists = ({
               selectedIds={selectedWorkstationIds}
               onSelectionChange={onSelectionChange}
               size="small"
+              canWrite={canWrite}
+              canControlContainers={canControlContainers}
             />
           ),
           rowExpandable: () => true,
@@ -570,6 +585,8 @@ const ServerLists = ({
             selectedIds={selectedWorkstationIds}
             onSelectionChange={onSelectionChange}
             size="small"
+            canWrite={canWrite}
+            canControlContainers={canControlContainers}
           />
         </div>
       ) : null}

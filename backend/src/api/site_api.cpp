@@ -4,8 +4,9 @@
 
 namespace greenseer {
 
-crow::status Server::ListSiteHandler(GetSiteResponse &res) {
-  if (!mongodb_helper_->ListSites(res)) {
+crow::status Server::ListSiteHandler(const AuthContext &auth,
+                                     GetSiteResponse &res) {
+  if (!mongodb_helper_->ListSites(res, SiteFilterFor(auth))) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   return crow::status::OK;
@@ -13,9 +14,11 @@ crow::status Server::ListSiteHandler(GetSiteResponse &res) {
 
 void Server::RegisterSiteAPI() {
   CROW_ROUTE((*app_), "/api/sites")
-  ([this] {
-    return GetHandler<GetSiteResponse>(
-        [this](GetSiteResponse &res) { return ListSiteHandler(res); });
+  ([this](const crow::request &req) {
+    return AuthenticatedGetHandler<GetSiteResponse>(
+        req, [this](const AuthContext &auth, GetSiteResponse &response) {
+          return ListSiteHandler(auth, response);
+        });
   });
 }
 
