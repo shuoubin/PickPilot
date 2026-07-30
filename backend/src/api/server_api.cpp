@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "absl/log/log.h"
@@ -20,8 +23,6 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
       continue;
     }
 
-    const std::string server_id = server->id();
-    const double disk_threshold = server->disk_threshold_percent();
     const auto health_info = connection->CurrentHealthInfo();
     const auto resource_info = connection->CurrentResourceUsage();
 
@@ -34,54 +35,15 @@ crow::status Server::ListServerHandler(GetServerResponse &res) {
                       static_cast<double>(resource_info.disk_total_bytes());
     }
     server->set_disk_usage_percent(usage_percent);
-    server->set_disk_threshold_percent(disk_threshold);
     server->set_cpu_usage_percent(resource_info.cpu_usage_percent());
     server->set_memory_total_bytes(resource_info.memory_total_bytes());
     server->set_memory_used_bytes(resource_info.memory_used_bytes());
 
-    bool should_sync_threshold = false;
-    {
-      const std::lock_guard threshold_lock(server_threshold_mutex_);
-      if (health_info.status() != ServerState::SERVER_STATE_ONLINE) {
-        server_threshold_synced_.erase(server_id);
-      } else {
-        auto synced = server_threshold_synced_.find(server_id);
-        if (synced == server_threshold_synced_.end() ||
-            std::fabs(synced->second - disk_threshold) > 1e-9) {
-          should_sync_threshold = true;
-        }
-      }
+    for (const auto &active_vip : health_info.vips()) {
+      server->add_vips(active_vip);
     }
-
-    if (should_sync_threshold) {
-      UpdateDiskThresholdRequest threshold_request;
-      threshold_request.set_server_id(server_id);
-      threshold_request.set_disk_threshold_percent(disk_threshold);
-
-      UpdateDiskThresholdResult threshold_result;
-      bool update_ok = false;
-      if (connection) {
-        if (auto result = connection->UpdateDiskThreshold(threshold_request)) {
-          threshold_result = *result;
-          update_ok = true;
-        }
-      }
-      if (update_ok && threshold_result.code() == 0) {
-        const std::lock_guard threshold_lock(server_threshold_mutex_);
-        server_threshold_synced_[server_id] =
-            threshold_result.effective_threshold_percent();
-      } else if (update_ok) {
-        LOG(WARNING) << "Agent-node rejected threshold update, server_id="
-                     << server_id << ", code=" << threshold_result.code()
-                     << ", message=" << threshold_result.message();
-      } else {
-        LOG(WARNING) << "Failed to sync threshold to agent-node, server_id="
-                     << server_id;
-      }
-    }
-
-    if (!health_info.vip().empty()) {
-      server->set_vip(health_info.vip());
+    if (health_info.status() == ServerState::SERVER_STATE_SLEEPING) {
+      server->set_status(ServerState::SERVER_STATE_SLEEPING);
     }
   }
   return crow::status::OK;
@@ -104,50 +66,17 @@ crow::status Server::UpdateServerHandler(const UpdateServerRequest &req,
     res.set_message("服务器不存在");
     return crow::status::NOT_FOUND;
   }
+
+  threshold_sync_service_->Invalidate(req.id());
   ServerInfo server_info;
-  if (!mongodb_helper_->GetServer(req.id(), server_info)) {
-    res.set_message("服务器更新成功（未查询到节点信息，稍后自动重试阈值同步）");
-    return crow::status::OK;
+  std::string error_message;
+  if (auto connection =
+          GetConnectionForServer(req.id(), server_info, error_message)) {
+    threshold_sync_service_->RequestSync(req.id(), connection,
+                                         req.disk_threshold_percent());
   }
 
-  UpdateDiskThresholdRequest threshold_request;
-  threshold_request.set_server_id(req.id());
-  threshold_request.set_disk_threshold_percent(req.disk_threshold_percent());
-
-  UpdateDiskThresholdResult threshold_result;
-  bool update_ok = false;
-  const auto connection = tunnel_registry_->GetByIp(server_info.ip());
-  if (connection) {
-    auto result = connection->UpdateDiskThreshold(threshold_request);
-    if (result) {
-      threshold_result = std::move(*result);
-      update_ok = true;
-    }
-  }
-
-  if (update_ok && threshold_result.code() == 0) {
-    const std::lock_guard threshold_lock(server_threshold_mutex_);
-    server_threshold_synced_[req.id()] =
-        threshold_result.effective_threshold_percent();
-    res.set_message("服务器更新成功");
-    return crow::status::OK;
-  }
-
-  {
-    const std::lock_guard threshold_lock(server_threshold_mutex_);
-    server_threshold_synced_.erase(req.id());
-  }
-  if (update_ok) {
-    res.set_message("服务器更新成功，但 agent-node 未接受阈值更新，将自动重试");
-    LOG(WARNING) << "Agent-node rejected threshold update for server_id="
-                 << req.id() << ", code=" << threshold_result.code()
-                 << ", message=" << threshold_result.message();
-  } else {
-    res.set_message(
-        "服务器更新成功，但 agent-node 当前不可达，将在恢复后自动重试");
-    LOG(WARNING) << "Failed to sync threshold after update, server_id="
-                 << req.id();
-  }
+  res.set_message("服务器更新成功");
   return crow::status::OK;
 }
 
@@ -172,11 +101,333 @@ crow::status Server::DeleteServerHandler(const DeleteServerRequest &req,
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  {
-    const std::lock_guard threshold_lock(server_threshold_mutex_);
-    server_threshold_synced_.erase(req.id());
-  }
+  threshold_sync_service_->Invalidate(req.id());
   return crow::status::NO_CONTENT;
+}
+
+std::shared_ptr<TunnelConnection> Server::GetConnectionForServer(
+    const std::string &server_id, ServerInfo &server_info,
+    std::string &error_message) {
+  if (!mongodb_helper_->GetServer(server_id, server_info)) {
+    error_message = "服务器不存在";
+    return nullptr;
+  }
+  if (server_info.ip().empty()) {
+    error_message = "服务器 IP 未配置";
+    return nullptr;
+  }
+  auto connection = tunnel_registry_->GetByIp(server_info.ip());
+  if (!connection) {
+    error_message = "agent-node 离线";
+    return nullptr;
+  }
+  return connection;
+}
+
+std::shared_ptr<TunnelConnection> Server::ResolveAgentConnection(
+    const std::string &server_id, ServerInfo &server_info,
+    std::string &error_message, crow::status &error_status) {
+  if (server_id.empty()) {
+    error_message = "字段 id 不能为空";
+    error_status = crow::status::BAD_REQUEST;
+    return nullptr;
+  }
+  auto connection =
+      GetConnectionForServer(server_id, server_info, error_message);
+  if (!connection) {
+    error_status = error_message == "服务器不存在"
+                       ? crow::status::NOT_FOUND
+                       : crow::status::SERVICE_UNAVAILABLE;
+    return nullptr;
+  }
+  return connection;
+}
+
+bool Server::IsAgentResultAcceptable(int32_t code) {
+  return code == 0 ||
+         code == static_cast<int32_t>(crow::status::PARTIAL_CONTENT);
+}
+
+namespace {
+
+// Rules mirrored in frontend/src/utils/vipValidation.ts
+bool ValidateVipLastOctet(const std::string &virtual_ip, std::string &message) {
+  const auto last_dot = virtual_ip.rfind('.');
+  if (last_dot == std::string::npos || last_dot + 1 >= virtual_ip.size()) {
+    message = "虚拟 IP 格式无效";
+    return false;
+  }
+  const std::string last_octet_str = virtual_ip.substr(last_dot + 1);
+  if (last_octet_str.empty() ||
+      !std::all_of(last_octet_str.begin(), last_octet_str.end(),
+                   [](unsigned char character) {
+                     return std::isdigit(character) != 0;
+                   })) {
+    message = "虚拟 IP 格式无效";
+    return false;
+  }
+  const int last_octet = std::stoi(last_octet_str);
+  if (last_octet != 10 && last_octet != 11) {
+    message = "虚拟 IP 末位仅允许 10 或 11";
+    return false;
+  }
+  return true;
+}
+
+bool ValidateVipConfig(const VipConfig &config, std::string &message) {
+  if (config.role() == VIP_ROLE_UNSPECIFIED) {
+    return true;
+  }
+  if (config.virtual_ip().empty()) {
+    message = "虚拟 IP 不能为空";
+    return false;
+  }
+  if (!ValidateVipLastOctet(config.virtual_ip(), message)) {
+    return false;
+  }
+  if (config.interface_name().empty()) {
+    message = "网卡名称不能为空";
+    return false;
+  }
+  if (config.virtual_router_id() == 0) {
+    message = "virtual_router_id 不能为 0";
+    return false;
+  }
+  if (config.priority() == 0) {
+    message = "priority 不能为 0";
+    return false;
+  }
+  if (config.auth_pass().empty()) {
+    message = "VRRP 密码不能为空";
+    return false;
+  }
+  if (config.router_id().empty()) {
+    message = "router_id 不能为空";
+    return false;
+  }
+  if (config.prefix_len() == 0) {
+    message = "prefix_len 不能为 0";
+    return false;
+  }
+  return true;
+}
+
+bool ValidateVipConfigs(
+    const google::protobuf::RepeatedPtrField<VipConfig> &configs,
+    std::string &message) {
+  int master_count = 0;
+  std::unordered_set<std::string> virtual_ips;
+  std::unordered_set<uint32_t> router_ids;
+  for (const auto &config : configs) {
+    if (config.role() == VIP_ROLE_UNSPECIFIED) {
+      continue;
+    }
+    if (!ValidateVipConfig(config, message)) {
+      return false;
+    }
+    if (config.role() == VIP_ROLE_MASTER) {
+      ++master_count;
+    }
+    if (!virtual_ips.insert(config.virtual_ip()).second) {
+      message = "虚拟 IP 重复: " + config.virtual_ip();
+      return false;
+    }
+    if (!router_ids.insert(config.virtual_router_id()).second) {
+      message = "virtual_router_id 重复: " +
+                std::to_string(config.virtual_router_id());
+      return false;
+    }
+  }
+  if (master_count > 1) {
+    message = "每台服务器最多只能配置 1 个 Master VIP";
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+crow::status Server::SaveVipConfigToDatabase(
+    const std::string &server_id,
+    const google::protobuf::RepeatedPtrField<VipConfig> &configs,
+    std::string &message) {
+  if (server_id.empty()) {
+    message = "字段 id 不能为空";
+    return crow::status::BAD_REQUEST;
+  }
+
+  if (!ValidateVipConfigs(configs, message)) {
+    return crow::status::BAD_REQUEST;
+  }
+
+  ServerInfo server_info;
+  if (!mongodb_helper_->GetServer(server_id, server_info)) {
+    message = "服务器不存在";
+    return crow::status::NOT_FOUND;
+  }
+
+  for (const auto &config : configs) {
+    if (config.role() != VIP_ROLE_MASTER) {
+      continue;
+    }
+    ServerInfo existing_master;
+    if (mongodb_helper_->FindMasterServerForVipInSite(
+            server_info.site_id(), config.virtual_ip(), server_id,
+            existing_master)) {
+      message = "站点已有 " + config.virtual_ip() +
+                " 的 Master 服务器: " + existing_master.name();
+      return crow::status::CONFLICT;
+    }
+  }
+
+  if (!mongodb_helper_->UpdateServerVipConfig(server_id, configs)) {
+    message = "保存 VIP 配置失败";
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  message = "VIP 配置已保存";
+  return crow::status::OK;
+}
+
+crow::status Server::ApplyVipConfigToAgent(const std::string &server_id,
+                                           std::string &message) {
+  ServerInfo server_info;
+  crow::status error_status{crow::status::INTERNAL_SERVER_ERROR};
+  const auto connection =
+      ResolveAgentConnection(server_id, server_info, message, error_status);
+  if (!connection) {
+    return error_status;
+  }
+
+  DeployVipConfigRequest agent_req;
+  *agent_req.mutable_vip_configs() = server_info.vip_configs();
+  DeployVipConfigResult result;
+  if (auto agent_result =
+          connection->DeployVipConfig(agent_req, std::chrono::seconds(60))) {
+    result = *agent_result;
+  } else {
+    message = "下发 VIP 配置超时";
+    return crow::status::BAD_GATEWAY;
+  }
+
+  if (!IsAgentResultAcceptable(result.code())) {
+    message = result.message();
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  message = result.message();
+  return crow::status::OK;
+}
+
+crow::status Server::UpdateServerSettingsHandler(
+    const UpdateServerSettingsRequest &req, UpdateServerSettingsResponse &res) {
+  if (req.id().empty()) {
+    res.set_message("字段 id 不能为空");
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.disk_threshold_percent() <= 0.0 ||
+      req.disk_threshold_percent() > 1.0) {
+    res.set_message("disk_threshold_percent 取值范围应为 (0, 1]");
+    return crow::status::BAD_REQUEST;
+  }
+
+  UpdateServerRequest update_req;
+  update_req.set_id(req.id());
+  update_req.set_disk_threshold_percent(req.disk_threshold_percent());
+  UpdateServerResponse update_res;
+  const auto update_status = UpdateServerHandler(update_req, update_res);
+  if (update_status != crow::status::OK) {
+    res.set_message(update_res.message());
+    return update_status;
+  }
+
+  std::string message;
+  const auto vip_status =
+      SaveVipConfigToDatabase(req.id(), req.vip_configs(), message);
+  if (vip_status != crow::status::OK) {
+    res.set_message(message);
+    return vip_status;
+  }
+
+  const auto apply_status = ApplyVipConfigToAgent(req.id(), message);
+  if (apply_status != crow::status::OK) {
+    res.set_message(message);
+    return apply_status;
+  }
+
+  res.set_message(message);
+  return crow::status::OK;
+}
+
+crow::status Server::ServerSleepHandler(const ServerSleepRequest &req,
+                                        ServerSleepResponse &res) {
+  ServerInfo server_info;
+  std::string error_message;
+  crow::status error_status{crow::status::INTERNAL_SERVER_ERROR};
+  const auto connection = ResolveAgentConnection(req.id(), server_info,
+                                                 error_message, error_status);
+  if (!connection) {
+    res.set_message(error_message);
+    return error_status;
+  }
+
+  ServerSleepRequest agent_req;
+  agent_req.set_id(req.id());
+  ServerSleepResult result;
+  if (auto agent_result =
+          connection->ServerSleep(agent_req, std::chrono::seconds(120))) {
+    result = *agent_result;
+  } else {
+    res.set_message("休眠操作超时");
+    return crow::status::BAD_GATEWAY;
+  }
+
+  if (!IsAgentResultAcceptable(result.code())) {
+    res.set_message(result.message());
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  res.set_message(result.message());
+  res.set_stopped_containers(result.stopped_containers());
+  res.set_status(ServerState::SERVER_STATE_SLEEPING);
+  return crow::status::OK;
+}
+
+crow::status Server::ServerWakeHandler(const ServerWakeRequest &req,
+                                       ServerWakeResponse &res) {
+  ServerInfo server_info;
+  std::string error_message;
+  crow::status error_status{crow::status::INTERNAL_SERVER_ERROR};
+  const auto connection = ResolveAgentConnection(req.id(), server_info,
+                                                 error_message, error_status);
+  if (!connection) {
+    res.set_message(error_message);
+    return error_status;
+  }
+
+  ServerWakeRequest agent_req;
+  agent_req.set_id(req.id());
+  ServerWakeResult result;
+  if (auto agent_result =
+          connection->ServerWake(agent_req, std::chrono::seconds(120))) {
+    result = *agent_result;
+  } else {
+    res.set_message("唤醒操作超时");
+    return crow::status::BAD_GATEWAY;
+  }
+
+  if (!IsAgentResultAcceptable(result.code())) {
+    res.set_message(result.message());
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
+  res.set_message(result.message());
+  res.set_started_containers(result.started_containers());
+  for (const auto &vip : result.vips()) {
+    res.add_vips(vip);
+  }
+  res.set_status(ServerState::SERVER_STATE_ONLINE);
+  return crow::status::OK;
 }
 
 void Server::RegisterServerAPI() {
@@ -210,6 +461,34 @@ void Server::RegisterServerAPI() {
             req, [this](const UpdateServerRequest &request,
                         UpdateServerResponse &response) {
               return UpdateServerHandler(request, response);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/server/settings")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<UpdateServerSettingsRequest,
+                           UpdateServerSettingsResponse>(
+            req, [this](const UpdateServerSettingsRequest &request,
+                        UpdateServerSettingsResponse &response) {
+              return UpdateServerSettingsHandler(request, response);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/server/sleep")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<ServerSleepRequest, ServerSleepResponse>(
+            req, [this](const ServerSleepRequest &request,
+                        ServerSleepResponse &response) {
+              return ServerSleepHandler(request, response);
+            });
+      });
+
+  CROW_ROUTE((*app_), "/api/server/wake")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return PostHandler<ServerWakeRequest, ServerWakeResponse>(
+            req, [this](const ServerWakeRequest &request,
+                        ServerWakeResponse &response) {
+              return ServerWakeHandler(request, response);
             });
       });
 }

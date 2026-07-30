@@ -9,8 +9,8 @@ import "workstation.proto";
 
 message HealthCheckRequest {
   ServerState status = 1;
-  string vip = 2;
-  string ip = 3;
+  string ip = 2;
+  repeated string vips = 3;
 }
 
 message ServerResourceReportRequest {
@@ -108,6 +108,28 @@ message UpdateDiskThresholdResult {
   double effective_threshold_percent = 3;
 }
 
+message ServerSleepResult {
+  int32 code = 1;
+  string message = 2;
+  int32 stopped_containers = 3;
+}
+
+message ServerWakeResult {
+  int32 code = 1;
+  string message = 2;
+  int32 started_containers = 3;
+  repeated string vips = 4;
+}
+
+message DeployVipConfigRequest {
+  repeated VipConfig vip_configs = 1;
+}
+
+message DeployVipConfigResult {
+  int32 code = 1;
+  string message = 2;
+}
+
 message InspectContainerStateResult {
   int32 code = 1;
   string message = 2;
@@ -146,6 +168,10 @@ message ServerMessage {
 
     CreateWorkstationRequest create_workstation = 60;
     DeleteWorkstationRequest delete_workstation = 61;
+
+    ServerSleepRequest server_sleep = 70;
+    ServerWakeRequest server_wake = 71;
+    DeployVipConfigRequest deploy_vip_config = 72;
   }
 }
 
@@ -173,5 +199,9 @@ message ClientMessage {
 
     CreateWorkstationResult create_workstation = 60;
     DeleteWorkstationResult delete_workstation = 61;
+
+    ServerSleepResult server_sleep = 70;
+    ServerWakeResult server_wake = 71;
+    DeployVipConfigResult deploy_vip_config = 72;
   }
 }

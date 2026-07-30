@@ -47,8 +47,18 @@ ABSL_FLAG(int, disk_check_interval_seconds, 60,
           "Interval in seconds between disk usage checks");
 ABSL_FLAG(std::string, necessi_models_path, "/data/necessi/models",
           "Root directory for published model files");
-ABSL_FLAG(std::string, debug_vip, "",
-          "Override VIP for development; empty reads /run/agent-vip");
+ABSL_FLAG(std::string, vip_state_dir, "/run/agent-vip",
+          "VIP state directory path");
+ABSL_FLAG(std::string, keepalived_container_name, "greenseer-keepalived",
+          "Keepalived container name on host");
+ABSL_FLAG(std::string, keepalived_config_path,
+          "/etc/keepalived/keepalived.conf",
+          "Keepalived config file path inside agent container");
+ABSL_FLAG(std::string, necessi_container_prefix, "necessi_",
+          "Prefix for necessi workload containers");
+ABSL_FLAG(std::string, host_sleeping_marker_path,
+          "/data/greenseer/host-sleeping",
+          "Marker file indicating host is in sleep mode");
 ABSL_FLAG(std::string, agent_ip, "", "Agent node IP reported to backend");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
           "MongoDB connection URI for necessi database");
@@ -121,7 +131,14 @@ int main(int argc, char **argv) {
       absl::GetFlag(FLAGS_container_report_interval_seconds);
   options->reconnect_initial_ms = absl::GetFlag(FLAGS_reconnect_initial_ms);
   options->reconnect_max_ms = absl::GetFlag(FLAGS_reconnect_max_ms);
-  options->debug_vip = absl::GetFlag(FLAGS_debug_vip);
+  options->vip_state_dir = absl::GetFlag(FLAGS_vip_state_dir);
+  options->keepalived_container_name =
+      absl::GetFlag(FLAGS_keepalived_container_name);
+  options->keepalived_config_path = absl::GetFlag(FLAGS_keepalived_config_path);
+  options->necessi_container_prefix =
+      absl::GetFlag(FLAGS_necessi_container_prefix);
+  options->host_sleeping_marker_path =
+      absl::GetFlag(FLAGS_host_sleeping_marker_path);
   options->agent_ip = absl::GetFlag(FLAGS_agent_ip);
   options->necessi_data_path = absl::GetFlag(FLAGS_necessi_data_path);
   options->disk_threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);

@@ -11,16 +11,25 @@ constexpr int kConcurrency = 10;
 Server::Server(const std::string &mongodb_uri, int port,
                std::unique_ptr<TunnelServerOptions> tunnel_options,
                int agent_offline_seconds)
-    : mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)),
+    : background_executor_(2),
+      mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)),
       tunnel_registry_(std::make_unique<TunnelRegistry>(mongodb_helper_.get(),
                                                         agent_offline_seconds)),
-      tunnel_server_(std::make_unique<TunnelServer>(
-          tunnel_registry_.get(), std::move(tunnel_options))) {
+      tunnel_server_(std::make_unique<TunnelServer>(tunnel_registry_.get(),
+                                                    std::move(tunnel_options))),
+      threshold_sync_service_(std::make_unique<ThresholdSyncService>(
+          mongodb_helper_.get(), &background_executor_)) {
   app_->port(port);
 
   json_print_options_.always_print_enums_as_ints = true;
   json_print_options_.preserve_proto_field_names = true;
   json_print_options_.always_print_fields_with_no_presence = true;
+
+  tunnel_server_->SetOnConnected(
+      [this](const std::string &host_ip,
+             const std::shared_ptr<TunnelConnection> &connection) {
+        threshold_sync_service_->OnConnectionRegistered(host_ip, connection);
+      });
 }
 
 void Server::RegisterRouter() {
@@ -52,6 +61,7 @@ void Server::Stop() {
     return;
   }
   app_->stop();
+  background_executor_.Stop();
   tunnel_server_->Stop();
 }
 

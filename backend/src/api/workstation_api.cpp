@@ -35,7 +35,7 @@ constexpr int kGrpcPullImageTimeoutSeconds = 600;
 constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
 
 constexpr int32_t kNecessiShmSizeMb = 1 * 1024 * 1024;
-constexpr std::string_view kNecessiRestartPolicy = "always";
+constexpr std::string_view kNecessiRestartPolicy = "unless-stopped";
 
 std::string ExtractTagFromImage(std::string_view image) {
   const auto separator = image.rfind(':');
@@ -57,6 +57,10 @@ crow::status Server::ListWorkstationHandler(GetWorkstationResponse &res) {
   for (auto &workstation : *res.mutable_workstations()) {
     const auto connection = tunnel_registry_->GetByVip(workstation.vip());
     if (!connection) {
+      continue;
+    }
+
+    if (!workstation.has_container()) {
       continue;
     }
 

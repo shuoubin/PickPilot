@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -16,8 +17,14 @@ struct TunnelServerOptions {
   bool use_tls = true;
 };
 
+class TunnelConnection;
+
 class TunnelServer final : public TunnelService::Service {
  public:
+  using ConnectionCallback =
+      std::function<void(const std::string &host_ip,
+                         const std::shared_ptr<TunnelConnection> &connection)>;
+
   TunnelServer(TunnelRegistry *registry,
                std::unique_ptr<TunnelServerOptions> options);
   ~TunnelServer();
@@ -25,6 +32,8 @@ class TunnelServer final : public TunnelService::Service {
   bool Start();
   void Stop();
   void Wait();
+
+  void SetOnConnected(ConnectionCallback callback);
 
   grpc::Status Connect(
       grpc::ServerContext *context,
@@ -38,6 +47,7 @@ class TunnelServer final : public TunnelService::Service {
   TunnelRegistry *registry_;
   std::unique_ptr<TunnelServerOptions> options_;
   std::unique_ptr<grpc::Server> server_;
+  ConnectionCallback on_connected_;
 };
 
 }  // namespace greenseer

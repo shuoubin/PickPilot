@@ -1,9 +1,12 @@
 import React, { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { getSites } from "../api/MonitorAPI";
 import { MonitorContext, type MonitorContextValue } from "./MonitorContext";
 import type { ServerInfo } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
-import { getSites } from "../api/MonitorAPI";
+import { serverDataQueryOptions } from "../queries/serverDataQuery";
+
+const SERVER_REFETCH_INTERVAL_MS = 5000;
 
 export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -13,9 +16,8 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
     error: serverError,
     data: serverData,
   } = useQuery({
-    queryKey: ["serverData"],
-    queryFn: () => fetch("/api/servers").then((res) => res.json()),
-    refetchInterval: 5000,
+    ...serverDataQueryOptions,
+    refetchInterval: SERVER_REFETCH_INTERVAL_MS,
     refetchIntervalInBackground: false,
   });
 
@@ -26,7 +28,7 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
   } = useQuery({
     queryKey: ["workstationData"],
     queryFn: () => fetch("/api/workstations").then((res) => res.json()),
-    refetchInterval: 5000,
+    refetchInterval: SERVER_REFETCH_INTERVAL_MS,
     refetchIntervalInBackground: false,
   });
 

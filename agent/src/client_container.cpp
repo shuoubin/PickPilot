@@ -1,4 +1,5 @@
 #include "absl/log/log.h"
+#include "docker_container_util.hpp"
 #include "tunnel_client.hpp"
 
 namespace greenseer {
@@ -214,11 +215,6 @@ std::optional<google::protobuf::Empty> TunnelClient::ReportContainerState(
 }
 
 bool TunnelClient::QueryContainerState(ContainerStateReportRequest &msg) {
-  const auto vip = ResolveVip();
-  if (!vip.has_value()) {
-    LOG(ERROR) << "读取VIP失败";
-    return false;
-  }
   ListContainerStateResult res;
   DockerClient::GetInstance().ListContainerState(res);
   if (res.code() != crow::status::OK) {
@@ -227,22 +223,35 @@ bool TunnelClient::QueryContainerState(ContainerStateReportRequest &msg) {
     return false;
   }
 
-  if (!mongodb_helper_->ListContainer(*vip, msg)) {
-    LOG(ERROR) << "查询数据库失败";
-    return false;
-  }
-
-  std::unordered_map<std::string_view, ContainerState> name_to_state{};
-  for (const auto &item : res.response().containers()) {
-    name_to_state.insert(
-        std::make_pair(std::string_view{item.name()}, item.status()));
-  }
-
-  for (auto &cont : *msg.mutable_containers()) {
-    const auto iter = name_to_state.find(cont.name());
-    if (iter != name_to_state.end()) {
-      cont.set_status(iter->second);
+  const auto vip = ResolveVip();
+  if (vip.has_value()) {
+    if (!mongodb_helper_->ListContainer(*vip, msg)) {
+      LOG(ERROR) << "查询数据库失败";
+      return false;
     }
+
+    std::unordered_map<std::string_view, ContainerState> name_to_state{};
+    for (const auto &item : res.response().containers()) {
+      name_to_state.insert(
+          std::make_pair(std::string_view{item.name()}, item.status()));
+    }
+
+    for (auto &cont : *msg.mutable_containers()) {
+      const auto iter = name_to_state.find(cont.name());
+      if (iter != name_to_state.end()) {
+        cont.set_status(iter->second);
+      }
+    }
+    return true;
+  }
+
+  msg.clear_containers();
+  const auto necessi_containers = CollectNecessiContainers(
+      res.response().containers(), options_->necessi_container_prefix);
+  for (const auto &[name, status] : necessi_containers) {
+    auto *cont = msg.add_containers();
+    cont->set_name(name);
+    cont->set_status(status);
   }
   return true;
 }

@@ -1,9 +1,11 @@
 #include "tunnel_connection.hpp"
 
 #include <utility>
+#include <vector>
 
 #include "absl/log/log.h"
 #include "crow.h"
+#include "tunnel_health_util.hpp"
 #include "tunnel_server.hpp"
 
 namespace greenseer {
@@ -12,22 +14,64 @@ TunnelConnection::TunnelConnection(Stream *stream,
                                    HealthCheckRequest first_health)
     : stream_(stream), curr_health_info_(std::move(first_health)) {}
 
-bool TunnelConnection::Send(const ServerMessage &msg) {
-  const std::lock_guard lock(pending_.Mutex());
+TunnelConnection::~TunnelConnection() { StopInboundWorker(); }
+
+bool TunnelConnection::ReadInbound(ClientMessage &msg) {
+  const std::shared_lock lock(stream_lifetime_mutex_);
   if (stream_ == nullptr) {
     return false;
   }
-  return stream_->Write(msg);
+  return stream_->Read(&msg);
+}
+
+void TunnelConnection::TouchActivity() { pending_.Touch(); }
+
+bool TunnelConnection::Send(const ServerMessage &msg) {
+  const std::shared_lock lifetime_lock(stream_lifetime_mutex_);
+  if (stream_ == nullptr) {
+    return false;
+  }
+  const std::lock_guard write_lock(write_mutex_);
+  if (stream_->Write(msg)) {
+    pending_.Touch();
+    return true;
+  }
+  return false;
 }
 
 bool TunnelConnection::IsAlive(std::chrono::seconds offline_threshold) {
-  const std::lock_guard lock(pending_.Mutex());
-  return stream_ != nullptr && pending_.IsAlive(offline_threshold);
+  if (stream_ == nullptr) {
+    return false;
+  }
+  return pending_.IsAlive(offline_threshold);
 }
+
 void TunnelConnection::Shutdown() {
-  const std::lock_guard lock(pending_.Mutex());
-  stream_ = nullptr;
+  StopInboundWorker();
+  {
+    const std::unique_lock lock(stream_lifetime_mutex_);
+    stream_ = nullptr;
+  }
   pending_.Cancel();
+}
+
+void TunnelConnection::StartInboundWorker(TunnelServer *server) {
+  inbound_server_ = server;
+  inbound_queue_.Start([this](ClientMessage msg) {
+    if (!Dispatch(msg, inbound_server_)) {
+      SetReply(msg);
+    }
+  });
+}
+
+void TunnelConnection::StopInboundWorker() {
+  inbound_queue_.Stop();
+  inbound_server_ = nullptr;
+}
+
+void TunnelConnection::EnqueueInbound(ClientMessage msg, TunnelServer *server) {
+  inbound_queue_.Enqueue(std::move(msg));
+  (void)server;
 }
 
 std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
@@ -43,6 +87,7 @@ std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
     return std::nullopt;
   }
   ClientMessage reply = future.get();
+  cancel_guard.Disable();
   if (reply.payload_case() != expected_reply) {
     return std::nullopt;
   }
@@ -69,20 +114,15 @@ bool TunnelConnection::Dispatch(ClientMessage &msg, TunnelServer *server) {
 
 void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
   const auto &health = msg.health_check();
-  const auto &vip = health.vip();
   const auto &host_ip = health.ip();
-  if (vip.empty()) {
-    LOG(ERROR) << "HealthCheck received empty vip, previous vip = "
-               << curr_health_info_.vip();
-  } else if (host_ip.empty()) {
+  if (host_ip.empty()) {
     LOG(ERROR) << "HealthCheck received empty ip, previous ip = "
                << curr_health_info_.ip();
   } else {
     const std::lock_guard lock(pending_.Mutex());
-    if (vip != curr_health_info_.vip()) {
-      server->Registry()->UpdateVip(curr_health_info_.vip(), vip,
-                                    shared_from_this());
-    }
+    const auto old_vips = CollectHealthVips(curr_health_info_);
+    const auto new_vips = CollectHealthVips(health);
+    server->Registry()->SyncVips(old_vips, new_vips, shared_from_this());
     if (host_ip != curr_health_info_.ip()) {
       server->Registry()->UpdateIp(curr_health_info_.ip(), host_ip,
                                    shared_from_this());
@@ -97,8 +137,10 @@ void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
 
 void TunnelConnection::ServerResourceUsageReport(ClientMessage &msg,
                                                  TunnelServer * /*server*/) {
-  const std::lock_guard lock(pending_.Mutex());
-  curr_resource_info_ = std::move(*msg.mutable_resource_report());
+  {
+    const std::lock_guard lock(pending_.Mutex());
+    curr_resource_info_ = std::move(*msg.mutable_resource_report());
+  }
   ServerMessage reply;
   reply.set_id(msg.id());
   reply.mutable_resource_report();
@@ -107,12 +149,14 @@ void TunnelConnection::ServerResourceUsageReport(ClientMessage &msg,
 
 void TunnelConnection::ContainerStateReport(ClientMessage &msg,
                                             TunnelServer * /*server*/) {
-  const std::lock_guard lock(pending_.Mutex());
-  curr_container_state_.clear();
-  for (auto &container :
-       *msg.mutable_container_report()->mutable_containers()) {
-    curr_container_state_.insert(std::make_pair(
-        std::move(*container.mutable_name()), container.status()));
+  {
+    const std::lock_guard lock(pending_.Mutex());
+    curr_container_state_.clear();
+    for (auto &container :
+         *msg.mutable_container_report()->mutable_containers()) {
+      curr_container_state_.insert(std::make_pair(
+          std::move(*container.mutable_name()), container.status()));
+    }
   }
 
   ServerMessage reply;
@@ -319,6 +363,43 @@ std::optional<DeleteWorkstationResult> TunnelConnection::DeleteWorkstation(
     return std::nullopt;
   }
   return std::move(*reply->mutable_delete_workstation());
+}
+
+std::optional<ServerSleepResult> TunnelConnection::ServerSleep(
+    const ServerSleepRequest &req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_server_sleep() = req;
+  auto reply = SendWaitReceive(request, ClientMessage::kServerSleep, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_server_sleep());
+}
+
+std::optional<ServerWakeResult> TunnelConnection::ServerWake(
+    const ServerWakeRequest &req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_server_wake() = req;
+  auto reply = SendWaitReceive(request, ClientMessage::kServerWake, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_server_wake());
+}
+
+std::optional<DeployVipConfigResult> TunnelConnection::DeployVipConfig(
+    const DeployVipConfigRequest &req, std::chrono::milliseconds timeout) {
+  ServerMessage request;
+  request.set_id(pending_.NextId());
+  *request.mutable_deploy_vip_config() = req;
+  auto reply =
+      SendWaitReceive(request, ClientMessage::kDeployVipConfig, timeout);
+  if (!reply) {
+    return std::nullopt;
+  }
+  return std::move(*reply->mutable_deploy_vip_config());
 }
 
 ContainerState TunnelConnection::CurrentContainerState(

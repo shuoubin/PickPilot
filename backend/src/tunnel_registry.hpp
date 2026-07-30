@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 #include "helper/mongodb_helper.hpp"
 #include "server.pb.h"
@@ -17,11 +19,13 @@ class TunnelRegistry {
  public:
   explicit TunnelRegistry(MongodbHelper *mongodb, int agent_offline_seconds);
 
-  bool Register(const std::string &host_ip, const std::string &vip,
+  bool Register(const std::string &host_ip,
+                const std::vector<std::string> &vips,
                 std::shared_ptr<TunnelConnection> connection);
   void Unregister(std::shared_ptr<TunnelConnection> connection);
-  void UpdateVip(const std::string &old_vip, const std::string &new_vip,
-                 std::shared_ptr<TunnelConnection> connection);
+  void SyncVips(const std::vector<std::string> &old_vips,
+                const std::vector<std::string> &new_vips,
+                std::shared_ptr<TunnelConnection> connection);
   void UpdateIp(const std::string &old_ip, const std::string &new_ip,
                 std::shared_ptr<TunnelConnection> connection);
 

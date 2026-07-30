@@ -3,8 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <unordered_map>
+#include <string>
 
 #include "agent.pb.h"
 #include "bsoncxx/builder/basic/document.hpp"
@@ -18,8 +17,10 @@
 #include "mongocxx/pool.hpp"
 #include "server.pb.h"
 #include "site.pb.h"
+#include "threshold_sync_service.hpp"
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
+#include "worker_queue.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {
@@ -41,8 +42,8 @@ class Server {
   std::unique_ptr<MongodbHelper> mongodb_helper_;
   std::unique_ptr<TunnelRegistry> tunnel_registry_;
   std::unique_ptr<TunnelServer> tunnel_server_;
-  std::unordered_map<std::string, double> server_threshold_synced_;
-  std::mutex server_threshold_mutex_;
+  BackgroundExecutor background_executor_;
+  std::unique_ptr<ThresholdSyncService> threshold_sync_service_;
 
   google::protobuf::util::JsonPrintOptions json_print_options_;
 
@@ -59,8 +60,28 @@ class Server {
                                    UpdateServerResponse &res);
   crow::status DeleteServerHandler(const DeleteServerRequest &req,
                                    DeleteServerResponse &res);
+  crow::status UpdateServerSettingsHandler(
+      const UpdateServerSettingsRequest &req,
+      UpdateServerSettingsResponse &res);
+  crow::status ServerSleepHandler(const ServerSleepRequest &req,
+                                  ServerSleepResponse &res);
+  crow::status ServerWakeHandler(const ServerWakeRequest &req,
+                                 ServerWakeResponse &res);
 
-  // Site API
+  crow::status SaveVipConfigToDatabase(
+      const std::string &server_id,
+      const google::protobuf::RepeatedPtrField<VipConfig> &configs,
+      std::string &message);
+  crow::status ApplyVipConfigToAgent(const std::string &server_id,
+                                     std::string &message);
+
+  std::shared_ptr<TunnelConnection> GetConnectionForServer(
+      const std::string &server_id, ServerInfo &server_info,
+      std::string &error_message);
+  std::shared_ptr<TunnelConnection> ResolveAgentConnection(
+      const std::string &server_id, ServerInfo &server_info,
+      std::string &error_message, crow::status &error_status);
+  static bool IsAgentResultAcceptable(int32_t code);
   void RegisterSiteAPI();
   crow::status ListSiteHandler(GetSiteResponse &res);
 

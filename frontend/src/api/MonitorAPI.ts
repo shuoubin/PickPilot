@@ -2,7 +2,12 @@ import type {
   CreateServerRequest,
   DeleteServerRequest,
   DeleteServerResponse,
-  UpdateServerRequest,
+  GetServerResponse,
+  ServerSleepRequest,
+  ServerSleepResponse,
+  ServerWakeRequest,
+  ServerWakeResponse,
+  UpdateServerSettingsRequest,
 } from "../types/server";
 import type {
   CreateWorkstationRequest,
@@ -24,6 +29,14 @@ import type {
   QueryUpdateVersionRequest,
   QueryUpdateVersionResponse,
 } from "../types/updateVersion";
+
+export const fetchServersRaw = async (): Promise<GetServerResponse> => {
+  const response = await fetch("/api/servers", { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error("获取服务器列表失败");
+  }
+  return response.json();
+};
 
 export const getSites = async (): Promise<GetSiteResponse> => {
   const response = await fetch("/api/sites");
@@ -72,17 +85,53 @@ export const deleteServer = async (
   return {};
 };
 
-export const updateServer = async (req: UpdateServerRequest): Promise<void> => {
-  const response = await fetch("/api/server/update", {
+export const updateServerSettings = async (
+  req: UpdateServerSettingsRequest,
+): Promise<{ message?: string }> => {
+  const response = await fetch("/api/server/settings", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
   });
+  const data = (await response.json()) as { message?: string };
   if (!response.ok) {
-    throw new Error("更新失败");
+    throw new Error(data.message || "保存服务器设置失败");
   }
+  return data;
+};
+
+export const sleepServer = async (
+  req: ServerSleepRequest,
+): Promise<ServerSleepResponse> => {
+  const response = await fetch("/api/server/sleep", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  const data = (await response.json()) as ServerSleepResponse & {
+    message?: string;
+  };
+  if (!response.ok) {
+    throw new Error(data.message || "休眠失败");
+  }
+  return data;
+};
+
+export const wakeServer = async (
+  req: ServerWakeRequest,
+): Promise<ServerWakeResponse> => {
+  const response = await fetch("/api/server/wake", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  const data = (await response.json()) as ServerWakeResponse & {
+    message?: string;
+  };
+  if (!response.ok) {
+    throw new Error(data.message || "唤醒失败");
+  }
+  return data;
 };
 
 export const getWorkstations = async (): Promise<GetWorkstationResponse> => {

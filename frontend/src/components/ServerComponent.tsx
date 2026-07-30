@@ -8,30 +8,44 @@ import {
   Table,
   Progress,
   Button,
-  Modal,
   Form,
-  InputNumber,
+  Popconfirm,
   Typography,
 } from "antd";
 import type { TableColumnsType } from "antd";
 import { SettingOutlined } from "@ant-design/icons";
-import type { ServerInfo } from "../types/server";
-import { ConvertToServerStatus, ServerStatus } from "../types/server";
+import type { ServerInfo, VipConfig, GetServerResponse } from "../types/server";
+import { ConvertToServerStatus, ServerStatus, VipRole } from "../types/server";
 import type { WorkstationDisplayInfo } from "../types/workstation";
 import NewServerComponent from "./NewServerComponent";
 import NewWorkstationComponent from "./NewWorkstationComponent";
 import DeleteConfirmComponent from "./DeleteConfirmComponent";
 import PublishModelComponent from "./PublishModelComponent";
 import WorkstationTable from "./WorkstationTable";
+import RuntimeVipCards from "./RuntimeVipCards";
+import ServerSettingsModal from "./ServerSettingsModal";
 import { ProductionExportSection } from "./production-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { deleteServer, updateServer } from "../api/MonitorAPI";
+import {
+  deleteServer,
+  sleepServer,
+  updateServerSettings,
+  wakeServer,
+} from "../api/MonitorAPI";
+import { SERVER_DATA_QUERY_KEY } from "../queries/serverDataQuery";
 import { useMonitor } from "../context/MonitorContext";
 import { ContainerStatus, hasContainer } from "../types/container";
 import {
   groupWorkstationsByServer,
   type ServerWithWorkstations,
 } from "../utils/groupWorkstationsByServer";
+import { validateVipConfigs } from "../utils/vipValidation";
+import {
+  normalizeVipConfigForForm,
+  serverHasMasterVipConfig,
+} from "../utils/serverVip";
+import { patchServerInCache } from "../utils/serverDataCache";
+import { waitForVipConvergence } from "../utils/waitForVipConvergence";
 
 const ServerComponent: React.FC = () => {
   const {
@@ -125,6 +139,12 @@ const ServerLists = ({
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [currentServer, setCurrentServer] = useState<ServerInfo | null>(null);
   const [settingsForm] = Form.useForm();
+  const [powerActionId, setPowerActionId] = useState<string | null>(null);
+
+  const allServers = useMemo(
+    () => grouped.map((item) => item.server),
+    [grouped],
+  );
 
   const mutation = useMutation({
     mutationFn: deleteServer,
@@ -135,41 +155,150 @@ const ServerLists = ({
       message.error("删除服务器失败: " + error.message);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["serverData"] }),
+      queryClient.invalidateQueries({ queryKey: [...SERVER_DATA_QUERY_KEY] }),
   });
 
   const updateMutation = useMutation({
-    mutationFn: updateServer,
-    onSuccess: () => {
-      message.success("设置更新成功（重启后失效）");
+    mutationFn: async (values: {
+      disk_threshold_percent: number;
+      vip_configs: VipConfig[];
+    }) => {
+      if (!currentServer) {
+        return;
+      }
+      await updateServerSettings({
+        id: currentServer.id,
+        disk_threshold_percent: values.disk_threshold_percent,
+        vip_configs: values.vip_configs,
+      });
+    },
+    onMutate: async (variables) => {
+      if (!currentServer) {
+        return;
+      }
+      const serverId = currentServer.id;
+      await queryClient.cancelQueries({ queryKey: [...SERVER_DATA_QUERY_KEY] });
+      const previous = queryClient.getQueryData<GetServerResponse>([
+        ...SERVER_DATA_QUERY_KEY,
+      ]);
+      patchServerInCache(queryClient, serverId, (server) => ({
+        ...server,
+        disk_threshold_percent: variables.disk_threshold_percent,
+        vip_configs: variables.vip_configs,
+      }));
+      return { previous, serverId };
+    },
+    onSuccess: (_data, _variables, context) => {
+      const serverId = context?.serverId ?? currentServer?.id;
+      if (serverId) {
+        void waitForVipConvergence(queryClient, serverId);
+      }
+      message.success("设置已保存并应用");
       setIsSettingsModalOpen(false);
       settingsForm.resetFields();
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData([...SERVER_DATA_QUERY_KEY], context.previous);
+      }
       message.error("设置更新失败: " + error.message);
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["serverData"] }),
+  });
+
+  const patchServerStatus = (serverId: string, status: ServerStatus) => {
+    patchServerInCache(queryClient, serverId, (server) => {
+      if (status === ServerStatus.SLEEPING) {
+        return { ...server, status, vips: [] };
+      }
+      return { ...server, status };
+    });
+  };
+
+  const sleepMutation = useMutation({
+    mutationFn: sleepServer,
+    onSuccess: (data, variables) => {
+      patchServerStatus(variables.id, data.status ?? ServerStatus.SLEEPING);
+      message.success(data.message || "休眠成功");
+    },
+    onError: (error) => {
+      message.error(error.message);
+    },
+    onSettled: () => {
+      setPowerActionId(null);
+      queryClient.invalidateQueries({ queryKey: [...SERVER_DATA_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] });
+    },
+  });
+
+  const wakeMutation = useMutation({
+    mutationFn: wakeServer,
+    onSuccess: (data, variables) => {
+      patchServerStatus(variables.id, data.status ?? ServerStatus.ONLINE);
+      message.success(data.message || "唤醒成功");
+      const server = allServers.find((item) => item.id === variables.id);
+      if (server && serverHasMasterVipConfig(server)) {
+        void waitForVipConvergence(queryClient, variables.id);
+      }
+    },
+    onError: (error) => {
+      message.error(error.message);
+    },
+    onSettled: () => {
+      setPowerActionId(null);
+      queryClient.invalidateQueries({ queryKey: [...SERVER_DATA_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["workstationData"] });
+    },
   });
 
   const showSettingsModal = (record: ServerInfo) => {
     setCurrentServer(record);
+    const vipConfigs =
+      record.vip_configs && record.vip_configs.length > 0
+        ? record.vip_configs.map((vip) =>
+            normalizeVipConfigForForm(vip, record.name),
+          )
+        : [];
     settingsForm.setFieldsValue({
       disk_threshold_percent: (record.disk_threshold_percent || 0.8) * 100,
+      vip_configs: vipConfigs,
     });
     setIsSettingsModalOpen(true);
+  };
+
+  const validateAndSaveSettings = (vipConfigs: VipConfig[]) => {
+    if (!currentServer) {
+      return false;
+    }
+    const error = validateVipConfigs(vipConfigs, currentServer, allServers);
+    if (error) {
+      message.error(error);
+      return false;
+    }
+    return true;
+  };
+
+  const handleWake = (server: ServerInfo) => {
+    setPowerActionId(server.id);
+    wakeMutation.mutate({ id: server.id });
   };
 
   const handleSettingsOk = () => {
     settingsForm
       .validateFields()
       .then((values) => {
-        if (currentServer) {
-          updateMutation.mutate({
-            id: currentServer.id,
-            disk_threshold_percent: values.disk_threshold_percent / 100,
-          });
+        const vipConfigs: VipConfig[] = (values.vip_configs ?? [])
+          .filter((config: VipConfig) => config.role !== VipRole.UNSPECIFIED)
+          .map((config: VipConfig) => ({
+            ...config,
+            router_id: currentServer?.name ?? config.router_id ?? "",
+          }));
+        if (!validateAndSaveSettings(vipConfigs)) {
+          return;
         }
+        updateMutation.mutate({
+          disk_threshold_percent: values.disk_threshold_percent / 100,
+          vip_configs: vipConfigs,
+        });
       })
       .catch((info) => {
         console.log("Validate Failed:", info);
@@ -229,23 +358,34 @@ const ServerLists = ({
     {
       title: "VIP",
       key: "vip",
-      render: (_: unknown, record: ServerWithWorkstations) => {
-        const { server } = record;
-        return server.status === ServerStatus.ONLINE && server.vip
-          ? server.vip
-          : "-";
-      },
+      render: (_: unknown, record: ServerWithWorkstations) => (
+        <RuntimeVipCards server={record.server} />
+      ),
     },
     {
       title: "状态",
       key: "status",
+      width: 96,
       render: (_: unknown, record: ServerWithWorkstations) => (
-        <Badge
-          status={
-            record.server.status == ServerStatus.ONLINE ? "success" : "error"
-          }
-          text={ConvertToServerStatus(record.server.status)}
-        />
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            whiteSpace: "nowrap",
+            gap: 8,
+          }}
+        >
+          <Badge
+            status={
+              record.server.status === ServerStatus.ONLINE
+                ? "success"
+                : record.server.status === ServerStatus.SLEEPING
+                  ? "warning"
+                  : "error"
+            }
+          />
+          {ConvertToServerStatus(record.server.status)}
+        </span>
       ),
     },
     {
@@ -327,25 +467,61 @@ const ServerLists = ({
     {
       title: "操作",
       key: "action",
-      render: (_: unknown, record: ServerWithWorkstations) => (
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <NewWorkstationComponent
-            server={record.server}
-            existingWorkstationCount={record.workstations.length}
-          />
-          <Button
-            icon={<SettingOutlined />}
-            size="small"
-            onClick={() => showSettingsModal(record.server)}
-            disabled={record.server.status !== ServerStatus.ONLINE}
-          />
-          <DeleteConfirmComponent
-            confirm={() => {
-              mutation.mutate({ id: record.server.id });
-            }}
-          />
-        </div>
-      ),
+      render: (_: unknown, record: ServerWithWorkstations) => {
+        const server = record.server;
+        const isPowerLoading = powerActionId === server.id;
+        const canSleep =
+          server.status === ServerStatus.ONLINE && !isPowerLoading;
+        const canWake =
+          server.status === ServerStatus.SLEEPING && !isPowerLoading;
+        return (
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <NewWorkstationComponent
+              server={server}
+              existingWorkstationCount={record.workstations.length}
+            />
+            <Popconfirm
+              title="确认休眠"
+              description="将停止所有 necessi 工位容器并关闭 keepalived，VIP 可能漂移到备机。"
+              okText="休眠"
+              cancelText="取消"
+              disabled={!canSleep}
+              onConfirm={() => {
+                setPowerActionId(server.id);
+                return sleepMutation.mutateAsync({ id: server.id });
+              }}
+            >
+              <Button
+                size="small"
+                disabled={!canSleep}
+                loading={isPowerLoading && sleepMutation.isPending}
+              >
+                休眠
+              </Button>
+            </Popconfirm>
+            <Button
+              size="small"
+              type="primary"
+              disabled={!canWake}
+              loading={isPowerLoading && wakeMutation.isPending}
+              onClick={() => handleWake(server)}
+            >
+              唤醒
+            </Button>
+            <Button
+              icon={<SettingOutlined />}
+              size="small"
+              onClick={() => showSettingsModal(server)}
+              disabled={server.status === ServerStatus.OFFLINE}
+            />
+            <DeleteConfirmComponent
+              confirm={() => {
+                mutation.mutate({ id: server.id });
+              }}
+            />
+          </div>
+        );
+      },
     },
     {
       title: "描述",
@@ -397,23 +573,14 @@ const ServerLists = ({
           />
         </div>
       ) : null}
-      <Modal
-        title="设置报警阈值"
+      <ServerSettingsModal
         open={isSettingsModalOpen}
+        confirmLoading={updateMutation.isPending}
+        currentServer={currentServer}
+        form={settingsForm}
         onOk={handleSettingsOk}
         onCancel={handleSettingsCancel}
-      >
-        <Form form={settingsForm} layout="vertical">
-          <Form.Item
-            name="disk_threshold_percent"
-            label="磁盘使用率报警阈值 (%)"
-            extra="设置仅在当前运行期间有效，重启服务后将重置。"
-            rules={[{ required: true, message: "请输入阈值!" }]}
-          >
-            <InputNumber min={1} max={100} style={{ width: "100%" }} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      />
     </>
   );
 };

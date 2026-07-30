@@ -1,18 +1,21 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <functional>
 #include <memory>
-#include <optional>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 
 #include "../../common/pending_manager.hpp"
+#include "../../common/tunnel_message_util.hpp"
 #include "agent.grpc.pb.h"
 #include "container.grpc.pb.h"
 #include "grpcpp/grpcpp.h"
+#include "worker_queue.hpp"
 
 namespace greenseer {
 
@@ -36,11 +39,18 @@ class TunnelConnection final
   using Stream = grpc::ServerReaderWriter<ServerMessage, ClientMessage>;
 
   TunnelConnection(Stream *stream, HealthCheckRequest first_health);
+  ~TunnelConnection();
 
   bool IsAlive(std::chrono::seconds offline_threshold);
   void Shutdown();
 
   bool Send(const ServerMessage &msg);
+  bool ReadInbound(ClientMessage &msg);
+  void TouchActivity();
+
+  void StartInboundWorker(TunnelServer *server);
+  void StopInboundWorker();
+  void EnqueueInbound(ClientMessage msg, TunnelServer *server);
 
   std::optional<ClientMessage> SendWaitReceive(
       const ServerMessage &request, ClientMessage::PayloadCase expected_reply,
@@ -101,6 +111,16 @@ class TunnelConnection final
       const DeleteWorkstationRequest &req,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
+  std::optional<ServerSleepResult> ServerSleep(
+      const ServerSleepRequest &request,
+      std::chrono::milliseconds timeout = std::chrono::seconds(120));
+  std::optional<ServerWakeResult> ServerWake(
+      const ServerWakeRequest &request,
+      std::chrono::milliseconds timeout = std::chrono::seconds(120));
+  std::optional<DeployVipConfigResult> DeployVipConfig(
+      const DeployVipConfigRequest &request,
+      std::chrono::milliseconds timeout = std::chrono::seconds(60));
+
   //==========               ==========
 
   HealthCheckRequest CurrentHealthInfo() {
@@ -120,6 +140,10 @@ class TunnelConnection final
   // vip -> 容器状态
   std::unordered_map<std::string, ContainerState> curr_container_state_{};
   Stream *stream_{};
+  mutable std::shared_mutex stream_lifetime_mutex_{};
+  std::mutex write_mutex_{};
+  WorkerQueue<ClientMessage> inbound_queue_{1};
+  TunnelServer *inbound_server_{nullptr};
 };
 
 }  // namespace greenseer

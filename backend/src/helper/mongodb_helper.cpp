@@ -55,6 +55,17 @@ constexpr std::string_view kKeyServerDiskThresholdPercent =
 constexpr std::string_view kKeyServerDescription = "description";
 constexpr std::string_view kKeyServerIp = "ip";
 constexpr std::string_view kKeyServerSiteId = "site_id";
+constexpr std::string_view kKeyServerVipConfig = "vip_config";
+constexpr std::string_view kKeyServerVipConfigs = "vip_configs";
+constexpr std::string_view kKeyVipRole = "role";
+constexpr std::string_view kKeyVipVirtualIp = "virtual_ip";
+constexpr std::string_view kKeyVipPrefixLen = "prefix_len";
+constexpr std::string_view kKeyVipInterfaceName = "interface_name";
+constexpr std::string_view kKeyVipVirtualRouterId = "virtual_router_id";
+constexpr std::string_view kKeyVipPriority = "priority";
+constexpr std::string_view kKeyVipAuthPass = "auth_pass";
+constexpr std::string_view kKeyVipRouterId = "router_id";
+constexpr std::string_view kKeyVipNopreempt = "nopreempt";
 
 constexpr std::string_view kKeySiteCustomerId = "customer_id";
 constexpr std::string_view kKeySiteCountry = "country";
@@ -149,6 +160,95 @@ double GetServerDiskThresholdFromDocument(bsoncxx::document::view doc) {
   return threshold;
 }
 
+void ApplyVipConfigFromDocument(const bsoncxx::document::view &config_view,
+                                VipConfig *config) {
+  auto iter = config_view.find(kKeyVipRole);
+  if (iter != config_view.end() && iter->type() == bsoncxx::type::k_int32) {
+    config->set_role(static_cast<VipRole>(iter->get_int32().value));
+  }
+  iter = config_view.find(kKeyVipVirtualIp);
+  if (iter != config_view.end()) {
+    config->set_virtual_ip(iter->get_string().value);
+  }
+  iter = config_view.find(kKeyVipPrefixLen);
+  if (iter != config_view.end() && iter->type() == bsoncxx::type::k_int32) {
+    config->set_prefix_len(static_cast<uint32_t>(iter->get_int32().value));
+  }
+  iter = config_view.find(kKeyVipInterfaceName);
+  if (iter != config_view.end()) {
+    config->set_interface_name(iter->get_string().value);
+  }
+  iter = config_view.find(kKeyVipVirtualRouterId);
+  if (iter != config_view.end() && iter->type() == bsoncxx::type::k_int32) {
+    config->set_virtual_router_id(
+        static_cast<uint32_t>(iter->get_int32().value));
+  }
+  iter = config_view.find(kKeyVipPriority);
+  if (iter != config_view.end() && iter->type() == bsoncxx::type::k_int32) {
+    config->set_priority(static_cast<uint32_t>(iter->get_int32().value));
+  }
+  iter = config_view.find(kKeyVipAuthPass);
+  if (iter != config_view.end()) {
+    config->set_auth_pass(iter->get_string().value);
+  }
+  iter = config_view.find(kKeyVipRouterId);
+  if (iter != config_view.end()) {
+    config->set_router_id(iter->get_string().value);
+  }
+  iter = config_view.find(kKeyVipNopreempt);
+  if (iter != config_view.end() && iter->type() == bsoncxx::type::k_bool) {
+    config->set_nopreempt(iter->get_bool().value);
+  }
+}
+
+void ApplyVipConfigDocument(const bsoncxx::document::view &doc_view,
+                            ServerInfo &server) {
+  auto iter = doc_view.find(kKeyServerVipConfigs);
+  if (iter != doc_view.end() && iter->type() == bsoncxx::type::k_array) {
+    for (const auto &entry : iter->get_array().value) {
+      if (entry.type() != bsoncxx::type::k_document) {
+        continue;
+      }
+      ApplyVipConfigFromDocument(entry.get_document().view(),
+                                 server.add_vip_configs());
+    }
+    return;
+  }
+
+  iter = doc_view.find(kKeyServerVipConfig);
+  if (iter == doc_view.end() || iter->type() != bsoncxx::type::k_document) {
+    return;
+  }
+  ApplyVipConfigFromDocument(iter->get_document().view(),
+                             server.add_vip_configs());
+}
+
+document BuildVipConfigDocument(const VipConfig &config) {
+  document vip_config{};
+  vip_config.append(kvp(kKeyVipRole, static_cast<int32_t>(config.role())));
+  vip_config.append(kvp(kKeyVipVirtualIp, config.virtual_ip()));
+  vip_config.append(
+      kvp(kKeyVipPrefixLen, static_cast<int32_t>(config.prefix_len())));
+  vip_config.append(kvp(kKeyVipInterfaceName, config.interface_name()));
+  vip_config.append(kvp(kKeyVipVirtualRouterId,
+                        static_cast<int32_t>(config.virtual_router_id())));
+  vip_config.append(
+      kvp(kKeyVipPriority, static_cast<int32_t>(config.priority())));
+  vip_config.append(kvp(kKeyVipAuthPass, config.auth_pass()));
+  vip_config.append(kvp(kKeyVipRouterId, config.router_id()));
+  vip_config.append(kvp(kKeyVipNopreempt, config.nopreempt()));
+  return vip_config;
+}
+
+bsoncxx::array::value BuildVipConfigsArray(
+    const google::protobuf::RepeatedPtrField<VipConfig> &configs) {
+  bsoncxx::builder::basic::array configs_array{};
+  for (const auto &config : configs) {
+    configs_array.append(BuildVipConfigDocument(config));
+  }
+  return configs_array.extract();
+}
+
 }  // namespace
 
 MongodbHelper::MongodbHelper(const std::string &uri)
@@ -194,6 +294,7 @@ bool MongodbHelper::ListServers(GetServerResponse &response) {
       if (iter != doc.end()) {
         server->set_description(iter->get_string());
       }
+      ApplyVipConfigDocument(doc, *server);
     }
     return true;
   } catch (const std::exception &e) {
@@ -235,6 +336,42 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
   }
 }
 
+bool MongodbHelper::FindServerByIp(const std::string &server_ip,
+                                   ServerInfo &out) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_server_info = (*client)[kDbNecessi][kClServerInfo];
+    const auto doc =
+        cl_server_info.find_one(make_document(kvp(kKeyServerIp, server_ip)));
+    if (!doc) {
+      return false;
+    }
+    const auto doc_view = doc->view();
+    out.set_id(doc_view[kKeyId].get_oid().value.to_string());
+    out.set_name(doc_view[kKeyServerName].get_string().value);
+    out.set_ip(server_ip);
+    out.set_disk_threshold_percent(
+        GetServerDiskThresholdFromDocument(doc_view));
+    auto iter = doc_view.find(kKeyServerSiteId);
+    if (iter != doc_view.end()) {
+      out.set_site_id(iter->get_string().value);
+    }
+    iter = doc_view.find(kKeySiteName);
+    if (iter != doc_view.end()) {
+      out.set_site_name(iter->get_string().value);
+    }
+    iter = doc_view.find(kKeyServerDescription);
+    if (iter != doc_view.end()) {
+      out.set_description(iter->get_string().value);
+    }
+    ApplyVipConfigDocument(doc_view, out);
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
 bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
   try {
     auto client = pool_.acquire();
@@ -263,6 +400,7 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     if (iter != doc_view.end()) {
       out.set_description(iter->get_string().value);
     }
+    ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
@@ -276,11 +414,64 @@ bool MongodbHelper::UpdateServerDiskThreshold(const std::string &server_id,
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
     auto cl_server_info = db_necessi[kClServerInfo];
-    auto filter = make_document(kvp(kKeyId, bsoncxx::oid(server_id))).view();
-    auto update = make_document(kvp(
+    auto filter_doc = make_document(kvp(kKeyId, bsoncxx::oid(server_id)));
+    auto update_doc = make_document(kvp(
         "$set",
         make_document(kvp(kKeyServerDiskThresholdPercent, threshold_percent))));
-    auto result = cl_server_info.update_one(filter, update.view());
+    auto result =
+        cl_server_info.update_one(filter_doc.view(), update_doc.view());
+    return static_cast<bool>(result) && result->matched_count() != 0U;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::FindMasterServerForVipInSite(
+    std::string_view site_id, const std::string &virtual_ip,
+    const std::string &exclude_server_id, ServerInfo &out) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_server_info = (*client)[kDbNecessi][kClServerInfo];
+    const auto filter = make_document(
+        kvp(kKeyServerSiteId, site_id),
+        kvp(kKeyId, make_document(kvp("$ne", bsoncxx::oid(exclude_server_id)))),
+        kvp(kKeyServerVipConfigs,
+            make_document(
+                kvp("$elemMatch",
+                    make_document(
+                        kvp(kKeyVipRole, static_cast<int32_t>(VIP_ROLE_MASTER)),
+                        kvp(kKeyVipVirtualIp, virtual_ip))))));
+    const auto doc = cl_server_info.find_one(filter.view());
+    if (!doc) {
+      return false;
+    }
+    const auto doc_view = doc->view();
+    out.set_id(doc_view[kKeyId].get_oid().value.to_string());
+    out.set_name(doc_view[kKeyServerName].get_string().value);
+    out.set_ip(doc_view[kKeyServerIp].get_string().value);
+    out.set_disk_threshold_percent(
+        GetServerDiskThresholdFromDocument(doc_view));
+    ApplyVipConfigDocument(doc_view, out);
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << e.what();
+    return false;
+  }
+}
+
+bool MongodbHelper::UpdateServerVipConfig(
+    const std::string &server_id,
+    const google::protobuf::RepeatedPtrField<VipConfig> &vip_configs) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_server_info = (*client)[kDbNecessi][kClServerInfo];
+    auto filter_doc = make_document(kvp(kKeyId, bsoncxx::oid(server_id)));
+    auto vip_array = BuildVipConfigsArray(vip_configs);
+    auto update_doc = make_document(kvp(
+        "$set", make_document(kvp(kKeyServerVipConfigs, vip_array.view()))));
+    auto result =
+        cl_server_info.update_one(filter_doc.view(), update_doc.view());
     return static_cast<bool>(result) && result->matched_count() != 0U;
   } catch (const std::exception &e) {
     LOG(ERROR) << e.what();
