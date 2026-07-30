@@ -6,6 +6,11 @@ add_executable(AgentNode
     src/tunnel_client.cpp
     src/client_container.cpp
     src/client_workstation.cpp
+    src/client_host_power.cpp
+    src/client_vip_config.cpp
+    src/docker_container_util.cpp
+    src/keepalived_config.cpp
+    src/vip_state.cpp
     src/system_usage.cpp
     src/model_publish.cpp
     src/data_cleaner.cpp
@@ -13,6 +18,7 @@ add_executable(AgentNode
 )
 
 target_include_directories(AgentNode PRIVATE
+    ${CMAKE_SOURCE_DIR}/common
     ${CMAKE_SOURCE_DIR}/third_party/crow
     ${CMAKE_BINARY_DIR}
     ${Protobuf_INCLUDE_DIRS}

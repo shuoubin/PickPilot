@@ -1,5 +1,6 @@
 import type { ServerInfo } from "../types/server";
 import type { WorkstationDisplayInfo } from "../types/workstation";
+import { resolveServerWorkstationVips } from "./serverVip";
 
 export interface ServerWithWorkstations {
   server: ServerInfo;
@@ -25,13 +26,26 @@ export function groupWorkstationsByServer(
     byVip.get(vip)!.push(ws);
   }
 
-  const serverVips = new Set(
-    servers.map((s) => s.vip).filter((vip): vip is string => Boolean(vip)),
-  );
+  const serverVips = new Set<string>();
+  for (const server of servers) {
+    for (const vip of resolveServerWorkstationVips(server)) {
+      serverVips.add(vip);
+    }
+  }
 
   const grouped: ServerWithWorkstations[] = servers.map((server) => {
-    const vip = server.vip ?? "";
-    const matched = vip ? (byVip.get(vip) ?? []).slice().sort(sortByName) : [];
+    const heldVips = resolveServerWorkstationVips(server);
+    const seen = new Set<string>();
+    const matched: WorkstationDisplayInfo[] = [];
+    for (const vip of heldVips) {
+      for (const ws of byVip.get(vip) ?? []) {
+        if (!seen.has(ws.id)) {
+          seen.add(ws.id);
+          matched.push(ws);
+        }
+      }
+    }
+    matched.sort(sortByName);
     return { server, workstations: matched };
   });
 

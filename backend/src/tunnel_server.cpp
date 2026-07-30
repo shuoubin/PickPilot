@@ -1,7 +1,12 @@
 #include "tunnel_server.hpp"
 
+#include <vector>
+
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
+#include "tunnel_connection.hpp"
+#include "tunnel_health_util.hpp"
+#include "tunnel_message_util.hpp"
 
 namespace greenseer {
 
@@ -34,6 +39,10 @@ bool TunnelServer::Start() {
 
   const std::string address = absl::StrFormat("0.0.0.0:%d", options_->port);
   grpc::ServerBuilder builder;
+  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 60 * 1000);
+  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 30 * 1000);
+  builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+  builder.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
   builder.AddListeningPort(address, MakeServerCredentials(), nullptr);
   builder.RegisterService(this);
   server_ = builder.BuildAndStart();
@@ -59,6 +68,10 @@ void TunnelServer::Wait() {
   }
 }
 
+void TunnelServer::SetOnConnected(ConnectionCallback callback) {
+  on_connected_ = std::move(callback);
+}
+
 grpc::Status TunnelServer::Connect(
     grpc::ServerContext * /*context*/,
     grpc::ServerReaderWriter<ServerMessage, ClientMessage> *stream) {
@@ -73,10 +86,6 @@ grpc::Status TunnelServer::Connect(
   }
   const auto first_health =
       std::move(*msg.mutable_register_()->mutable_health_check());
-  if (first_health.vip().empty()) {
-    LOG(WARNING) << "Client rejected: empty vip";
-    return grpc::Status(grpc::StatusCode::CANCELLED, "expected valid vip");
-  }
   if (first_health.ip().empty()) {
     LOG(WARNING) << "Client rejected: empty ip";
     return grpc::Status(grpc::StatusCode::CANCELLED, "expected valid ip");
@@ -84,24 +93,36 @@ grpc::Status TunnelServer::Connect(
 
   const auto connection =
       std::make_shared<TunnelConnection>(stream, first_health);
+  const auto vips = CollectHealthVips(first_health);
 
-  if (!registry_->Register(first_health.ip(), first_health.vip(), connection)) {
+  if (!registry_->Register(first_health.ip(), vips, connection)) {
     LOG(WARNING) << "Client rejected: ip or vip already connected";
     return grpc::Status(grpc::StatusCode::CANCELLED,
                         "ip or vip already connected");
   }
   LOG(INFO) << "Client connected: ip=" << first_health.ip()
-            << " vip=" << first_health.vip();
+            << " vips=" << (vips.empty() ? "<none>" : vips.front());
 
-  while (stream->Read(&msg)) {
-    if (!connection->Dispatch(msg, this)) {
+  if (on_connected_) {
+    on_connected_(first_health.ip(), connection);
+  }
+
+  connection->StartInboundWorker(this);
+  while (connection->ReadInbound(msg)) {
+    connection->TouchActivity();
+    if (IsClientRpcReply(msg)) {
       connection->SetReply(msg);
+    } else {
+      connection->EnqueueInbound(std::move(msg), this);
     }
   }
 
+  const auto disconnected_vips =
+      CollectHealthVips(connection->CurrentHealthInfo());
   LOG(INFO) << "Client disconnected: ip="
-            << connection->CurrentHealthInfo().ip()
-            << " vip=" << connection->CurrentHealthInfo().vip();
+            << connection->CurrentHealthInfo().ip() << " vips="
+            << (disconnected_vips.empty() ? "<none>"
+                                          : disconnected_vips.front());
   connection->Shutdown();
   registry_->Unregister(connection);
   return grpc::Status::OK;

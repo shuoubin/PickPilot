@@ -1,6 +1,7 @@
 #pragma once
 #include <future>
 #include <mutex>
+#include <stdexcept>
 #include <unordered_map>
 
 #include "agent.grpc.pb.h"
@@ -90,7 +91,10 @@ class PendingManager {
       }
     }
     if (promise) {
-      promise->set_value(std::move(msg));
+      try {
+        promise->set_value(std::move(msg));
+      } catch (const std::future_error &) {
+      }
     }
   }
 
@@ -105,7 +109,10 @@ class PendingManager {
       }
     }
     if (promise) {
-      promise->set_value(MakeInvalidMessage(msg_id));
+      try {
+        promise->set_value(MakeInvalidMessage(msg_id));
+      } catch (const std::future_error &) {
+      }
       return true;
     }
     return false;
@@ -118,7 +125,10 @@ class PendingManager {
 
     for (const auto &[msg_id, promise] : pending) {
       if (promise) {
-        promise->set_value(MakeInvalidMessage(msg_id));
+        try {
+          promise->set_value(MakeInvalidMessage(msg_id));
+        } catch (const std::future_error &) {
+        }
       }
     }
   }

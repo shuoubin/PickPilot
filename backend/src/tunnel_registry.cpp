@@ -30,23 +30,30 @@ bool TunnelRegistry::RejectIfAlive(
                    << " is alive";
       return true;
     }
-    existing_conn->Shutdown();
+    LOG(INFO) << "Replacing stale tunnel connection for " << label << "="
+              << key;
   }
   return false;
 }
 
 bool TunnelRegistry::Register(const std::string &host_ip,
-                              const std::string &vip,
+                              const std::vector<std::string> &vips,
                               std::shared_ptr<TunnelConnection> connection) {
   if (RejectIfAlive(host_ip, ip_to_connection_, "ip")) {
     return false;
   }
-  if (RejectIfAlive(vip, vip_to_connection_, "vip")) {
-    return false;
+  for (const auto &vip : vips) {
+    if (!vip.empty() && RejectIfAlive(vip, vip_to_connection_, "vip")) {
+      return false;
+    }
   }
   const std::lock_guard lock(lock_);
   ip_to_connection_[host_ip] = connection;
-  vip_to_connection_[vip] = connection;
+  for (const auto &vip : vips) {
+    if (!vip.empty()) {
+      vip_to_connection_[vip] = connection;
+    }
+  }
   return true;
 }
 
@@ -90,17 +97,26 @@ void TunnelRegistry::Unregister(std::shared_ptr<TunnelConnection> connection) {
   }
 }
 
-void TunnelRegistry::UpdateVip(const std::string &old_vip,
-                               const std::string &new_vip,
-                               std::shared_ptr<TunnelConnection> connection) {
-  if (old_vip == new_vip) {
+void TunnelRegistry::SyncVips(const std::vector<std::string> &old_vips,
+                              const std::vector<std::string> &new_vips,
+                              std::shared_ptr<TunnelConnection> connection) {
+  const std::unordered_set<std::string> old_set(old_vips.begin(),
+                                                old_vips.end());
+  std::unordered_set<std::string> new_set(new_vips.begin(), new_vips.end());
+  if (old_set == new_set) {
     return;
   }
   const std::lock_guard lock(lock_);
-  if (!old_vip.empty()) {
-    vip_to_connection_.erase(old_vip);
+  for (const auto &vip : old_set) {
+    if (!vip.empty() && new_set.find(vip) == new_set.end()) {
+      vip_to_connection_.erase(vip);
+    }
   }
-  vip_to_connection_[new_vip] = connection;
+  for (const auto &vip : new_set) {
+    if (!vip.empty()) {
+      vip_to_connection_[vip] = connection;
+    }
+  }
 }
 
 void TunnelRegistry::UpdateIp(const std::string &old_ip,

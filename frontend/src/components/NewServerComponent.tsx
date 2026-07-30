@@ -13,6 +13,7 @@ import {
 } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createServer, getSites } from "../api/MonitorAPI";
+import { SERVER_DATA_QUERY_KEY } from "../queries/serverDataQuery";
 import type { CreateServerRequest } from "../types/server";
 
 const validateIpv4 = (_: unknown, value: string | undefined) => {
@@ -50,7 +51,7 @@ const NewServerComponent: React.FC = () => {
       console.error("创建服务器失败:", error);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["serverData"] }),
+      queryClient.invalidateQueries({ queryKey: [...SERVER_DATA_QUERY_KEY] }),
   });
 
   const { data: sitesData, isLoading: sitesLoading } = useQuery({

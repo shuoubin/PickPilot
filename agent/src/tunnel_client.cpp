@@ -2,12 +2,16 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <condition_variable>
+#include <filesystem>
 #include <fstream>
 
 #include "absl/flags/flag.h"
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
 #include "system_usage.hpp"
+#include "tunnel_message_util.hpp"
+#include "vip_state.hpp"
 
 namespace greenseer {
 
@@ -22,28 +26,25 @@ std::string ReadFileContents(const std::string &path) {
                      std::istreambuf_iterator<char>());
 }
 
-std::optional<std::string> ReadVipFromStateFile(const std::string &path) {
-  std::ifstream input(path, std::ios::in);
-  if (!input.is_open()) {
-    return std::nullopt;
+class CompletionNotifier {
+ public:
+  explicit CompletionNotifier(std::atomic<int> *remaining,
+                              std::condition_variable *wait_cv)
+      : remaining_(remaining), wait_cv_(wait_cv) {}
+  CompletionNotifier(const CompletionNotifier &) = delete;
+  CompletionNotifier &operator=(const CompletionNotifier &) = delete;
+  CompletionNotifier(CompletionNotifier &&) = delete;
+  CompletionNotifier &operator=(CompletionNotifier &&) = delete;
+  ~CompletionNotifier() {
+    if (remaining_->fetch_sub(1) == 1) {
+      wait_cv_->notify_one();
+    }
   }
-  std::string vip;
-  std::getline(input, vip);
-  while (!vip.empty() && (vip.back() == ' ' || vip.back() == '\t' ||
-                          vip.back() == '\n' || vip.back() == '\r')) {
-    vip.pop_back();
-  }
-  size_t start = 0;
-  while (start < vip.size() && (vip[start] == ' ' || vip[start] == '\t' ||
-                                vip[start] == '\n' || vip[start] == '\r')) {
-    ++start;
-  }
-  vip = vip.substr(start);
-  if (vip.empty()) {
-    return std::nullopt;
-  }
-  return vip;
-}
+
+ private:
+  std::atomic<int> *remaining_;
+  std::condition_variable *wait_cv_;
+};
 
 }  // namespace
 
@@ -59,15 +60,20 @@ TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
   }
 
   CpuUsageCollector::GetInstance();
+
+  container_executor_.Start([](std::function<void()> task) { task(); });
 }
 
 std::shared_ptr<grpc::Channel> TunnelClient::CreateChannel() const {
   const std::string target =
       absl::StrFormat("%s:%d", options_->backend_host, options_->backend_port);
   grpc::ChannelArguments args;
-  args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20 * 1000);
-  args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10 * 1000);
+  // Application heartbeats already keep the stream active; use relaxed HTTP/2
+  // keepalive so the server is not forced to ACK aggressive client pings.
+  args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 60 * 1000);
+  args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 30 * 1000);
   args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+  args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
   if (!options_->tls_server_name.empty()) {
     args.SetSslTargetNameOverride(options_->tls_server_name);
     LOG(INFO) << "TLS server name override: " << options_->tls_server_name;
@@ -86,11 +92,21 @@ std::shared_ptr<grpc::Channel> TunnelClient::CreateChannel() const {
                                    args);
 }
 
+std::vector<std::string> TunnelClient::ResolveVips() {
+  return ReadActiveVipsFromStateDirCached(options_->vip_state_dir,
+                                          &vip_state_cache_);
+}
+
+void TunnelClient::InvalidateVipStateCache() {
+  greenseer::InvalidateVipStateCache(&vip_state_cache_);
+}
+
 std::optional<std::string> TunnelClient::ResolveVip() {
-  if (options_->debug_vip.empty()) {
-    return ReadVipFromStateFile("/run/agent-vip");
+  const auto vips = ResolveVips();
+  if (vips.empty()) {
+    return std::nullopt;
   }
-  return options_->debug_vip;
+  return vips.front();
 }
 
 void TunnelClient::HeartbeatLoop() {
@@ -112,12 +128,16 @@ void TunnelClient::HeartbeatLoop() {
     }
 
     auto now = std::chrono::steady_clock::now();
-    if (now - last_health_check >= idle_interval) {
-      last_health_check = now;
-      const auto reply = HealthCheck();
-      if (!reply) {
-        LOG(ERROR) << "HealthCheck no reply";
+    const int follow_up_in_seconds = follow_up_health_check_in_seconds_.load();
+    if (follow_up_in_seconds > 0) {
+      follow_up_health_check_in_seconds_.store(follow_up_in_seconds - 1);
+      if (follow_up_in_seconds == 1) {
+        last_health_check = now;
+        SendHeartbeat(ClientMessage::kHealthCheck);
       }
+    } else if (now - last_health_check >= idle_interval) {
+      last_health_check = now;
+      SendHeartbeat(ClientMessage::kHealthCheck);
     }
 
     {
@@ -126,25 +146,90 @@ void TunnelClient::HeartbeatLoop() {
     }
     now = std::chrono::steady_clock::now();
     if (now - last_container_report >= container_interval) {
-      const auto reply = ReportContainerState();
-      if (!reply) {
-        LOG(ERROR) << "ReportContainerState no reply";
-      }
+      ReportContainerState(true);
     }
 
     now = std::chrono::steady_clock::now();
     if (now - last_res_report >= res_interval) {
       last_res_report = now;
-      const auto reply = ReportServerResourceUsage();
-      if (!reply) {
-        LOG(ERROR) << "ReportServerResourceUsage no reply";
-      }
+      SendHeartbeat(ClientMessage::kResourceReport);
     }
   }
 }
 
+void TunnelClient::SendHeartbeat(ClientMessage::PayloadCase payload_case) {
+  ClientMessage request;
+  request.set_id(pending_.NextId());
+  switch (payload_case) {
+    case ClientMessage::kHealthCheck:
+      QueryHealthInfo(*request.mutable_health_check());
+      break;
+    case ClientMessage::kResourceReport:
+      QueryServerResourceUsage(*request.mutable_resource_report());
+      break;
+    default:
+      return;
+  }
+  Send(request);
+}
+
+void TunnelClient::RequestFollowUpHealthCheck(int delay_seconds) {
+  if (delay_seconds <= 0) {
+    return;
+  }
+  follow_up_health_check_in_seconds_.store(delay_seconds);
+}
+
+void TunnelClient::StartDispatchWorker() {
+  dispatch_queue_.Start([this](ServerMessage msg) {
+    if (!Dispatch(msg)) {
+      pending_.SetReply(msg);
+    }
+  });
+}
+
+void TunnelClient::StopDispatchWorker() { dispatch_queue_.Stop(); }
+
+void TunnelClient::EnqueueServerMessage(ServerMessage msg) {
+  dispatch_queue_.Enqueue(std::move(msg));
+}
+
+ContainerOpResult TunnelClient::RunContainerOps(
+    const std::vector<std::string> &names,
+    const std::function<bool(const std::string &)> &container_op,
+    const char *error_prefix) {
+  ContainerOpResult result;
+  if (names.empty()) {
+    return result;
+  }
+
+  std::mutex error_mutex;
+  std::atomic<int> success_count{0};
+  std::atomic<int> remaining{static_cast<int>(names.size())};
+  std::mutex wait_mutex;
+  std::condition_variable wait_cv;
+
+  for (const auto &name : names) {
+    container_executor_.Enqueue([&, name]() {
+      const CompletionNotifier notifier{&remaining, &wait_cv};
+
+      if (!container_op(name)) {
+        const std::lock_guard lock(error_mutex);
+        result.errors += std::string(error_prefix) + name + "; ";
+        return;
+      }
+      success_count.fetch_add(1);
+    });
+  }
+
+  std::unique_lock lock(wait_mutex);
+  wait_cv.wait(lock, [&] { return remaining.load() == 0; });
+  result.success_count = success_count.load();
+  return result;
+}
+
 bool TunnelClient::Send(const ClientMessage &msg) {
-  const std::lock_guard lock(pending_.Mutex());
+  const std::lock_guard lock(write_mutex_);
   if (stream_ && stream_->Write(msg)) {
     pending_.Touch();
     return true;
@@ -165,6 +250,7 @@ std::optional<ServerMessage> TunnelClient::SendWaitReceive(
     return std::nullopt;
   }
   ServerMessage reply = future.get();
+  cancel_guard.Disable();
   if (reply.payload_case() != expected_reply) {
     return std::nullopt;
   }
@@ -172,7 +258,7 @@ std::optional<ServerMessage> TunnelClient::SendWaitReceive(
 }
 
 grpc::Status TunnelClient::FinishStream() {
-  const std::lock_guard lock(pending_.Mutex());
+  const std::lock_guard lock(write_mutex_);
   if (!stream_) {
     return grpc::Status::OK;
   }
@@ -191,19 +277,20 @@ void TunnelClient::ConnectToServer() {
     return;
   }
   const auto stub = TunnelService::NewStub(channel);
-  {
-    const std::lock_guard lock(pending_.Mutex());
-    context_ = std::make_unique<grpc::ClientContext>();
-    stream_ = stub->Connect(context_.get());
-  }
+  context_ = std::make_unique<grpc::ClientContext>();
+  stream_ = stub->Connect(context_.get());
 
   ClientMessage reg_msg;
   reg_msg.set_id(0);
   QueryHealthInfo(*reg_msg.mutable_register_()->mutable_health_check());
-  if (reg_msg.register_().health_check().vip().empty()) {
-    LOG(ERROR) << "Failed to read vip";
-    FinishStream();
-    return;
+  const auto &health = reg_msg.register_().health_check();
+  if (health.vips().empty()) {
+    if (IsHostSleeping()) {
+      LOG(INFO) << "Tunnel connecting while host sleeping (no vip yet)";
+    } else {
+      LOG(WARNING) << "Tunnel connecting without vip; apply VIP config after "
+                      "registration";
+    }
   }
   if (reg_msg.register_().health_check().ip().empty()) {
     LOG(ERROR) << "Agent IP is required (--agent_ip)";
@@ -217,22 +304,30 @@ void TunnelClient::ConnectToServer() {
   }
   LOG(INFO) << "Tunnel connected, registered ip="
             << reg_msg.register_().health_check().ip()
-            << " vip=" << reg_msg.register_().health_check().vip();
+            << " vips=" << (health.vips().empty() ? "<none>" : health.vips(0));
 
+  StartDispatchWorker();
   heartbeat_running_.store(true);
   std::thread heartbeat_thread([this] { HeartbeatLoop(); });
 
   ServerMessage msg;
-  while (running_.load() && stream_->Read(&msg)) {
-    if (!Dispatch(msg)) {
+  while (running_.load()) {
+    if (!stream_ || !stream_->Read(&msg)) {
+      break;
+    }
+    if (IsServerInitiatedRequest(msg)) {
+      EnqueueServerMessage(std::move(msg));
+    } else {
       pending_.SetReply(msg);
     }
   }
 
   heartbeat_running_.store(false);
+  follow_up_health_check_in_seconds_.store(0);
   if (heartbeat_thread.joinable()) {
     heartbeat_thread.join();
   }
+  StopDispatchWorker();
   const grpc::Status status = FinishStream();
   if (!status.ok()) {
     LOG(WARNING) << "Tunnel stream ended: " << status.error_code() << " "
@@ -255,7 +350,7 @@ void TunnelClient::RunUntilDisconnected() {
 
 void TunnelClient::Disconnect() {
   running_.store(false);
-  const std::lock_guard lock(pending_.Mutex());
+  const std::lock_guard lock(write_mutex_);
   if (context_) {
     context_->TryCancel();
   }
@@ -301,10 +396,14 @@ void TunnelClient::QueryServerResourceUsage(ServerResourceReportRequest &msg) {
 }
 
 void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
-  msg.set_status(ServerState::SERVER_STATE_ONLINE);
-  const std::optional<std::string> vip = ResolveVip();
-  if (vip.has_value()) {
-    msg.set_vip(vip.value());
+  if (IsHostSleeping()) {
+    msg.set_status(ServerState::SERVER_STATE_SLEEPING);
+  } else {
+    msg.set_status(ServerState::SERVER_STATE_ONLINE);
+  }
+  const auto vips = ResolveVips();
+  for (const auto &vip : vips) {
+    msg.add_vips(vip);
   }
   if (!options_->agent_ip.empty()) {
     msg.set_ip(options_->agent_ip);
@@ -406,6 +505,15 @@ bool TunnelClient::Dispatch(ServerMessage &msg) {
       break;
     case ServerMessage::kDeleteWorkstation:
       DeleteWorkstation(msg);
+      break;
+    case ServerMessage::kServerSleep:
+      ServerSleep(msg);
+      break;
+    case ServerMessage::kServerWake:
+      ServerWake(msg);
+      break;
+    case ServerMessage::kDeployVipConfig:
+      DeployVipConfig(msg);
       break;
     default:
       return false;

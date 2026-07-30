@@ -65,6 +65,53 @@ export function matchingWorkstationNumbers(
   return matches;
 }
 
+export interface ProductionCodeOption {
+  productionCode: string;
+  vips: string[];
+  label: string;
+}
+
+/** 将持有 VIP 按 /24 分组，生成产线网段选项 */
+export function getProductionCodeOptions(
+  heldVips: string[],
+): ProductionCodeOption[] {
+  const byCode = new Map<string, string[]>();
+  for (const vip of heldVips) {
+    const code = deriveProductionCodeFromVip(vip);
+    if (!code) {
+      continue;
+    }
+    if (!byCode.has(code)) {
+      byCode.set(code, []);
+    }
+    byCode.get(code)!.push(vip);
+  }
+  return [...byCode.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([productionCode, vips]) => {
+      const sortedVips = vips.sort((a, b) => a.localeCompare(b));
+      return {
+        productionCode,
+        vips: sortedVips,
+        label: `${productionCode} (${sortedVips.join(", ")})`,
+      };
+    });
+}
+
+/** 网段内所有持有 VIP 对应的可用工位号（合并去重） */
+export function matchingWorkstationNumbersForSegment(
+  productionCode: string,
+  heldVipsInSegment: string[],
+): number[] {
+  const numbers = new Set<number>();
+  for (const vip of heldVipsInSegment) {
+    for (const n of matchingWorkstationNumbers(productionCode, vip)) {
+      numbers.add(n);
+    }
+  }
+  return [...numbers].sort((a, b) => a - b);
+}
+
 export function deriveVip(
   productionCode: string,
   workstationNumber: number,

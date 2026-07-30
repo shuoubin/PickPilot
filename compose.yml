@@ -56,6 +56,23 @@ services:
           target: /app/bin/RobotManager
     restart: always
 
+  keepalived:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/keepalived:${VERSION:-latest}
+    build:
+      context: ./keepalived
+      dockerfile: Dockerfile
+    container_name: greenseer-keepalived
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      AGENT_NODE_VIP_STATE_DIR: /run/agent-vip
+    volumes:
+      - greenseer-keepalived-config:/etc/keepalived
+      - greenseer-vip-state:/run/agent-vip
+    restart: unless-stopped
+
   agent-node:
     image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node:${VERSION:-latest}
     build:
@@ -72,12 +89,17 @@ services:
       - --tls_ca=${AGENT_TLS_CA:-/app/certs/ca.crt}
       - --tls_client_cert=${AGENT_TLS_CERT:-/app/certs/agent.crt}
       - --tls_client_key=${AGENT_TLS_KEY:-/app/certs/agent.key}
+      - --tls_server_name=${TUNNEL_TLS_SERVER_NAME:-}
       - --necessi_data_path=${NECESSI_DATA_PATH:-/data/necessi/data}
       - --disk_cleanup_threshold=${DISK_CLEANUP_THRESHOLD:-0.8}
       - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
       - --necessi_models_path=${NECESSI_MODELS_PATH:-/data/necessi/models}
       - --heartbeat_idle_seconds=${HEARTBEAT_IDLE_SECONDS:-15}
       - --agent_ip=${AGENT_NODE_IP}
+      - --vip_state_dir=/run/agent-vip
+      - --keepalived_container_name=${KEEPALIVED_CONTAINER_NAME:-greenseer-keepalived}
+      - --keepalived_config_path=/etc/keepalived/keepalived.conf
+      - --host_sleeping_marker_path=/data/greenseer/host-sleeping
       - >-
         --mongodb_uri=${MONGO_URI:-mongodb://${MONGO_ROOT_USERNAME:-admin}:${MONGO_ROOT_PASSWORD:-12345678}@${MONGO_HOST:-mongodb}:${MONGO_PORT:-27017}/?${MONGO_URI_QUERY:-authSource=admin}}
     develop:
@@ -90,8 +112,14 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${NECESSI_HOST_PATH:-/data/necessi}/models:/data/necessi/models
       - ${NECESSI_HOST_PATH:-/data/necessi}/data:/data/necessi/data
-      # Host source path for VIP state; container target path is fixed at /run/agent-vip.
-      - ${AGENT_NODE_VIP_STATE_FILE:-/run/agent-vip}:/run/agent-vip:ro
+      - greenseer-vip-state:/run/agent-vip
+      - greenseer-keepalived-config:/etc/keepalived
+      - greenseer-agent-state:/data/greenseer
       - ${TUNNEL_CERTS_DIR:-./certs}:/app/certs:ro
     restart: always
+
+volumes:
+  greenseer-vip-state: {}
+  greenseer-keepalived-config: {}
+  greenseer-agent-state: {}
 # MongoDB runs only when merging compose.mongodb.yml (see file header there).
