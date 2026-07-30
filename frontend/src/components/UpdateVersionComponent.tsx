@@ -1,14 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Alert,
-  Button,
-  DatePicker,
-  Flex,
-  Select,
-  Table,
-  Typography,
-} from "antd";
+import { Alert, Button, DatePicker, Flex, Select, Table } from "antd";
 import type { TableColumnsType } from "antd";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
@@ -195,9 +187,6 @@ const UpdateVersionComponent = () => {
 
   return (
     <>
-      <Typography.Title level={4} style={{ marginTop: 0, marginBottom: 20 }}>
-        更新镜像记录
-      </Typography.Title>
       <Flex wrap="wrap" gap={12} align="center" style={{ marginBottom: 16 }}>
         <Select
           value={siteId}

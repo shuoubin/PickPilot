@@ -70,7 +70,7 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
           {children}
         </Content>
         <Footer style={{ textAlign: "center" }}>
-          Greenseer ©2025 Created by Shanghai Yincheng Team
+          Greenseer © 2025-2026 Created by Shanghai Yincheng Team
         </Footer>
       </Layout>
     </Layout>

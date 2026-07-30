@@ -119,7 +119,13 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       key: "vip",
       render: (vip: string | undefined) => vip || "-",
     },
-    { title: "镜像版本", dataIndex: "imageVersion", key: "imageVersion" },
+    {
+      title: "镜像版本",
+      dataIndex: "imageVersion",
+      key: "imageVersion",
+      render: (imageVersion: string | undefined) =>
+        extractImageTag(imageVersion) || "-",
+    },
     {
       title: "状态",
       dataIndex: "status",
@@ -404,18 +410,22 @@ const WorkstationActionButtons = ({
             停止
           </Button>
         </Popconfirm>
-        <Button
-          type="link"
-          loading={isPending}
-          onClick={() => {
+        <Popconfirm
+          title="重启确认"
+          description="即将重启容器，请再次确认现场已停线，是否继续？"
+          onConfirm={() => {
             restartContainerMutation.mutate({
               id: getContainerIdentifier(container),
               workstation_id: workstation.id,
             });
           }}
+          okText="是"
+          cancelText="否"
         >
-          重启
-        </Button>
+          <Button type="link" loading={isPending}>
+            重启
+          </Button>
+        </Popconfirm>
       </>
     );
   };
