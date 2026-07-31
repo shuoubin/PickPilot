@@ -1,0 +1,48 @@
+agent-sync-build:
+  stage: build-and-check
+  tags:
+    - build
+  image: $CI_REGISTRY_IMAGE/base:dev
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+  script:
+    - npm --prefix agent-mongodb-sync ci
+    - npm --prefix agent-mongodb-sync run build
+  rules:
+    - !reference [.agent-sync-tag-rules, rules]
+
+agent-sync-release-image:
+  stage: release-image
+  image: $CI_REGISTRY_IMAGE/docker:latest
+  services:
+    - docker:dind
+  variables:
+    GIT_STRATEGY: clone
+    GIT_DEPTH: 0
+    DOCKER_TLS_CERTDIR: ""
+  needs:
+    - job: agent-sync-build
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - export VERSION="${CI_COMMIT_TAG#agent-sync-v}"
+    - echo "Publishing agent-mongodb-sync:${VERSION}"
+    - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE}"
+    - docker compose -f compose.sync.yml build --progress=plain --no-cache agent-mongodb-sync
+    - docker compose -f compose.sync.yml push agent-mongodb-sync
+  rules:
+    - !reference [.agent-sync-tag-rules, rules]
+
+agent-sync-release:
+  stage: release
+  image: $CI_REGISTRY_IMAGE/release-cli:latest
+  needs:
+    - job: agent-sync-release-image
+  script:
+    - export VERSION="${CI_COMMIT_TAG#agent-sync-v}"
+    - |
+      release-cli create --name "Agent Sync Release ${VERSION}" --tag-name $CI_COMMIT_TAG \
+        --assets-link "{\"name\":\"agent-mongodb-sync:${VERSION}\",\"url\":\"${CI_PROJECT_URL}/container_registry?search=agent-mongodb-sync\",\"link_type\":\"image\"}"
+  rules:
+    - !reference [.agent-sync-tag-rules, rules]
