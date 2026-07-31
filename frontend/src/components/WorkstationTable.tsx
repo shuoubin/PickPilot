@@ -92,6 +92,7 @@ interface WorkstationTableProps {
   onSelectionChange?: (ids: string[]) => void;
   size?: TableProps<WorkstationDisplayInfo>["size"];
   showEmpty?: boolean;
+  showSiteAndVip?: boolean;
   canWrite?: boolean;
   canControlContainers?: boolean;
 }
@@ -102,6 +103,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   onSelectionChange,
   size,
   showEmpty = true,
+  showSiteAndVip = false,
   canWrite = false,
   canControlContainers = false,
 }) => {
@@ -111,18 +113,22 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       dataIndex: "name",
       key: "name",
     },
-    {
-      title: "场地名称",
-      dataIndex: "site_name",
-      key: "site_name",
-      render: (siteName: string | undefined) => siteName || "-",
-    },
-    {
-      title: "VIP",
-      dataIndex: "vip",
-      key: "vip",
-      render: (vip: string | undefined) => vip || "-",
-    },
+    ...(showSiteAndVip
+      ? [
+          {
+            title: "场地名称",
+            dataIndex: "site_name",
+            key: "site_name",
+            render: (siteName: string | undefined) => siteName || "-",
+          },
+          {
+            title: "VIP",
+            dataIndex: "vip",
+            key: "vip",
+            render: (vip: string | undefined) => vip || "-",
+          },
+        ]
+      : []),
     {
       title: "镜像版本",
       dataIndex: "imageVersion",
@@ -175,7 +181,13 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
         selectedIds && onSelectionChange
           ? {
               selectedRowKeys: selectedIds,
-              onChange: (keys) => onSelectionChange(keys as string[]),
+              onChange: (keys) => {
+                const tableIds = new Set(workstations.map((w) => w.id));
+                const otherSelected = selectedIds.filter(
+                  (id) => !tableIds.has(id),
+                );
+                onSelectionChange([...otherSelected, ...(keys as string[])]);
+              },
             }
           : undefined
       }

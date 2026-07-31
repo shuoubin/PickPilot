@@ -585,6 +585,7 @@ const ServerLists = ({
             selectedIds={selectedWorkstationIds}
             onSelectionChange={onSelectionChange}
             size="small"
+            showSiteAndVip
             canWrite={canWrite}
             canControlContainers={canControlContainers}
           />
