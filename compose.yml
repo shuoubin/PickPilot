@@ -26,11 +26,16 @@ services:
         - RUNTIME_VERSION=${RUNTIME_VERSION:-1.2.0}
     container_name: robot-manager
     ports:
-      - "${ROBOT_MANAGER_HOST_PORT:-8081}:${ROBOT_MANAGER_APP_PORT:-8080}"
-      - "${TUNNEL_HOST_PORT:-50053}:${TUNNEL_PORT:-50051}"
+      - "${ROBOT_MANAGER_HOST_PORT:-8080}:8080"
+      - "${TUNNEL_HOST_PORT:-50051}:50051"
+    environment:
+      - JWT_SECRET=${JWT_SECRET:-}
+      - JWT_EXPIRY_HOURS=${JWT_EXPIRY_HOURS:-24}
+      - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-admin}
     entrypoint:
       - /app/bin/RobotManager
-      - --port=${ROBOT_MANAGER_APP_PORT:-8080}
+      - --port=8080
       - >-
         --mongodb_uri=${MONGO_URI:-mongodb://${MONGO_ROOT_USERNAME:-admin}:${MONGO_ROOT_PASSWORD:-12345678}@${MONGO_HOST:-mongodb}:${MONGO_PORT:-27017}/?${MONGO_URI_QUERY:-authSource=admin}}
       - --necessi_host_path=${NECESSI_HOST_PATH:-/data/necessi}
@@ -38,10 +43,10 @@ services:
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD}
       - --necessi_memory_mb=${NECESSI_MEMORY_MB:-10240}
-      - --tunnel_port=${TUNNEL_PORT:-50051}
-      - --tunnel_tls_cert=${TUNNEL_TLS_CERT:-/app/certs/server.crt}
-      - --tunnel_tls_key=${TUNNEL_TLS_KEY:-/app/certs/server.key}
-      - --tunnel_tls_client_ca=${TUNNEL_TLS_CLIENT_CA:-/app/certs/ca.crt}
+      - --tunnel_port=50051
+      - --tunnel_tls_cert=/app/certs/server.crt
+      - --tunnel_tls_key=/app/certs/server.key
+      - --tunnel_tls_client_ca=/app/certs/ca.crt
     volumes:
       - ${TUNNEL_CERTS_DIR:-./certs}:/app/certs:ro
     develop:
@@ -85,15 +90,15 @@ services:
     entrypoint:
       - /app/bin/AgentNode
       - --backend_host=${BACKEND_HOST:-robot-manager}
-      - --backend_port=${TUNNEL_HOST_PORT:-50053}
-      - --tls_ca=${AGENT_TLS_CA:-/app/certs/ca.crt}
-      - --tls_client_cert=${AGENT_TLS_CERT:-/app/certs/agent.crt}
-      - --tls_client_key=${AGENT_TLS_KEY:-/app/certs/agent.key}
+      - --backend_port=${BACKEND_PORT:-50051}
+      - --tls_ca=/app/certs/ca.crt
+      - --tls_client_cert=/app/certs/agent.crt
+      - --tls_client_key=/app/certs/agent.key
       - --tls_server_name=${TUNNEL_TLS_SERVER_NAME:-}
-      - --necessi_data_path=${NECESSI_DATA_PATH:-/data/necessi/data}
+      - --necessi_data_path=/data/necessi/data
+      - --necessi_models_path=/data/necessi/models
       - --disk_cleanup_threshold=${DISK_CLEANUP_THRESHOLD:-0.8}
       - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
-      - --necessi_models_path=${NECESSI_MODELS_PATH:-/data/necessi/models}
       - --heartbeat_idle_seconds=${HEARTBEAT_IDLE_SECONDS:-15}
       - --agent_ip=${AGENT_NODE_IP}
       - --vip_state_dir=/run/agent-vip
