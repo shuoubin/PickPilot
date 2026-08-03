@@ -241,7 +241,7 @@ std::optional<ServerMessage> TunnelClient::SendWaitReceive(
     const ClientMessage &request, ServerMessage::PayloadCase expected_reply,
     std::chrono::milliseconds timeout) {
   const uint64_t msg_id = request.id();
-  auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto future = pending_.AsyncWaitForReply(msg_id);
   auto cancel_guard = pending_.MakeCancelGuard(msg_id);
   if (!Send(request)) {
     return std::nullopt;

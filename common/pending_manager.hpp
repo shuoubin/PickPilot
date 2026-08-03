@@ -29,8 +29,6 @@ class PendingContext {
 template <typename TWaitFor>
 class PendingManager {
  private:
-  using TPromiseSharedPtr = std::shared_ptr<std::promise<TWaitFor>>;
-
   constexpr static std::chrono::steady_clock::duration kContextCheckInterval =
       std::chrono::seconds(10);
 
@@ -48,13 +46,12 @@ class PendingManager {
     return msg;
   }
 
-  std::future<TWaitFor> AsyncWaitForReply(uint64_t msg_id,
-                                          std::chrono::milliseconds timeout) {
-    auto promise = std::make_shared<std::promise<TWaitFor>>();
-    auto future = promise->get_future();
+  std::future<TWaitFor> AsyncWaitForReply(uint64_t msg_id) {
+    std::promise<TWaitFor> promise{};
+    auto future = promise.get_future();
     {
       const std::lock_guard lock(lock_);
-      pending_[msg_id] = promise;
+      pending_[msg_id] = std::move(promise);
     }
     return future;
   }
@@ -79,56 +76,45 @@ class PendingManager {
     return last_seen_;
   }
 
-  void SetReply(TWaitFor &msg) {
-    TPromiseSharedPtr promise;
+  // 指定的ID不存在时返回false
+  bool SetReply(TWaitFor &msg) {
+    std::promise<TWaitFor> promise;
+    bool found = false;
     {
       const std::lock_guard lock(lock_);
       last_seen_ = std::chrono::steady_clock::now();
-      auto iter = pending_.find(msg.id());
+      const auto iter = pending_.find(msg.id());
       if (iter != pending_.end()) {
+        found = true;
         promise = std::move(iter->second);
         pending_.erase(iter);
       }
     }
-    if (promise) {
+    if (found) {
       try {
-        promise->set_value(std::move(msg));
+        promise.set_value(std::move(msg));
       } catch (const std::future_error &) {
       }
     }
+    return found;
   }
 
+  // 指定的ID不存在时返回false
   bool Cancel(uint64_t msg_id) {
-    TPromiseSharedPtr promise;
-    {
-      const std::lock_guard lock(lock_);
-      const auto iter = pending_.find(msg_id);
-      if (iter != pending_.end()) {
-        promise = std::move(iter->second);
-        pending_.erase(iter);
-      }
-    }
-    if (promise) {
-      try {
-        promise->set_value(MakeInvalidMessage(msg_id));
-      } catch (const std::future_error &) {
-      }
-      return true;
-    }
-    return false;
+    auto msg = MakeInvalidMessage(msg_id);
+    return SetReply(msg);
   }
+
   void Cancel() {
     lock_.lock();
-    const auto pending = std::move(pending_);
+    auto pending = std::move(pending_);
     pending_.clear();
     lock_.unlock();
 
-    for (const auto &[msg_id, promise] : pending) {
-      if (promise) {
-        try {
-          promise->set_value(MakeInvalidMessage(msg_id));
-        } catch (const std::future_error &) {
-        }
+    for (auto &[msg_id, promise] : pending) {
+      try {
+        promise.set_value(MakeInvalidMessage(msg_id));
+      } catch (const std::future_error &) {
       }
     }
   }
@@ -198,7 +184,7 @@ class PendingManager {
  private:
   std::recursive_mutex lock_{};
   std::atomic<uint64_t> next_id_{1};
-  std::unordered_map<uint64_t, TPromiseSharedPtr> pending_{};
+  std::unordered_map<uint64_t, std::promise<TWaitFor>> pending_{};
   std::unordered_map<uint64_t, std::shared_ptr<PendingContext>> pending_ctx_{};
   std::chrono::steady_clock::time_point last_seen_{
       std::chrono::steady_clock::now()};

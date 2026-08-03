@@ -78,7 +78,7 @@ std::optional<ClientMessage> TunnelConnection::SendWaitReceive(
     const ServerMessage &request, ClientMessage::PayloadCase expected_reply,
     std::chrono::milliseconds timeout) {
   const uint64_t msg_id = request.id();
-  auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto future = pending_.AsyncWaitForReply(msg_id);
   auto cancel_guard = pending_.MakeCancelGuard(msg_id);
   if (!Send(request)) {
     return std::nullopt;
@@ -257,7 +257,7 @@ ModelPublishResult TunnelConnection::PublishModel(
     const std::string &absolute_file_path, std::monostate /*unused*/,
     const std::string &basename, std::chrono::milliseconds timeout) {
   const uint64_t msg_id = pending_.NextId();
-  auto future = pending_.AsyncWaitForReply(msg_id, timeout);
+  auto future = pending_.AsyncWaitForReply(msg_id);
   auto cancel_guard = pending_.MakeCancelGuard(msg_id);
 
   ServerMessage meta_msg;
