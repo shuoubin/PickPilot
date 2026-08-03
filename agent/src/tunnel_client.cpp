@@ -2,13 +2,15 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <algorithm>
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 
-#include "absl/flags/flag.h"
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
+#include "docker_container_util.hpp"
 #include "system_usage.hpp"
 #include "tunnel_message_util.hpp"
 #include "vip_state.hpp"
@@ -99,6 +101,7 @@ std::vector<std::string> TunnelClient::ResolveVips() {
 
 void TunnelClient::InvalidateVipStateCache() {
   greenseer::InvalidateVipStateCache(&vip_state_cache_);
+  last_known_vips_.clear();
 }
 
 std::optional<std::string> TunnelClient::ResolveVip() {
@@ -401,6 +404,7 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
   } else {
     msg.set_status(ServerState::SERVER_STATE_ONLINE);
   }
+
   const auto vips = ResolveVips();
   for (const auto &vip : vips) {
     msg.add_vips(vip);
@@ -408,6 +412,48 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
   if (!options_->agent_ip.empty()) {
     msg.set_ip(options_->agent_ip);
   }
+
+  if (!IsHostSleeping() && mongodb_helper_) {
+    const auto docker_containers =
+        ListNecessiContainers(options_->necessi_container_prefix);
+    bool started_any = false;
+
+    std::unordered_map<std::string, ContainerState> name_to_state;
+    if (docker_containers) {
+      name_to_state.reserve(docker_containers->size());
+      for (const auto &[name, state] : *docker_containers) {
+        name_to_state.emplace(name, state);
+      }
+    }
+
+    for (const auto &vip : vips) {
+      if (last_known_vips_.count(vip) != 0) {
+        continue;
+      }
+
+      ContainerStateReportRequest report;
+      if (!mongodb_helper_->ListContainer(vip, report) || !docker_containers) {
+        LOG(ERROR) << "VIP takeover: failed to resolve containers for " << vip;
+        continue;
+      }
+
+      for (const auto &container : report.containers()) {
+        const auto iter = name_to_state.find(container.name());
+        if (iter != name_to_state.end() && IsStoppedLike(iter->second) &&
+            StartContainerByName(container.name())) {
+          LOG(INFO) << "VIP takeover: started " << container.name() << " for "
+                    << vip;
+          started_any = true;
+        }
+      }
+    }
+
+    if (started_any) {
+      ReportContainerState(true);
+    }
+  }
+
+  last_known_vips_ = {vips.begin(), vips.end()};
 }
 
 void TunnelClient::ListImage(ServerMessage &msg) {

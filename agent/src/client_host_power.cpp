@@ -13,16 +13,6 @@ namespace greenseer {
 
 namespace {
 
-bool IsRunningLike(ContainerState state) {
-  return state == CONTAINER_STATE_RUNNING ||
-         state == CONTAINER_STATE_RESTARTING;
-}
-
-bool IsStoppedLike(ContainerState state) {
-  return state == CONTAINER_STATE_EXITED || state == CONTAINER_STATE_CREATED ||
-         state == CONTAINER_STATE_UNSPECIFIED;
-}
-
 bool WriteSleepingMarker(const std::string &path) {
   std::ofstream output(path, std::ios::trunc);
   if (!output) {
@@ -47,18 +37,6 @@ bool RemoveSleepingMarker(const std::string &path) {
 bool IsSleepingMarkerPresent(const std::string &path) {
   const std::ifstream input(path);
   return input.good();
-}
-
-std::vector<std::string> CollectNecessiNames(
-    const std::vector<NecessiContainer> &containers,
-    const std::function<bool(ContainerState)> &predicate) {
-  std::vector<std::string> names;
-  for (const auto &[name, status] : containers) {
-    if (predicate(status)) {
-      names.push_back(name);
-    }
-  }
-  return names;
 }
 
 }  // namespace

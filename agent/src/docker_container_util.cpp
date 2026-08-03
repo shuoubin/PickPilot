@@ -6,6 +6,28 @@
 
 namespace greenseer {
 
+bool IsRunningLike(ContainerState state) {
+  return state == CONTAINER_STATE_RUNNING ||
+         state == CONTAINER_STATE_RESTARTING;
+}
+
+bool IsStoppedLike(ContainerState state) {
+  return state == CONTAINER_STATE_EXITED || state == CONTAINER_STATE_CREATED ||
+         state == CONTAINER_STATE_UNSPECIFIED;
+}
+
+std::vector<std::string> CollectNecessiNames(
+    const std::vector<NecessiContainer> &containers,
+    const std::function<bool(ContainerState)> &predicate) {
+  std::vector<std::string> names;
+  for (const auto &[name, status] : containers) {
+    if (predicate(status)) {
+      names.push_back(name);
+    }
+  }
+  return names;
+}
+
 bool StopContainerByName(const std::string &name,
                          StopContainerResult *result_out) {
   StopContainerRequest req;

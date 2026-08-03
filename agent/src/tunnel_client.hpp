@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "../../common/pending_manager.hpp"
@@ -146,6 +147,7 @@ class TunnelClient {
   std::unique_ptr<grpc::ClientContext> context_{};
   std::chrono::steady_clock::time_point last_container_report_{};
   CachedVipState vip_state_cache_{};
+  std::unordered_set<std::string> last_known_vips_{};
 };
 
 }  // namespace greenseer

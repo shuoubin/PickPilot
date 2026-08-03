@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -10,6 +11,13 @@
 namespace greenseer {
 
 using NecessiContainer = std::pair<std::string, ContainerState>;
+
+bool IsRunningLike(ContainerState state);
+bool IsStoppedLike(ContainerState state);
+
+std::vector<std::string> CollectNecessiNames(
+    const std::vector<NecessiContainer> &containers,
+    const std::function<bool(ContainerState)> &predicate);
 
 bool StopContainerByName(const std::string &name,
                          StopContainerResult *result_out = nullptr);
