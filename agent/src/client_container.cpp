@@ -173,7 +173,9 @@ void TunnelClient::DeleteContainer(ServerMessage &msg) {
   req.set_id(workstation.container().name());
   DockerClient::GetInstance().DeleteContainer(req, res);
   if (!IsHttpSucceeded(res.code()) &&
-      res.code() != crow::status::NOT_MODIFIED) {
+      res.code() != crow::status::NOT_MODIFIED &&
+      /* 不存在容器时应继续，保证mongodb中条目被删除 */
+      res.code() != crow::status::NOT_FOUND) {
     Send(reply);
     return;
   }
