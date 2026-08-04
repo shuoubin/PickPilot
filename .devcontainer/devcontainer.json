@@ -12,7 +12,8 @@
         "ms-vscode.cmake-tools",
         "bradlc.vscode-tailwindcss",
         "esbenp.prettier-vscode",
-        "zxh404.vscode-proto3"
+        "drblury.protobuf-vsc",
+        "anthropic.claude-code"
       ],
       "settings": {
         "cmake.configureOnOpen": false
@@ -22,11 +23,22 @@
   "remoteEnv": {
     "TRUNK_CACHE": "/workspace/.trunk_cache",
     "TRUNK_TELEMETRY": "off",
-    "GITLAB_PERSONAL_ACCESS_TOKEN": "${localEnv:GITLAB_PERSONAL_ACCESS_TOKEN}"
+    "GITLAB_PERSONAL_ACCESS_TOKEN": "${localEnv:GITLAB_PERSONAL_ACCESS_TOKEN}",
+    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+    "ANTHROPIC_AUTH_TOKEN": "${localEnv:ANTHROPIC_AUTH_TOKEN}",
+    "ANTHROPIC_MODEL": "deepseek-v4-pro[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4-pro[1m]",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4-pro[1m]",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4-flash",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-v4-flash",
+    "CLAUDE_CODE_EFFORT_LEVEL": "max"
   },
   "mounts": [
     "source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind",
-    "source=${localEnv:HOME}/.cursor,target=/home/vscode/.cursor,type=bind"
+    "source=${localEnv:HOME}/.cursor,target=/home/vscode/.cursor,type=bind",
+    "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind",
+    "source=${localEnv:HOME}/.claude.json,target=/home/vscode/.claude.json,type=bind",
+    "source=${localEnv:HOME}/.claude.json.lock,target=/home/vscode/.claude.json.lock,type=bind"
   ],
   "initializeCommand": "bash -c 'USER=${USER} UID=${UID} bash ${localWorkspaceFolder}/.devcontainer/init-compose-project.sh'",
   "postCreateCommand": "cd /workspace && bash .devcontainer/setup.sh"
