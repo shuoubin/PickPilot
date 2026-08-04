@@ -34,6 +34,7 @@ message CreateContainerRequest {
   string restart =
       11;  // RestartPolicy.Name，"" "no" "always" "unless-stopped" "on-failure"
   int32 shm_size = 12;  // MB，0 = 默认64MB
+  string vip = 13;      // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message CreateContainerResponse {
@@ -44,6 +45,7 @@ message CreateContainerResponse {
 message StartContainerRequest {
   string id = 1;
   string workstation_id = 2;
+  string vip = 3;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message StartContainerResponse {
@@ -53,6 +55,7 @@ message StartContainerResponse {
 message StopContainerRequest {
   string id = 1;
   string workstation_id = 2;
+  string vip = 3;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message StopContainerResponse {
@@ -62,6 +65,7 @@ message StopContainerResponse {
 message RestartContainerRequest {
   string id = 1;
   string workstation_id = 2;
+  string vip = 3;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message RestartContainerResponse {
@@ -71,6 +75,7 @@ message RestartContainerResponse {
 message DeleteContainerRequest {
   string id = 1;
   string workstation_id = 2;
+  string vip = 3;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message DeleteContainerResponse {

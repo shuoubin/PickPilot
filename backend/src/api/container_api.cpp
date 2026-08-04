@@ -10,8 +10,7 @@ crow::status Server::CreateContainerHandler(const AuthContext &auth,
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }
@@ -32,8 +31,7 @@ crow::status Server::StartContainerHandler(const AuthContext &auth,
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }
@@ -54,8 +52,7 @@ crow::status Server::StopContainerHandler(const AuthContext &auth,
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }
@@ -76,8 +73,7 @@ crow::status Server::RestartContainerHandler(const AuthContext &auth,
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }
@@ -98,8 +94,7 @@ crow::status Server::DeleteContainerHandler(const AuthContext &auth,
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }

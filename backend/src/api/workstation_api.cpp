@@ -110,7 +110,7 @@ crow::status Server::DeleteWorkstationHandler(
     return crow::status::NOT_FOUND;
   }
 
-  const auto connection = tunnel_registry_->GetByWorkstationId(req.id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     res.set_message("目标 agent 未连接");
     return crow::status::SERVICE_UNAVAILABLE;
@@ -124,7 +124,6 @@ crow::status Server::DeleteWorkstationHandler(
   res = std::move(*result->mutable_response());
   const auto status = static_cast<crow::status>(result->code());
   if (status == crow::status::NO_CONTENT) {
-    tunnel_registry_->RemoveWorkstationCache(req.id());
     if (!mongodb_helper_->DeleteWorkstation(req)) {
       LOG(ERROR) << "同步删除工位记录失败: " << req.id();
     }
@@ -150,6 +149,7 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
     DeleteContainerRequest del_req;
     del_req.set_id(info.container().name());
     del_req.set_workstation_id(req.workstation_id());
+    del_req.set_vip(info.vip());
     DeleteContainerResponse del_res;
     DeleteContainerHandler(auth, del_req, del_res);
   }
@@ -158,6 +158,7 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   create_req.set_name(container_name);
   create_req.set_image(std::string(kNecessiJihuPrefix) + ":" + version);
   create_req.set_workstation_id(req.workstation_id());
+  create_req.set_vip(info.vip());
   create_req.set_network(NETWORK_MODE_HOST);
   create_req.set_gpus("all");
   create_req.set_restart(std::string(kNecessiRestartPolicy));
@@ -197,6 +198,7 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   StartContainerRequest start_req;
   start_req.set_id(create_res.id());
   start_req.set_workstation_id(req.workstation_id());
+  start_req.set_vip(info.vip());
   StartContainerResponse start_res;
   status = StartContainerHandler(auth, start_req, start_res);
   if (status != crow::status::OK && status != crow::status::NO_CONTENT) {
@@ -380,8 +382,7 @@ crow::status Server::ListNecessiVersionHandler(
     remote_failed = true;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }
@@ -417,8 +418,7 @@ crow::status Server::PullNecessiVersionHandler(
     return crow::status::FORBIDDEN;
   }
 
-  const auto connection =
-      tunnel_registry_->GetByWorkstationId(req.workstation_id());
+  const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
     return crow::status::NOT_FOUND;
   }

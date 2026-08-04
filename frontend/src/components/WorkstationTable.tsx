@@ -215,7 +215,11 @@ const WorkstationActionButtons = ({
     error: versionListError,
   } = useQuery({
     queryKey: ["necessiVersionList", workstation.id],
-    queryFn: () => getNecessiVersionList({ workstation_id: workstation.id }),
+    queryFn: () =>
+      getNecessiVersionList({
+        workstation_id: workstation.id,
+        vip: workstation.vip,
+      }),
     enabled: isModalOpen,
   });
 
@@ -336,6 +340,7 @@ const WorkstationActionButtons = ({
         await pullNecessiVersion({
           workstation_id: data.workstation_id,
           version: data.version,
+          vip: workstation.vip,
         });
       }
       return updateNecessi({
@@ -416,6 +421,7 @@ const WorkstationActionButtons = ({
             startContainerMutation.mutate({
               id: getContainerIdentifier(container),
               workstation_id: workstation.id,
+              vip: workstation.vip,
             });
           }}
         >
@@ -428,6 +434,7 @@ const WorkstationActionButtons = ({
             stopContainerMutation.mutate({
               id: getContainerIdentifier(container),
               workstation_id: workstation.id,
+              vip: workstation.vip,
             });
           }}
           okText="是"
@@ -444,6 +451,7 @@ const WorkstationActionButtons = ({
             restartContainerMutation.mutate({
               id: getContainerIdentifier(container),
               workstation_id: workstation.id,
+              vip: workstation.vip,
             });
           }}
           okText="是"
@@ -506,6 +514,7 @@ const WorkstationActionButtons = ({
                           deleteContainerMutation.mutate({
                             id: getContainerIdentifier(c),
                             workstation_id: workstation.id,
+                            vip: workstation.vip,
                           });
                         }}
                         label="删除容器"
@@ -514,7 +523,10 @@ const WorkstationActionButtons = ({
                     <DeleteConfirmComponent
                       loading={anyDeletePending}
                       confirm={() => {
-                        deleteMutation.mutate({ id: workstation.id });
+                        deleteMutation.mutate({
+                          id: workstation.id,
+                          vip: workstation.vip,
+                        });
                       }}
                       label="删除工位"
                     />

@@ -115,18 +115,10 @@ bool TunnelConnection::Dispatch(ClientMessage &msg, TunnelServer *server) {
 void TunnelConnection::HealthCheck(ClientMessage &msg, TunnelServer *server) {
   const auto &health = msg.health_check();
   const auto &host_ip = health.ip();
-  if (host_ip.empty()) {
-    LOG(ERROR) << "HealthCheck received empty ip, previous ip = "
-               << curr_health_info_.ip();
-  } else {
+  const auto &vips = CollectHealthVips(health);
+  {
     const std::lock_guard lock(pending_.Mutex());
-    const auto old_vips = CollectHealthVips(curr_health_info_);
-    const auto new_vips = CollectHealthVips(health);
-    server->Registry()->SyncVips(old_vips, new_vips, shared_from_this());
-    if (host_ip != curr_health_info_.ip()) {
-      server->Registry()->UpdateIp(curr_health_info_.ip(), host_ip,
-                                   shared_from_this());
-    }
+    server->Registry()->UpdateConnection(host_ip, vips, shared_from_this());
     curr_health_info_ = std::move(*msg.mutable_health_check());
   }
   ServerMessage reply;

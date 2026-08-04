@@ -95,7 +95,7 @@ grpc::Status TunnelServer::Connect(
       std::make_shared<TunnelConnection>(stream, first_health);
   const auto vips = CollectHealthVips(first_health);
 
-  if (!registry_->Register(first_health.ip(), vips, connection)) {
+  if (!registry_->UpdateConnection(first_health.ip(), vips, connection)) {
     LOG(WARNING) << "Client rejected: ip or vip already connected";
     return grpc::Status(grpc::StatusCode::CANCELLED,
                         "ip or vip already connected");

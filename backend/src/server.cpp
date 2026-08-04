@@ -13,8 +13,7 @@ Server::Server(const std::string &mongodb_uri, int port,
                int agent_offline_seconds)
     : background_executor_(2),
       mongodb_helper_(std::make_unique<MongodbHelper>(mongodb_uri)),
-      tunnel_registry_(std::make_unique<TunnelRegistry>(mongodb_helper_.get(),
-                                                        agent_offline_seconds)),
+      tunnel_registry_(std::make_unique<TunnelRegistry>(agent_offline_seconds)),
       tunnel_server_(std::make_unique<TunnelServer>(tunnel_registry_.get(),
                                                     std::move(tunnel_options))),
       threshold_sync_service_(std::make_unique<ThresholdSyncService>(

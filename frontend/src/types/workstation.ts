@@ -49,6 +49,7 @@ export interface NecessiVersion {
 
 export interface GetNecessiVersionListRequest {
   workstation_id: string;
+  vip: string;
 }
 
 export interface GetNecessiVersionListResponse {
@@ -59,6 +60,7 @@ export interface GetNecessiVersionListResponse {
 export interface PullNecessiVersionRequest {
   workstation_id: string;
   version: string;
+  vip: string;
 }
 
 export interface PullNecessiVersionResponse {

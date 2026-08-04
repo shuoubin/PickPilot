@@ -162,7 +162,10 @@ export const createWorkstation = async (
   return response;
 };
 
-export const deleteWorkstation = async (workstation: { id: string }) => {
+export const deleteWorkstation = async (workstation: {
+  id: string;
+  vip: string;
+}) => {
   const response = await fetchWithAuth("/api/workstation/delete", {
     method: "POST",
     headers: {
@@ -273,6 +276,7 @@ interface Container {
   cpus: string[];
   memory: number;
   workstation_id: string;
+  vip: string;
 }
 export const createContainer = async (container: Container) => {
   const response = await fetchWithAuth("/api/container", {
@@ -296,6 +300,7 @@ export const createContainer = async (container: Container) => {
 export const startContainer = async (container: {
   id: string;
   workstation_id: string;
+  vip: string;
 }) => {
   const response = await fetchWithAuth("/api/container/start", {
     method: "POST",
@@ -318,6 +323,7 @@ export const startContainer = async (container: {
 export const stopContainer = async (container: {
   id: string;
   workstation_id: string;
+  vip: string;
 }) => {
   const response = await fetchWithAuth("/api/container/stop", {
     method: "POST",
@@ -339,6 +345,7 @@ export const stopContainer = async (container: {
 export const restartContainer = async (container: {
   id: string;
   workstation_id: string;
+  vip: string;
 }) => {
   const response = await fetchWithAuth("/api/container/restart", {
     method: "POST",
@@ -361,6 +368,7 @@ export const restartContainer = async (container: {
 export const deleteContainer = async (container: {
   id: string;
   workstation_id: string;
+  vip: string;
 }) => {
   const response = await fetchWithAuth("/api/container/delete", {
     method: "POST",

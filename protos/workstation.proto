@@ -51,6 +51,7 @@ message CreateWorkstationResponse {
 
 message DeleteWorkstationRequest {
   string id = 1;
+  string vip = 2;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message DeleteWorkstationResponse {
@@ -69,6 +70,7 @@ message UpdateNecessiResponse {
 
 message GetNecessiVersionListRequest {
   string workstation_id = 1;
+  string vip = 2;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 
 message NecessiVersion {
@@ -83,6 +85,7 @@ message GetNecessiVersionListResponse {
 message PullNecessiVersionRequest {
   string version = 1;
   string workstation_id = 2;
+  string vip = 3;  // 容器的虚拟IP，必须是工位的子网内的IP
 }
 message PullNecessiVersionResponse {
   optional string message = 1;
