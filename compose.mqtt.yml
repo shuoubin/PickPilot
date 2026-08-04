@@ -1,0 +1,25 @@
+# EMQX MQTT broker overlay — merge with compose.yml:
+#   docker compose -f compose.yml -f compose.mqtt.yml up -d
+
+services:
+  emqx:
+    image: ${MQTT_IMAGE:-emqx/emqx:6.1}
+    container_name: greenseer-emqx
+    ports:
+      - "${MQTT_HOST_PORT:-1883}:1883"
+      - "${MQTT_WS_HOST_PORT:-8083}:8083"
+      - "${MQTT_DASHBOARD_HOST_PORT:-18083}:18083"
+    environment:
+      EMQX_ALLOW_ANONYMOUS: "${MQTT_ALLOW_ANONYMOUS:-true}"
+      EMQX_LISTENERS__WS__DEFAULT__BIND: 8083
+      EMQX_LISTENERS__WS__DEFAULT__WEBSOCKET__MQTT_PATH: /mqtt
+      EMQX_MQTT__MAX_PACKET_SIZE: 10MB
+    # Do not mount a partial emqx.conf — it replaces the image default and
+    # requires node.cookie / node.data_dir. Use EMQX_* env vars above instead.
+    healthcheck:
+      test: [CMD, emqx, ctl, status]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
