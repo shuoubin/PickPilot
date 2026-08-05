@@ -32,8 +32,6 @@ class TunnelRegistry {
  private:
   using ConnectionMap =
       std::unordered_map<std::string, std::weak_ptr<TunnelConnection>>;
-  std::shared_ptr<TunnelConnection> ResolveConnection(
-      const std::shared_ptr<TunnelConnection> &connection) const;
   std::shared_ptr<TunnelConnection> GetConnectionBase(
       const std::string &ip_key, ConnectionMap &ip_to_connection);
 

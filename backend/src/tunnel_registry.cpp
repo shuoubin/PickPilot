@@ -21,33 +21,21 @@ bool TunnelRegistry::UpdateConnection(
       existing_conn = existing->second.lock();
     }
   }
-  if (existing_conn) {
-    if (existing_conn->IsAlive(offline_threshold_)) {
-      LOG(WARNING) << "tunnel connection for ip = " << host_ip << " is alive";
-      return false;
-    }
-    LOG(INFO) << "Replacing stale tunnel connection for ip = " << host_ip;
+  if (existing_conn && existing_conn->IsAlive(offline_threshold_)) {
+    LOG(WARNING) << "tunnel connection for ip = " << host_ip << " is alive";
+    return false;
   }
 
   // 更新IP和VIP的连接映射。先清理该连接的旧VIP条目（防止VIP变更后残留），
   // 再写入当前上报的VIP。同时清理已过期的weak_ptr。
   const std::lock_guard lock(lock_);
   ip_to_connection_[host_ip] = connection;
-  for (auto it = vip_to_connection_.begin(); it != vip_to_connection_.end();) {
-    if (auto conn = it->second.lock()) {
-      if (conn.get() == connection.get() ||
-          !conn->IsAlive(offline_threshold_)) {
-        it = vip_to_connection_.erase(it);
-      } else {
-        ++it;
-      }
-    } else {
-      it = vip_to_connection_.erase(it);
-    }
-  }
+  LOG(INFO) << "Updated tunnel connection for ip = " << host_ip;
   for (const auto &vip : vips) {
     if (!vip.empty()) {
       vip_to_connection_[vip] = connection;
+      LOG(INFO) << "Updated tunnel connection for vip = " << vip << " by "
+                << host_ip;
     }
   }
   return true;
@@ -57,26 +45,28 @@ void TunnelRegistry::Unregister(std::shared_ptr<TunnelConnection> connection) {
   const std::lock_guard lock(lock_);
   for (auto it = ip_to_connection_.begin(); it != ip_to_connection_.end();) {
     const auto conn = it->second.lock();
-    if (conn) {
-      if (conn.get() == connection.get()) {
-        it = ip_to_connection_.erase(it);
-      } else {
-        ++it;
-      }
-    } else {
+    if (!conn) {
       it = ip_to_connection_.erase(it);
+      continue;
+    }
+    if (conn.get() == connection.get() || !conn->IsAlive(offline_threshold_)) {
+      LOG(INFO) << "Unregistered tunnel connection for ip = " << it->first;
+      it = ip_to_connection_.erase(it);
+    } else {
+      ++it;
     }
   }
   for (auto it = vip_to_connection_.begin(); it != vip_to_connection_.end();) {
     const auto conn = it->second.lock();
-    if (conn) {
-      if (conn.get() == connection.get()) {
-        it = vip_to_connection_.erase(it);
-      } else {
-        ++it;
-      }
-    } else {
+    if (!conn) {
       it = vip_to_connection_.erase(it);
+      continue;
+    }
+    if (conn.get() == connection.get() || !conn->IsAlive(offline_threshold_)) {
+      LOG(INFO) << "Unregistered tunnel connection for vip = " << it->first;
+      it = vip_to_connection_.erase(it);
+    } else {
+      ++it;
     }
   }
 }
