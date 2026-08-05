@@ -61,6 +61,34 @@ TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
     mongodb_helper_ = std::make_unique<MongodbHelper>(options_->mongodb_uri);
   }
 
+  timer_health_ = std::make_unique<TimerThread>(
+      [this] {
+        ClientMessage request;
+        request.set_id(pending_.NextId());
+        QueryHealthInfo(*request.mutable_health_check());
+        Send(request);
+      },
+      std::chrono::seconds(options_->heartbeat_idle_seconds));
+
+  timer_container_ = std::make_unique<TimerThread>(
+      [this] {
+        ClientMessage request;
+        request.set_id(pending_.NextId());
+        if (QueryContainerState(*request.mutable_container_report())) {
+          Send(request);
+        }
+      },
+      std::chrono::seconds(options_->container_report_interval_seconds));
+
+  timer_resource_ = std::make_unique<TimerThread>(
+      [this] {
+        ClientMessage request;
+        request.set_id(pending_.NextId());
+        QueryServerResourceUsage(*request.mutable_resource_report());
+        Send(request);
+      },
+      std::chrono::seconds(options_->resource_report_interval_seconds));
+
   CpuUsageCollector::GetInstance();
 
   container_executor_.Start([](std::function<void()> task) { task(); });
@@ -110,77 +138,6 @@ std::optional<std::string> TunnelClient::ResolveVip() {
     return std::nullopt;
   }
   return vips.front();
-}
-
-void TunnelClient::HeartbeatLoop() {
-  const auto idle_interval =
-      std::chrono::seconds(options_->heartbeat_idle_seconds);
-  const auto res_interval =
-      std::chrono::seconds(options_->resource_report_interval_seconds);
-  const auto container_interval =
-      std::chrono::seconds(options_->container_report_interval_seconds);
-
-  std::chrono::steady_clock::time_point last_health_check =
-      std::chrono::steady_clock::now();
-  std::chrono::steady_clock::time_point last_res_report{};
-  std::chrono::steady_clock::time_point last_container_report{};
-  while (heartbeat_running_.load()) {
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-    if (!heartbeat_running_.load()) {
-      break;
-    }
-
-    auto now = std::chrono::steady_clock::now();
-    const int follow_up_in_seconds = follow_up_health_check_in_seconds_.load();
-    if (follow_up_in_seconds > 0) {
-      follow_up_health_check_in_seconds_.store(follow_up_in_seconds - 1);
-      if (follow_up_in_seconds == 1) {
-        last_health_check = now;
-        SendHeartbeat(ClientMessage::kHealthCheck);
-      }
-    } else if (now - last_health_check >= idle_interval) {
-      last_health_check = now;
-      SendHeartbeat(ClientMessage::kHealthCheck);
-    }
-
-    {
-      const std::lock_guard lock(pending_.Mutex());
-      last_container_report = last_container_report_;
-    }
-    now = std::chrono::steady_clock::now();
-    if (now - last_container_report >= container_interval) {
-      ReportContainerState(true);
-    }
-
-    now = std::chrono::steady_clock::now();
-    if (now - last_res_report >= res_interval) {
-      last_res_report = now;
-      SendHeartbeat(ClientMessage::kResourceReport);
-    }
-  }
-}
-
-void TunnelClient::SendHeartbeat(ClientMessage::PayloadCase payload_case) {
-  ClientMessage request;
-  request.set_id(pending_.NextId());
-  switch (payload_case) {
-    case ClientMessage::kHealthCheck:
-      QueryHealthInfo(*request.mutable_health_check());
-      break;
-    case ClientMessage::kResourceReport:
-      QueryServerResourceUsage(*request.mutable_resource_report());
-      break;
-    default:
-      return;
-  }
-  Send(request);
-}
-
-void TunnelClient::RequestFollowUpHealthCheck(int delay_seconds) {
-  if (delay_seconds <= 0) {
-    return;
-  }
-  follow_up_health_check_in_seconds_.store(delay_seconds);
 }
 
 void TunnelClient::StartDispatchWorker() {
@@ -310,8 +267,9 @@ void TunnelClient::ConnectToServer() {
             << " vips=" << (health.vips().empty() ? "<none>" : health.vips(0));
 
   StartDispatchWorker();
-  heartbeat_running_.store(true);
-  std::thread heartbeat_thread([this] { HeartbeatLoop(); });
+
+  timer_container_->Wake();
+  timer_resource_->Wake();
 
   ServerMessage msg;
   while (running_.load()) {
@@ -325,11 +283,6 @@ void TunnelClient::ConnectToServer() {
     }
   }
 
-  heartbeat_running_.store(false);
-  follow_up_health_check_in_seconds_.store(0);
-  if (heartbeat_thread.joinable()) {
-    heartbeat_thread.join();
-  }
   StopDispatchWorker();
   const grpc::Status status = FinishStream();
   if (!status.ok()) {
@@ -357,31 +310,6 @@ void TunnelClient::Disconnect() {
   if (context_) {
     context_->TryCancel();
   }
-}
-
-std::optional<google::protobuf::Empty> TunnelClient::HealthCheck(
-    std::chrono::milliseconds timeout) {
-  ClientMessage request;
-  request.set_id(pending_.NextId());
-  QueryHealthInfo(*request.mutable_health_check());
-  auto reply = SendWaitReceive(request, ServerMessage::kHealthCheck, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return reply->health_check();
-}
-
-std::optional<google::protobuf::Empty> TunnelClient::ReportServerResourceUsage(
-    std::chrono::milliseconds timeout) {
-  ClientMessage request;
-  request.set_id(pending_.NextId());
-  QueryServerResourceUsage(*request.mutable_resource_report());
-  auto reply =
-      SendWaitReceive(request, ServerMessage::kResourceReport, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return reply->resource_report();
 }
 
 void TunnelClient::QueryServerResourceUsage(ServerResourceReportRequest &msg) {
@@ -449,7 +377,7 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
     }
 
     if (started_any) {
-      ReportContainerState(true);
+      timer_container_->Wake();
     }
   }
 

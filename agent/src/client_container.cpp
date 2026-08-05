@@ -41,7 +41,7 @@ void TunnelClient::CreateContainer(ServerMessage &msg) {
     return;
   }
 
-  ReportContainerState(true);
+  timer_container_->Wake();
   res.set_code(crow::status::CREATED);
   Send(reply);
 }
@@ -76,7 +76,7 @@ void TunnelClient::StartContainer(ServerMessage &msg) {
     return;
   }
 
-  ReportContainerState(true);
+  timer_container_->Wake();
   Send(reply);
 }
 
@@ -110,7 +110,7 @@ void TunnelClient::StopContainer(ServerMessage &msg) {
     return;
   }
 
-  ReportContainerState(true);
+  timer_container_->Wake();
   Send(reply);
 }
 
@@ -144,7 +144,7 @@ void TunnelClient::RestartContainer(ServerMessage &msg) {
     return;
   }
 
-  ReportContainerState(true);
+  timer_container_->Wake();
   Send(reply);
 }
 
@@ -187,33 +187,9 @@ void TunnelClient::DeleteContainer(ServerMessage &msg) {
     return;
   }
 
-  ReportContainerState(true);
+  timer_container_->Wake();
   res.set_code(crow::status::NO_CONTENT);
   Send(reply);
-}
-
-std::optional<google::protobuf::Empty> TunnelClient::ReportContainerState(
-    bool fire_and_forget, std::chrono::milliseconds timeout) {
-  ClientMessage request;
-  request.set_id(pending_.NextId());
-  if (!QueryContainerState(*request.mutable_container_report())) {
-    return std::nullopt;
-  }
-  {
-    const std::lock_guard lock(pending_.Mutex());
-    last_container_report_ = std::chrono::steady_clock::now();
-  }
-
-  if (fire_and_forget) {
-    Send(request);
-    return google::protobuf::Empty{};
-  }
-  auto reply =
-      SendWaitReceive(request, ServerMessage::kContainerReport, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return reply->container_report();
 }
 
 bool TunnelClient::QueryContainerState(ContainerStateReportRequest &msg) {

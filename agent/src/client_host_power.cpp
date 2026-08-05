@@ -77,8 +77,8 @@ void TunnelClient::ServerSleep(ServerMessage &msg) {
   InvalidateVipStateCache();
   WriteSleepingMarker(options_->host_sleeping_marker_path);
 
-  ReportContainerState(true);
-  SendHeartbeat(ClientMessage::kHealthCheck);
+  timer_health_->Wake();
+  timer_container_->Wake();
 
   if (!error_message.empty()) {
     result.set_code(crow::status::PARTIAL_CONTENT);
@@ -129,8 +129,8 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
   error_message += start_result.errors;
 
   RemoveSleepingMarker(options_->host_sleeping_marker_path);
-  ReportContainerState(true);
-  SendHeartbeat(ClientMessage::kHealthCheck);
+  timer_health_->Wake();
+  timer_container_->Wake();
 
   if (!error_message.empty()) {
     result.set_code(crow::status::PARTIAL_CONTENT);

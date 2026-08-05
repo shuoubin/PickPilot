@@ -53,8 +53,7 @@ void TunnelClient::DeployVipConfig(ServerMessage &msg) {
 
   const auto finalize_deploy = [this]() {
     InvalidateVipStateCache();
-    SendHeartbeat(ClientMessage::kHealthCheck);
-    RequestFollowUpHealthCheck(3);
+    timer_health_->Wake();
   };
 
   if (!HasActiveVipConfig(configs)) {

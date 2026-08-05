@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../../common/pending_manager.hpp"
+#include "../../common/timer_thread.hpp"
 #include "../../common/worker_queue.hpp"
 #include "agent.grpc.pb.h"
 #include "crow.h"
@@ -76,16 +77,6 @@ class TunnelClient {
  public:
   // ==========ClientCallServer==========
 
-  std::optional<google::protobuf::Empty> HealthCheck(
-      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
-  std::optional<google::protobuf::Empty> ReportServerResourceUsage(
-      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
-  std::optional<google::protobuf::Empty> ReportContainerState(
-      bool fire_and_forget = false,
-      std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
-
   void QueryHealthInfo(HealthCheckRequest &msg);
   static void QueryServerResourceUsage(ServerResourceReportRequest &msg);
   bool QueryContainerState(ContainerStateReportRequest &msg);
@@ -120,19 +111,14 @@ class TunnelClient {
   std::optional<std::string> ResolveVip();
   std::vector<std::string> ResolveVips();
   void ConnectToServer();
-  void HeartbeatLoop();
   grpc::Status FinishStream();
   void StartDispatchWorker();
   void StopDispatchWorker();
   void EnqueueServerMessage(ServerMessage msg);
-  void SendHeartbeat(ClientMessage::PayloadCase payload_case);
-  void RequestFollowUpHealthCheck(int delay_seconds);
   void InvalidateVipStateCache();
 
   std::unique_ptr<TunnelClientOptions> options_{};
   std::atomic<bool> running_{true};
-  std::atomic<bool> heartbeat_running_{true};
-  std::atomic<int> follow_up_health_check_in_seconds_{0};
   PendingManager<ServerMessage> pending_{};
   std::unique_ptr<DataCleaner> data_cleaner_{};
   std::unique_ptr<MongodbHelper> mongodb_helper_{};
@@ -141,11 +127,14 @@ class TunnelClient {
   WorkerQueue<std::function<void()>> container_executor_{4};
   std::mutex write_mutex_{};
 
+  std::unique_ptr<TimerThread> timer_health_{};
+  std::unique_ptr<TimerThread> timer_container_{};
+  std::unique_ptr<TimerThread> timer_resource_{};
+
   // ConnectToServer返回前有效
   std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>
       stream_{};
   std::unique_ptr<grpc::ClientContext> context_{};
-  std::chrono::steady_clock::time_point last_container_report_{};
   CachedVipState vip_state_cache_{};
   std::unordered_set<std::string> last_known_vips_{};
 };
