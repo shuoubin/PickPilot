@@ -169,16 +169,12 @@ const ServerLists = ({
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (values: {
-      disk_threshold_percent: number;
-      vip_configs: VipConfig[];
-    }) => {
+    mutationFn: async (values: { vip_configs: VipConfig[] }) => {
       if (!currentServer) {
         return;
       }
       await updateServerSettings({
         id: currentServer.id,
-        disk_threshold_percent: values.disk_threshold_percent,
         vip_configs: values.vip_configs,
       });
     },
@@ -193,7 +189,6 @@ const ServerLists = ({
       ]);
       patchServerInCache(queryClient, serverId, (server) => ({
         ...server,
-        disk_threshold_percent: variables.disk_threshold_percent,
         vip_configs: variables.vip_configs,
       }));
       return { previous, serverId };
@@ -269,7 +264,6 @@ const ServerLists = ({
           )
         : [];
     settingsForm.setFieldsValue({
-      disk_threshold_percent: (record.disk_threshold_percent || 0.8) * 100,
       vip_configs: vipConfigs,
     });
     setIsSettingsModalOpen(true);
@@ -306,7 +300,6 @@ const ServerLists = ({
           return;
         }
         updateMutation.mutate({
-          disk_threshold_percent: values.disk_threshold_percent / 100,
           vip_configs: vipConfigs,
         });
       })
@@ -456,16 +449,10 @@ const ServerLists = ({
         if (server.status !== ServerStatus.ONLINE) return "-";
 
         const percent = (server.disk_usage_percent || 0) * 100;
-        const threshold = (server.disk_threshold_percent || 0.8) * 100;
-        const status = percent >= threshold ? "exception" : "normal";
 
         return (
           <div style={{ width: 150 }}>
-            <Progress
-              percent={parseFloat(percent.toFixed(1))}
-              status={status}
-              size="small"
-            />
+            <Progress percent={parseFloat(percent.toFixed(1))} size="small" />
             <div style={{ fontSize: "12px", color: "#888" }}>
               {formatBytes(server.disk_used_bytes)} /{" "}
               {formatBytes(server.disk_total_bytes)}

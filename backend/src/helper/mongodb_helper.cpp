@@ -58,8 +58,6 @@ constexpr std::string_view kKeyUpdateLegacyContainerName = "name";
 constexpr std::string_view kKeyUpdateLegacyImages = "images";
 
 constexpr std::string_view kKeyServerName = "name";
-constexpr std::string_view kKeyServerDiskThresholdPercent =
-    "disk_threshold_percent";
 constexpr std::string_view kKeyServerDescription = "description";
 constexpr std::string_view kKeyServerIp = "ip";
 constexpr std::string_view kKeyServerSiteId = "site_id";
@@ -80,8 +78,6 @@ constexpr std::string_view kKeySiteCountry = "country";
 constexpr std::string_view kKeySiteRegion = "region";
 constexpr std::string_view kKeySiteName = "site_name";
 constexpr std::string_view kKeySiteUpdatedAt = "updated_at";
-
-constexpr double kDefaultDiskThresholdPercent = 0.8;
 
 //// 产量查询相关 ////
 
@@ -153,19 +149,6 @@ void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
     ApplyContainerSubdocument(iter->get_document().view(),
                               info.mutable_container());
   }
-}
-
-double GetServerDiskThresholdFromDocument(bsoncxx::document::view doc) {
-  double threshold = kDefaultDiskThresholdPercent;
-  auto iter = doc.find(kKeyServerDiskThresholdPercent);
-  if (iter != doc.end()) {
-    if (iter->type() == bsoncxx::type::k_double) {
-      threshold = iter->get_double();
-    } else if (iter->type() == bsoncxx::type::k_int32) {
-      threshold = static_cast<double>(iter->get_int32().value);
-    }
-  }
-  return threshold;
 }
 
 void ApplyVipConfigFromDocument(const bsoncxx::document::view &config_view,
@@ -300,8 +283,6 @@ bool MongodbHelper::ListServers(GetServerResponse &response,
       server->set_id(doc[kKeyId].get_oid().value.to_string());
       server->set_name(doc[kKeyServerName].get_string());
       server->set_ip(doc[kKeyServerIp].get_string().value);
-      server->set_disk_threshold_percent(
-          GetServerDiskThresholdFromDocument(doc));
       auto iter = doc.find(kKeyServerSiteId);
       if (iter != doc.end()) {
         server->set_site_id(iter->get_string().value);
@@ -334,8 +315,6 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
     to_insert.append(kvp(kKeyServerName, request.name()));
     to_insert.append(kvp(kKeyServerIp, request.ip()));
     to_insert.append(kvp(kKeyServerSiteId, request.site_id()));
-    to_insert.append(
-        kvp(kKeyServerDiskThresholdPercent, kDefaultDiskThresholdPercent));
     if (!request.site_name().empty()) {
       to_insert.append(kvp(kKeySiteName, request.site_name()));
     }
@@ -370,8 +349,6 @@ bool MongodbHelper::FindServerByIp(const std::string &server_ip,
     out.set_id(doc_view[kKeyId].get_oid().value.to_string());
     out.set_name(doc_view[kKeyServerName].get_string().value);
     out.set_ip(server_ip);
-    out.set_disk_threshold_percent(
-        GetServerDiskThresholdFromDocument(doc_view));
     auto iter = doc_view.find(kKeyServerSiteId);
     if (iter != doc_view.end()) {
       out.set_site_id(iter->get_string().value);
@@ -406,8 +383,6 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     out.set_id(server_id);
     out.set_name(doc_view[kKeyServerName].get_string().value);
     out.set_ip(doc_view[kKeyServerIp].get_string().value);
-    out.set_disk_threshold_percent(
-        GetServerDiskThresholdFromDocument(doc_view));
     auto iter = doc_view.find(kKeyServerSiteId);
     if (iter != doc_view.end()) {
       out.set_site_id(iter->get_string().value);
@@ -424,25 +399,6 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetServer failed: " << e.what();
-    return false;
-  }
-}
-
-bool MongodbHelper::UpdateServerDiskThreshold(const std::string &server_id,
-                                              double threshold_percent) {
-  try {
-    auto client = pool_.acquire();
-    auto db_necessi = (*client)[kDbNecessi];
-    auto cl_server_info = db_necessi[kClServerInfo];
-    auto filter_doc = make_document(kvp(kKeyId, bsoncxx::oid(server_id)));
-    auto update_doc = make_document(kvp(
-        "$set",
-        make_document(kvp(kKeyServerDiskThresholdPercent, threshold_percent))));
-    auto result =
-        cl_server_info.update_one(filter_doc.view(), update_doc.view());
-    return static_cast<bool>(result) && result->matched_count() != 0U;
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "UpdateServerDiskThreshold failed: " << e.what();
     return false;
   }
 }
@@ -470,8 +426,6 @@ bool MongodbHelper::FindMasterServerForVipInSite(
     out.set_id(doc_view[kKeyId].get_oid().value.to_string());
     out.set_name(doc_view[kKeyServerName].get_string().value);
     out.set_ip(doc_view[kKeyServerIp].get_string().value);
-    out.set_disk_threshold_percent(
-        GetServerDiskThresholdFromDocument(doc_view));
     ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {

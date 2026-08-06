@@ -22,7 +22,6 @@
 #include "mongocxx/pool.hpp"
 #include "server.pb.h"
 #include "site.pb.h"
-#include "threshold_sync_service.hpp"
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
 #include "user.pb.h"
@@ -48,8 +47,6 @@ class Server {
   std::unique_ptr<MongodbHelper> mongodb_helper_;
   std::unique_ptr<TunnelRegistry> tunnel_registry_;
   std::unique_ptr<TunnelServer> tunnel_server_;
-  BackgroundExecutor background_executor_;
-  std::unique_ptr<ThresholdSyncService> threshold_sync_service_;
 
   google::protobuf::util::JsonPrintOptions json_print_options_;
 
@@ -88,9 +85,6 @@ class Server {
   crow::status CreateServerHandler(const AuthContext &auth,
                                    const CreateServerRequest &req,
                                    CreateServerResponse &res);
-  crow::status UpdateServerHandler(const AuthContext &auth,
-                                   const UpdateServerRequest &req,
-                                   UpdateServerResponse &res);
   crow::status DeleteServerHandler(const AuthContext &auth,
                                    const DeleteServerRequest &req,
                                    DeleteServerResponse &res);

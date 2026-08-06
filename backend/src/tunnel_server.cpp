@@ -68,10 +68,6 @@ void TunnelServer::Wait() {
   }
 }
 
-void TunnelServer::SetOnConnected(ConnectionCallback callback) {
-  on_connected_ = std::move(callback);
-}
-
 grpc::Status TunnelServer::Connect(
     grpc::ServerContext * /*context*/,
     grpc::ServerReaderWriter<ServerMessage, ClientMessage> *stream) {
@@ -102,10 +98,6 @@ grpc::Status TunnelServer::Connect(
   }
   LOG(INFO) << "Client connected: ip=" << first_health.ip()
             << " vips=" << (vips.empty() ? "<none>" : vips.front());
-
-  if (on_connected_) {
-    on_connected_(first_health.ip(), connection);
-  }
 
   connection->StartInboundWorker(this);
   while (connection->ReadInbound(msg)) {

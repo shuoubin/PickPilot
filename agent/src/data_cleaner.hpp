@@ -20,19 +20,17 @@ struct CleanupResult {
 
 class DataCleaner {
  public:
-  DataCleaner(std::filesystem::path data_path, double default_threshold,
+  DataCleaner(std::filesystem::path data_path, double threshold,
               std::chrono::seconds check_interval);
   ~DataCleaner();
 
   DataCleaner(const DataCleaner &) = delete;
   DataCleaner &operator=(const DataCleaner &) = delete;
 
-  // 触发清理。threshold <= 0 时使用当前阈值。
-  CleanupResult CleanOnAlarm(double threshold = 0.0);
+  // 触发清理
+  CleanupResult CleanOnAlarm();
   void StartMonitoring();
   void StopMonitoring();
-  bool UpdateThreshold(double threshold);
-  double GetThreshold() const;
 
  private:
   void MonitorLoop();
@@ -40,19 +38,16 @@ class DataCleaner {
   static bool IsDateDirectoryName(std::string_view value);
   std::vector<std::string> CollectSortedDates() const;
   CleanupResult DeleteDateBatch(const std::string &date_name) const;
-  double ResolveThreshold(double threshold) const;
   static uint64_t EstimateDirectorySize(const std::filesystem::path &root);
 
   const std::filesystem::path data_root_;
-  const double default_threshold_;
   const std::chrono::seconds check_interval_;
 
-  std::atomic<double> current_threshold_;
+  double threshold_;
   std::atomic<bool> stop_requested_{false};
   std::thread monitor_thread_;
   std::mutex monitor_mutex_;
   std::condition_variable monitor_cv_;
-  std::mutex cleanup_mutex_;
 };
 
 }  // namespace greenseer

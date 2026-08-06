@@ -50,38 +50,6 @@ crow::status Server::ListServerHandler(const AuthContext &auth,
   return crow::status::OK;
 }
 
-crow::status Server::UpdateServerHandler(const AuthContext & /*auth*/,
-                                         const UpdateServerRequest &req,
-                                         UpdateServerResponse &res) {
-  if (req.id().empty()) {
-    res.set_message("字段ID不能为空");
-    return crow::status::BAD_REQUEST;
-  }
-  if (req.disk_threshold_percent() <= 0.0 ||
-      req.disk_threshold_percent() > 1.0) {
-    res.set_message("disk_threshold_percent取值范围应为(0, 1]");
-    return crow::status::BAD_REQUEST;
-  }
-
-  if (!mongodb_helper_->UpdateServerDiskThreshold(
-          req.id(), req.disk_threshold_percent())) {
-    res.set_message("服务器不存在");
-    return crow::status::NOT_FOUND;
-  }
-
-  threshold_sync_service_->Invalidate(req.id());
-  ServerInfo server_info;
-  std::string error_message;
-  if (auto connection =
-          GetConnectionForServer(req.id(), server_info, error_message)) {
-    threshold_sync_service_->RequestSync(req.id(), connection,
-                                         req.disk_threshold_percent());
-  }
-
-  res.set_message("服务器更新成功");
-  return crow::status::OK;
-}
-
 crow::status Server::CreateServerHandler(const AuthContext & /*auth*/,
                                          const CreateServerRequest &req,
                                          CreateServerResponse &res) {
@@ -105,7 +73,6 @@ crow::status Server::DeleteServerHandler(const AuthContext & /*auth*/,
   if (!mongodb_helper_->DeleteServer(req, res)) {
     return crow::status::BAD_REQUEST;
   }
-  threshold_sync_service_->Invalidate(req.id());
   return crow::status::NO_CONTENT;
 }
 
@@ -324,26 +291,11 @@ crow::status Server::ApplyVipConfigToAgent(const std::string &server_id,
 }
 
 crow::status Server::UpdateServerSettingsHandler(
-    const AuthContext &auth, const UpdateServerSettingsRequest &req,
+    const AuthContext & /* auth */, const UpdateServerSettingsRequest &req,
     UpdateServerSettingsResponse &res) {
   if (req.id().empty()) {
     res.set_message("字段id不能为空");
     return crow::status::BAD_REQUEST;
-  }
-  if (req.disk_threshold_percent() <= 0.0 ||
-      req.disk_threshold_percent() > 1.0) {
-    res.set_message("disk_threshold_percent取值范围应为 (0, 1]");
-    return crow::status::BAD_REQUEST;
-  }
-
-  UpdateServerRequest update_req;
-  update_req.set_id(req.id());
-  update_req.set_disk_threshold_percent(req.disk_threshold_percent());
-  UpdateServerResponse update_res;
-  const auto update_status = UpdateServerHandler(auth, update_req, update_res);
-  if (update_status != crow::status::OK) {
-    res.set_message(update_res.message());
-    return update_status;
   }
 
   std::string message;
@@ -465,17 +417,6 @@ void Server::RegisterServerAPI() {
             [this](const AuthContext &auth, const DeleteServerRequest &request,
                    DeleteServerResponse &response) {
               return DeleteServerHandler(auth, request, response);
-            });
-      });
-
-  CROW_ROUTE((*app_), "/api/server/update")
-      .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<UpdateServerRequest,
-                                        UpdateServerResponse>(
-            req, true,
-            [this](const AuthContext &auth, const UpdateServerRequest &request,
-                   UpdateServerResponse &response) {
-              return UpdateServerHandler(auth, request, response);
             });
       });
 

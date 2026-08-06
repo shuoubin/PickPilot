@@ -95,8 +95,6 @@ class TunnelClient {
   void ListImage(ServerMessage &msg);
   void CreateImage(ServerMessage &msg);
 
-  void UpdateDiskThreshold(ServerMessage &msg);
-
   void CreateWorkstation(ServerMessage &msg);
   void DeleteWorkstation(ServerMessage &msg);
 

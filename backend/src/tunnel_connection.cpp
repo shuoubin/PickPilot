@@ -221,19 +221,6 @@ std::optional<DeleteContainerResult> TunnelConnection::DeleteContainer(
   return std::move(*reply->mutable_delete_container());
 }
 
-std::optional<UpdateDiskThresholdResult> TunnelConnection::UpdateDiskThreshold(
-    const UpdateDiskThresholdRequest &req, std::chrono::milliseconds timeout) {
-  ServerMessage request;
-  request.set_id(pending_.NextId());
-  *request.mutable_update_disk_threshold() = req;
-  auto reply =
-      SendWaitReceive(request, ClientMessage::kUpdateDiskThreshold, timeout);
-  if (!reply) {
-    return std::nullopt;
-  }
-  return std::move(*reply->mutable_update_disk_threshold());
-}
-
 namespace {
 
 ModelPublishResult MakePublishError(int code, std::string message) {

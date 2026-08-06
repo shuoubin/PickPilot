@@ -97,17 +97,6 @@ message ModelPublishResult {
   string message = 2;
 }
 
-message UpdateDiskThresholdRequest {
-  string server_id = 1;
-  double disk_threshold_percent = 2;
-}
-
-message UpdateDiskThresholdResult {
-  int32 code = 1;  // 0 = success, other = error
-  string message = 2;
-  double effective_threshold_percent = 3;
-}
-
 message ServerSleepResult {
   int32 code = 1;
   string message = 2;
@@ -157,8 +146,6 @@ message ServerMessage {
     RestartContainerRequest restart_container = 23;
     DeleteContainerRequest delete_container = 24;
 
-    UpdateDiskThresholdRequest update_disk_threshold = 30;
-
     ModelPublishMeta publish_model_meta = 40;
     ModelPublishChunk publish_model_chunk = 41;
     ModelPublishEnd publish_model_end = 42;
@@ -189,8 +176,6 @@ message ClientMessage {
     StopContainerResult stop_container = 22;
     RestartContainerResult restart_container = 23;
     DeleteContainerResult delete_container = 24;
-
-    UpdateDiskThresholdResult update_disk_threshold = 30;
 
     ModelPublishResult publish_model = 40;
 

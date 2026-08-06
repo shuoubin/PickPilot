@@ -33,8 +33,6 @@ class TunnelServer final : public TunnelService::Service {
   void Stop();
   void Wait();
 
-  void SetOnConnected(ConnectionCallback callback);
-
   grpc::Status Connect(
       grpc::ServerContext *context,
       grpc::ServerReaderWriter<ServerMessage, ClientMessage> *stream) override;
@@ -47,7 +45,6 @@ class TunnelServer final : public TunnelService::Service {
   TunnelRegistry *registry_;
   std::unique_ptr<TunnelServerOptions> options_;
   std::unique_ptr<grpc::Server> server_;
-  ConnectionCallback on_connected_;
 };
 
 }  // namespace greenseer

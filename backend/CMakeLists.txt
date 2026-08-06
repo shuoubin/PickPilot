@@ -6,7 +6,6 @@ find_package(OpenSSL REQUIRED)
 add_executable(RobotManager
     src/main.cpp
     src/server.cpp
-    src/threshold_sync_service.cpp
     src/tunnel_connection.cpp
     src/tunnel_registry.cpp
     src/tunnel_server.cpp

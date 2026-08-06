@@ -400,35 +400,6 @@ void TunnelClient::CreateImage(ServerMessage &msg) {
   Send(reply);
 }
 
-void TunnelClient::UpdateDiskThreshold(ServerMessage &msg) {
-  const auto &request = msg.update_disk_threshold();
-  ClientMessage reply;
-  reply.set_id(msg.id());
-  auto &result = *reply.mutable_update_disk_threshold();
-
-  LOG(INFO) << "Disk threshold update received: server_id="
-            << request.server_id()
-            << ", threshold=" << request.disk_threshold_percent();
-
-  if (!data_cleaner_) {
-    result.set_code(1);
-    result.set_message("Data cleaner not configured");
-    result.set_effective_threshold_percent(0.0);
-    Send(reply);
-    return;
-  }
-
-  if (!data_cleaner_->UpdateThreshold(request.disk_threshold_percent())) {
-    result.set_code(2);
-    result.set_message("Invalid threshold range, expected (0, 1]");
-  } else {
-    result.set_code(0);
-    result.set_message("Disk cleanup threshold updated");
-  }
-  result.set_effective_threshold_percent(data_cleaner_->GetThreshold());
-  Send(reply);
-}
-
 bool TunnelClient::Dispatch(ServerMessage &msg) {
   switch (msg.payload_case()) {
     case ServerMessage::kCreateContainer:
@@ -445,9 +416,6 @@ bool TunnelClient::Dispatch(ServerMessage &msg) {
       break;
     case ServerMessage::kDeleteContainer:
       DeleteContainer(msg);
-      break;
-    case ServerMessage::kUpdateDiskThreshold:
-      UpdateDiskThreshold(msg);
       break;
     case ServerMessage::kPublishModelMeta: {
       const auto reply = ModelPublishContext::ReceiveMeta(pending_, msg);

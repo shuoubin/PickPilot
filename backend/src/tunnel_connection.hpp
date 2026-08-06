@@ -87,10 +87,6 @@ class TunnelConnection final
       const DeleteContainerRequest &request,
       std::chrono::milliseconds timeout = std::chrono::seconds(kGrpcTimeout));
 
-  std::optional<UpdateDiskThresholdResult> UpdateDiskThreshold(
-      const UpdateDiskThresholdRequest &request,
-      std::chrono::milliseconds timeout = std::chrono::seconds(5));
-
   ModelPublishResult PublishModel(
       const std::string &absolute_file_path, std::monostate,
       const std::string &basename,

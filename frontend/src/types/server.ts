@@ -50,7 +50,6 @@ export interface ServerInfo {
   disk_total_bytes?: string;
   disk_used_bytes?: string;
   disk_usage_percent?: number;
-  disk_threshold_percent?: number;
   cpu_usage_percent?: number;
   memory_total_bytes?: string;
   memory_used_bytes?: string;
@@ -83,18 +82,8 @@ export interface DeleteServerResponse {
   message?: string;
 }
 
-export interface UpdateServerRequest {
-  id: string;
-  disk_threshold_percent: number;
-}
-
-export interface UpdateServerResponse {
-  message?: string;
-}
-
 export interface UpdateServerSettingsRequest {
   id: string;
-  disk_threshold_percent: number;
   vip_configs: VipConfig[];
 }
 

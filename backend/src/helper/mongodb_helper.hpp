@@ -28,8 +28,6 @@ class MongodbHelper {
 
   bool GetServer(const std::string &server_id, ServerInfo &out);
   bool FindServerByIp(const std::string &server_ip, ServerInfo &out);
-  bool UpdateServerDiskThreshold(const std::string &server_id,
-                                 double threshold_percent);
   bool UpdateServerVipConfig(
       const std::string &server_id,
       const google::protobuf::RepeatedPtrField<VipConfig> &vip_configs);

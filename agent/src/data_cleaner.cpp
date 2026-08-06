@@ -17,18 +17,17 @@ namespace fs = std::filesystem;
 
 namespace {
 constexpr auto kDefaultCheckInterval = std::chrono::seconds(60);
+constexpr auto kDefaultThreshold = 0.8;
 }  // namespace
 
-DataCleaner::DataCleaner(fs::path data_path, double default_threshold,
+DataCleaner::DataCleaner(fs::path data_path, double threshold,
                          std::chrono::seconds check_interval)
     : data_root_(std::move(data_path)),
-      default_threshold_(default_threshold),
       check_interval_(check_interval > std::chrono::seconds::zero()
                           ? check_interval
                           : kDefaultCheckInterval),
-      current_threshold_(default_threshold_ > 0.0 && default_threshold_ <= 1.0
-                             ? default_threshold_
-                             : 0.8) {
+      threshold_(threshold > 0.0 && threshold <= 1.0 ? threshold
+                                                     : kDefaultThreshold) {
   auto canonical_path = std::filesystem::weakly_canonical(data_root_);
   static constexpr std::array kForbiddenPaths = {
       "/",     "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/proc",
@@ -51,17 +50,7 @@ DataCleaner::DataCleaner(fs::path data_path, double default_threshold,
 
 DataCleaner::~DataCleaner() { StopMonitoring(); }
 
-CleanupResult DataCleaner::CleanOnAlarm(double threshold) {
-  if (!cleanup_mutex_.try_lock()) {
-    LOG(INFO) << "Data cleanup already in progress, ignore duplicated trigger";
-    return {.deleted_entries = 0, .freed_bytes = 0, .skipped = true};
-  }
-  const std::lock_guard lock(cleanup_mutex_, std::adopt_lock);
-
-  const double effective_threshold = threshold > 0.0 && threshold <= 1.0
-                                         ? threshold
-                                         : ResolveThreshold(GetThreshold());
-
+CleanupResult DataCleaner::CleanOnAlarm() {
   CleanupResult total_result;
 
   std::error_code error;
@@ -71,7 +60,7 @@ CleanupResult DataCleaner::CleanOnAlarm(double threshold) {
     return total_result;
   }
 
-  while (GetDiskUsage() >= effective_threshold) {
+  while (GetDiskUsage() >= threshold_) {
     const auto sorted_dates = CollectSortedDates();
     if (sorted_dates.empty()) {
       LOG(WARNING) << "Disk is still in alarm but no date directory can be "
@@ -97,8 +86,7 @@ CleanupResult DataCleaner::CleanOnAlarm(double threshold) {
 
   LOG(INFO) << "Alarm cleanup finished: deleted "
             << total_result.deleted_entries << " entries, freed "
-            << total_result.freed_bytes
-            << " bytes, threshold=" << effective_threshold;
+            << total_result.freed_bytes << " bytes, threshold=" << threshold_;
   return total_result;
 }
 
@@ -110,8 +98,7 @@ void DataCleaner::StartMonitoring() {
   stop_requested_.store(false);
   monitor_thread_ = std::thread(&DataCleaner::MonitorLoop, this);
   LOG(INFO) << "Started disk cleanup monitor, interval="
-            << check_interval_.count()
-            << "s, threshold=" << current_threshold_.load();
+            << check_interval_.count() << "s, threshold=" << threshold_;
 }
 
 void DataCleaner::StopMonitoring() {
@@ -127,28 +114,14 @@ void DataCleaner::StopMonitoring() {
   LOG(INFO) << "Stopped disk cleanup monitor";
 }
 
-bool DataCleaner::UpdateThreshold(double threshold) {
-  if (threshold <= 0.0 || threshold > 1.0) {
-    LOG(WARNING) << "Ignore invalid disk cleanup threshold: " << threshold;
-    return false;
-  }
-  current_threshold_.store(threshold);
-  monitor_cv_.notify_all();
-  LOG(INFO) << "Disk cleanup threshold updated to " << threshold;
-  return true;
-}
-
-double DataCleaner::GetThreshold() const { return current_threshold_.load(); }
-
 void DataCleaner::MonitorLoop() {
   while (!stop_requested_.load()) {
-    const double threshold = current_threshold_.load();
     const double usage = GetDiskUsage();
-    if (usage >= threshold) {
+    if (usage >= threshold_) {
       LOG(INFO) << "Disk usage reached threshold, usage=" << usage
-                << ", threshold=" << threshold
+                << ", threshold=" << threshold_
                 << ", start cleanup in monitor loop";
-      CleanOnAlarm(threshold);
+      CleanOnAlarm();
     }
 
     std::unique_lock wait_lock(monitor_mutex_);
@@ -277,16 +250,6 @@ CleanupResult DataCleaner::DeleteDateBatch(const std::string &date_name) const {
     }
   }
   return result;
-}
-
-double DataCleaner::ResolveThreshold(double threshold) const {
-  if (threshold > 0.0 && threshold <= 1.0) {
-    return threshold;
-  }
-  if (default_threshold_ > 0.0 && default_threshold_ <= 1.0) {
-    return default_threshold_;
-  }
-  return 0.8;
 }
 
 uint64_t DataCleaner::EstimateDirectorySize(const fs::path &root) {

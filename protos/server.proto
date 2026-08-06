@@ -35,7 +35,6 @@ message ServerInfo {
   uint64 disk_total_bytes = 6;
   uint64 disk_used_bytes = 7;
   double disk_usage_percent = 8;
-  double disk_threshold_percent = 9;
   optional double cpu_usage_percent = 10;
   optional uint64 memory_total_bytes = 11;
   optional uint64 memory_used_bytes = 12;
@@ -48,15 +47,6 @@ message ServerInfo {
 
 message GetServerResponse {
   repeated ServerInfo servers = 1;
-}
-
-message UpdateServerRequest {
-  string id = 1;
-  double disk_threshold_percent = 2;
-}
-
-message UpdateServerResponse {
-  optional string message = 1;
 }
 
 message CreateServerRequest {
@@ -83,7 +73,6 @@ message DeleteServerResponse {
 
 message UpdateServerSettingsRequest {
   string id = 1;
-  double disk_threshold_percent = 2;
   repeated VipConfig vip_configs = 3;
 }
 

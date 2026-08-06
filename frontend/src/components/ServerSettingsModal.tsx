@@ -1,5 +1,5 @@
 "use client";
-import { Divider, Form, InputNumber, Modal, Typography } from "antd";
+import { Divider, Form, Modal, Typography } from "antd";
 import type { FormInstance } from "antd";
 import type { ServerInfo } from "../types/server";
 import {
@@ -45,14 +45,6 @@ export default function ServerSettingsModal({
       width={720}
     >
       <Form form={form} layout="vertical">
-        <Form.Item
-          name="disk_threshold_percent"
-          label="磁盘使用率报警阈值 (%)"
-          extra="设置仅在当前运行期间有效，重启服务后将重置。"
-          rules={[{ required: true, message: "请输入阈值" }]}
-        >
-          <InputNumber min={1} max={100} style={{ width: "100%" }} />
-        </Form.Item>
         <Divider />
         <Typography.Title level={5}>VIP / HA 配置</Typography.Title>
         {runtimeVips.length > 0 ? (
