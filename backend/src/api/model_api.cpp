@@ -99,14 +99,14 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req,
   std::string const upload_name = FilenameFromPart(file_part);
   std::string temp_path;
   if (!WriteBodyToTempFile(file_part.body, &temp_path)) {
-    LOG(ERROR) << "写入上传临时文件失败";
+    LOG(ERROR) << "Write upload temp file failed";
     return ResponseMessage(response, crow::status::INTERNAL_SERVER_ERROR);
   }
   const TempFileRemove tmp_rm{std::filesystem::path(temp_path)};
 
   GetServerResponse servers_snapshot;
   if (!mongodb_helper_->ListServers(servers_snapshot, SiteFilterFor(auth))) {
-    LOG(ERROR) << "ListServers 失败（模型分发）";
+    LOG(ERROR) << "ListServers failed (model publish)";
     return ResponseMessage(response, crow::status::INTERNAL_SERVER_ERROR);
   }
 
@@ -123,8 +123,7 @@ crow::response Server::PublishModelMultipartHandler(const crow::request &req,
   for (const ServerInfo *srv_ptr : sorted) {
     const auto connection = tunnel_registry_->GetByIp(srv_ptr->ip());
     if (!connection) {
-      AppendPublishServerResult(&response, srv_ptr->id(), false,
-                                "代理节点离线");
+      AppendPublishServerResult(&response, srv_ptr->id(), false, "agent未连接");
       continue;
     }
 

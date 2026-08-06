@@ -58,7 +58,7 @@ bool Server::EnsureWorkstationAccess(const AuthContext &auth,
 void Server::BootstrapAdminIfNeeded() {
   int64_t user_count = 0;
   if (!mongodb_helper_->CountUsers(user_count)) {
-    LOG(ERROR) << "检查用户数量失败";
+    LOG(ERROR) << "Failed to count users";
     return;
   }
   if (user_count > 0) {
@@ -69,8 +69,8 @@ void Server::BootstrapAdminIfNeeded() {
   const char *password = std::getenv("BOOTSTRAP_ADMIN_PASSWORD");
   if (username == nullptr || *username == '\0' || password == nullptr ||
       *password == '\0') {
-    LOG(WARNING) << "用户表为空，请设置 BOOTSTRAP_ADMIN_USERNAME 和 "
-                    "BOOTSTRAP_ADMIN_PASSWORD 以创建初始管理员";
+    LOG(WARNING) << "User table is empty, set BOOTSTRAP_ADMIN_USERNAME and "
+                    "BOOTSTRAP_ADMIN_PASSWORD to create initial admin";
     return;
   }
 
@@ -83,10 +83,10 @@ void Server::BootstrapAdminIfNeeded() {
   const std::string password_hash = AuthHelper::HashPassword(password);
   if (password_hash.empty() ||
       !mongodb_helper_->CreateUser(request, password_hash, response)) {
-    LOG(ERROR) << "创建初始管理员失败: " << response.message();
+    LOG(ERROR) << "Failed to create initial admin: " << response.message();
     return;
   }
-  LOG(INFO) << "已创建初始管理员用户: " << username;
+  LOG(INFO) << "Created initial admin user: " << username;
 }
 
 crow::status Server::LoginHandler(const LoginRequest &req, LoginResponse &res) {
@@ -168,7 +168,7 @@ crow::status Server::UpdateUserHandler(const AuthContext &auth,
                                        const UpdateUserRequest &req,
                                        UpdateUserResponse &res) {
   if (req.id().empty()) {
-    res.set_message("用户 ID 不能为空");
+    res.set_message("用户ID不能为空");
     return crow::status::BAD_REQUEST;
   }
   if (req.id() == auth.user_id && req.has_role()) {
@@ -196,7 +196,7 @@ crow::status Server::DeleteUserHandler(const AuthContext &auth,
                                        const DeleteUserRequest &req,
                                        DeleteUserResponse &res) {
   if (req.id().empty()) {
-    res.set_message("用户 ID 不能为空");
+    res.set_message("用户ID不能为空");
     return crow::status::BAD_REQUEST;
   }
   if (req.id() == auth.user_id) {

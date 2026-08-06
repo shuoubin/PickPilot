@@ -289,6 +289,7 @@ const WorkstationActionButtons = ({
     },
     onError: (error) => {
       console.error("启动容器失败:", error);
+      message.error("启动容器失败: " + error.message);
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workstationData"] }),
@@ -349,7 +350,7 @@ const WorkstationActionButtons = ({
       });
     },
     onSuccess: () => {
-      message.success("更新necessi成功");
+      message.success("necessi更新成功");
       setIsModalOpen(false);
     },
     onError: (error) => {
@@ -537,7 +538,7 @@ const WorkstationActionButtons = ({
           />
 
           <Modal
-            title="更新 necessi 服务"
+            title="更新necessi服务"
             open={isModalOpen}
             onOk={handleOk}
             onCancel={() => setIsModalOpen(false)}

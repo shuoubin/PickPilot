@@ -83,20 +83,21 @@ crow::status Server::CreateWorkstationHandler(
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
-    res.set_message("目标 agent 未连接");
+    res.set_message("agent未连接");
     return crow::status::SERVICE_UNAVAILABLE;
   }
 
   auto result = connection->CreateWorkstation(req);
   if (!result) {
-    LOG(ERROR) << "创建工位失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Create workstation failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
   const auto status = static_cast<crow::status>(result->code());
   if (status == crow::status::CREATED && !res.id().empty()) {
     if (!mongodb_helper_->InsertWorkstation(req, res.id())) {
-      LOG(ERROR) << "同步工位记录到 MongoDB 失败: " << res.id();
+      LOG(ERROR) << "MongoDB InsertWorkstation failed: " << res.id();
     }
   }
   return status;
@@ -112,20 +113,21 @@ crow::status Server::DeleteWorkstationHandler(
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
-    res.set_message("目标 agent 未连接");
+    res.set_message("agent未连接");
     return crow::status::SERVICE_UNAVAILABLE;
   }
 
   auto result = connection->DeleteWorkstation(req);
   if (!result) {
-    LOG(ERROR) << "删除工位失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Delete workstation failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
   const auto status = static_cast<crow::status>(result->code());
   if (status == crow::status::NO_CONTENT) {
     if (!mongodb_helper_->DeleteWorkstation(req)) {
-      LOG(ERROR) << "同步删除工位记录失败: " << req.id();
+      LOG(ERROR) << "MongoDB DeleteWorkstation failed: " << req.id();
     }
   }
   return status;
@@ -188,7 +190,7 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   crow::status status = CreateContainerHandler(auth, create_req, create_res);
   if (status != crow::status::CREATED) {
     res.set_message(create_res.message());
-    LOG(ERROR) << "创建 necessi 容器失败: " << create_res.message();
+    LOG(ERROR) << "Create necessi container failed: " << create_res.message();
     return status;
   }
 
@@ -203,7 +205,7 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   status = StartContainerHandler(auth, start_req, start_res);
   if (status != crow::status::OK && status != crow::status::NO_CONTENT) {
     res.set_message(start_res.message());
-    LOG(ERROR) << "启动necessi容器失败: " << status << " "
+    LOG(ERROR) << "Start necessi container failed: " << status << " "
                << start_res.message();
     return status;
   }
@@ -211,7 +213,8 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   if (!mongodb_helper_->InsertUpdateVersion(req.workstation_id(), version,
                                             container_name, create_req.image(),
                                             previous_version)) {
-    LOG(ERROR) << "镜像已更新，但保存更新记录失败: " << req.workstation_id();
+    LOG(ERROR) << "Image updated but failed to save update record: "
+               << req.workstation_id();
     res.set_message("镜像已更新，但保存更新记录失败");
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -293,14 +296,14 @@ crow::status Server::RequestRemoteVersion(
 
   UniquePtrCurl const curl{curl_easy_init()};
   if (!curl) {
-    LOG(ERROR) << "curl_easy_init 失败";
+    LOG(ERROR) << "curl_easy_init failed";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
   const auto username = absl::GetFlag(FLAGS_necessi_jihu_username);
   const auto password = absl::GetFlag(FLAGS_necessi_jihu_password);
   if (username.empty() || password.empty()) {
-    LOG(ERROR) << "未设置极狐用户名和密码";
+    LOG(ERROR) << "JihuLab username and password are not set";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
@@ -316,8 +319,8 @@ crow::status Server::RequestRemoteVersion(
 
   CURLcode ret = curl_easy_perform(curl.get());
   if (ret != CURLE_OK) {
-    LOG(ERROR) << "请求" << kUrlJihuAuth
-               << "失败， CURL返回: " << curl_easy_strerror(ret);
+    LOG(ERROR) << "Request failed: " << kUrlJihuAuth
+               << ", CURL error: " << curl_easy_strerror(ret);
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
@@ -344,8 +347,8 @@ crow::status Server::RequestRemoteVersion(
   ret = curl_easy_perform(curl.get());
   curl_slist_free_all(headers);
   if (ret != CURLE_OK) {
-    LOG(ERROR) << "请求" << kUrlJihuTagList
-               << "失败， CURL返回: " << curl_easy_strerror(ret);
+    LOG(ERROR) << "Request failed: " << kUrlJihuTagList
+               << ", CURL error: " << curl_easy_strerror(ret);
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
@@ -413,13 +416,14 @@ crow::status Server::ListNecessiVersionHandler(
 
 crow::status Server::PullNecessiVersionHandler(
     const AuthContext &auth, const PullNecessiVersionRequest &req,
-    PullNecessiVersionResponse & /*res*/) {
+    PullNecessiVersionResponse &res) {
   if (!EnsureWorkstationAccess(auth, req.workstation_id())) {
     return crow::status::FORBIDDEN;
   }
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
   CreateDockerImageRequest request;
@@ -429,11 +433,15 @@ crow::status Server::PullNecessiVersionHandler(
   const auto result = connection->CreateImage(
       request, std::chrono::seconds(kGrpcPullImageTimeoutSeconds));
   if (!result) {
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Pull necessi image failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   if (result->code() != crow::status::OK) {
-    LOG(ERROR) << "拉取镜像失败, Agent返回: " << result->code();
-    return crow::status::INTERNAL_SERVER_ERROR;
+    res.set_message("拉取镜像失败");
+    LOG(ERROR) << "Pull necessi image failed, agent returned code: "
+               << result->code();
+    return static_cast<crow::status>(result->code());
   }
 
   return crow::status::OK;

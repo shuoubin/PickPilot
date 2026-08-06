@@ -276,7 +276,7 @@ MongodbHelper::MongodbHelper(const std::string &uri)
     user_collection.create_index(make_document(kvp(kKeyUsername, 1)),
                                  mongocxx::options::index{}.unique(true));
   } catch (const std::exception &e) {
-    LOG(ERROR) << "创建索引失败: " << e.what();
+    LOG(ERROR) << "Create index failed: " << e.what();
   }
 }
 
@@ -318,7 +318,7 @@ bool MongodbHelper::ListServers(GetServerResponse &response,
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "ListServers failed: " << e.what();
     return false;
   }
 }
@@ -345,13 +345,13 @@ bool MongodbHelper::CreateServer(const CreateServerRequest &request,
     auto result = cl_server_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新服务器失败");
-      LOG(ERROR) << "插入新服务器失败:" << request.DebugString();
+      LOG(ERROR) << "Insert server failed: " << request.DebugString();
       return false;
     }
     response.set_id(result->inserted_id().get_oid().value.to_string());
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "CreateServer failed: " << e.what();
     return false;
   }
 }
@@ -387,7 +387,7 @@ bool MongodbHelper::FindServerByIp(const std::string &server_ip,
     ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "FindServerByIp failed: " << e.what();
     return false;
   }
 }
@@ -423,7 +423,7 @@ bool MongodbHelper::GetServer(const std::string &server_id, ServerInfo &out) {
     ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetServer failed: " << e.what();
     return false;
   }
 }
@@ -442,7 +442,7 @@ bool MongodbHelper::UpdateServerDiskThreshold(const std::string &server_id,
         cl_server_info.update_one(filter_doc.view(), update_doc.view());
     return static_cast<bool>(result) && result->matched_count() != 0U;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "UpdateServerDiskThreshold failed: " << e.what();
     return false;
   }
 }
@@ -475,7 +475,7 @@ bool MongodbHelper::FindMasterServerForVipInSite(
     ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "FindMasterServerForVipInSite failed: " << e.what();
     return false;
   }
 }
@@ -494,7 +494,7 @@ bool MongodbHelper::UpdateServerVipConfig(
         cl_server_info.update_one(filter_doc.view(), update_doc.view());
     return static_cast<bool>(result) && result->matched_count() != 0U;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "UpdateServerVipConfig failed: " << e.what();
     return false;
   }
 }
@@ -511,12 +511,12 @@ bool MongodbHelper::DeleteServer(const DeleteServerRequest &request,
         make_document(kvp(kKeyId, bsoncxx::oid(to_delete_id))).view());
     if (!deleted_doc) {
       response.set_message("服务器不存在");
-      LOG(ERROR) << "服务器不存在:" << request.DebugString();
+      LOG(ERROR) << "Server not found: " << request.DebugString();
       return false;
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "DeleteServer failed: " << e.what();
     return false;
   }
 }
@@ -562,7 +562,7 @@ bool MongodbHelper::ListSites(GetSiteResponse &response,
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "ListSites failed: " << e.what();
     return false;
   }
 }
@@ -581,7 +581,7 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
     ParseWorkstationDocument(doc->view(), workstation_id, info);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -610,7 +610,7 @@ bool MongodbHelper::ListWorkstations(GetWorkstationResponse &response,
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "ListWorkstations failed: " << e.what();
     return false;
   }
 }
@@ -652,7 +652,7 @@ bool MongodbHelper::InsertWorkstation(const CreateWorkstationRequest &request,
     auto result = cl_workstation_info.insert_one(to_insert.view());
     return result && result->result().inserted_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "同步工位记录到 MongoDB 失败: " << e.what();
+    LOG(ERROR) << "InsertWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -667,11 +667,12 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request) {
     const auto deleted_doc =
         cl_workstation_info.find_one_and_delete(to_delete.view());
     if (!deleted_doc) {
-      LOG(WARNING) << "工位记录不存在或已删除: " << request.id();
+      LOG(WARNING) << "Workstation record not found or already deleted: "
+                   << request.id();
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "同步删除工位记录失败: " << e.what();
+    LOG(ERROR) << "DeleteWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -695,7 +696,7 @@ bool MongodbHelper::UpsertWorkstationContainer(
         cl_workstation_info.update_one(filter.view(), update.view());
     return result && result->matched_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "同步工位容器状态到 MongoDB 失败: " << e.what();
+    LOG(ERROR) << "UpsertWorkstationContainer failed: " << e.what();
     return false;
   }
 }
@@ -719,7 +720,7 @@ bool MongodbHelper::InsertUpdateVersion(const std::string &workstation_id,
     const auto result = collection.insert_one(record.view());
     return result && result->result().inserted_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "保存镜像更新记录失败: " << e.what();
+    LOG(ERROR) << "InsertUpdateVersion failed: " << e.what();
     return false;
   }
 }
@@ -803,7 +804,7 @@ bool MongodbHelper::ListUpdateVersions(const QueryUpdateVersionRequest &request,
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "查询镜像更新记录失败: " << e.what();
+    LOG(ERROR) << "ListUpdateVersions failed: " << e.what();
     return false;
   }
 }
@@ -829,7 +830,7 @@ bool MongodbHelper::GetProductionHourlyReports(
     ProductionReportsResponse &response) {
   try {
     if (request.workstation_id().empty()) {
-      LOG(ERROR) << "工位ID不能为空";
+      LOG(ERROR) << "Workstation ID is empty";
       return false;
     }
 
@@ -899,7 +900,7 @@ bool MongodbHelper::GetProductionHourlyReports(
 
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "查询生产数据失败: " << e.what();
+    LOG(ERROR) << "GetProductionHourlyReports failed: " << e.what();
     return false;
   }
 }
@@ -914,7 +915,7 @@ bool MongodbHelper::GetProductionPeakReports(
     ProductionPeakResponse &response) {
   try {
     if (request.workstation_id().empty()) {
-      LOG(ERROR) << "工位ID不能为空";
+      LOG(ERROR) << "Workstation ID is empty";
       return false;
     }
 
@@ -930,7 +931,8 @@ bool MongodbHelper::GetProductionPeakReports(
     const auto interval =
         request.peak_interval_minutes() * kMillisecondsPerMinute;
     if (interval <= 0) {
-      LOG(ERROR) << "无效的时间间隔: " << request.peak_interval_minutes();
+      LOG(ERROR) << "Invalid time interval: "
+                 << request.peak_interval_minutes();
       return false;
     }
 
@@ -1040,7 +1042,7 @@ bool MongodbHelper::GetProductionPeakReports(
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "查询生产数据失败: " << e.what();
+    LOG(ERROR) << "GetProductionPeakReports failed: " << e.what();
     return false;
   }
 }
@@ -1095,7 +1097,7 @@ bool MongodbHelper::CountUsers(int64_t &count) {
     count = collection.count_documents({});
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "CountUsers failed: " << e.what();
     return false;
   }
 }
@@ -1128,7 +1130,7 @@ bool MongodbHelper::CreateUser(const CreateUserRequest &request,
     response.set_id(result->inserted_id().get_oid().value.to_string());
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "创建用户失败: " << e.what();
+    LOG(ERROR) << "CreateUser failed: " << e.what();
     response.set_message("用户名已存在");
     return false;
   }
@@ -1149,7 +1151,7 @@ bool MongodbHelper::GetUserByUsername(const std::string &username,
     password_hash = doc->view()[kKeyPasswordHash].get_string().value;
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetUserByUsername failed: " << e.what();
     return false;
   }
 }
@@ -1166,7 +1168,7 @@ bool MongodbHelper::GetUserById(const std::string &user_id, UserInfo &user) {
     ApplyUserDocument(doc->view(), user);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetUserById failed: " << e.what();
     return false;
   }
 }
@@ -1183,7 +1185,7 @@ bool MongodbHelper::ListUsers(ListUsersResponse &response) {
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "ListUsers failed: " << e.what();
     return false;
   }
 }
@@ -1216,7 +1218,7 @@ bool MongodbHelper::UpdateUser(
     const auto result = collection.update_one(filter.view(), update.view());
     return result && result->matched_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "UpdateUser failed: " << e.what();
     return false;
   }
 }
@@ -1229,7 +1231,7 @@ bool MongodbHelper::DeleteUser(const std::string &user_id) {
         make_document(kvp(kKeyId, bsoncxx::oid(user_id))));
     return result && result->deleted_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "DeleteUser failed: " << e.what();
     return false;
   }
 }
@@ -1251,7 +1253,7 @@ bool MongodbHelper::GetSiteName(const std::string &site_id,
     site_name = iter->get_string().value;
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetSiteName failed: " << e.what();
     return false;
   }
 }

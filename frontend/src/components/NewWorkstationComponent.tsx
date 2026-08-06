@@ -110,10 +110,10 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
       return "服务器离线，无法添加工位";
     }
     if (heldWorkstationVips.length === 0) {
-      return "服务器未持有可用于工位的 VIP（需在运行中持有配置内的 .10/.11 VIP）";
+      return "服务器未持有可用于工位的VIP（需在运行中持有配置内的 .10/.11VIP）";
     }
     if (!hasAnyValidSlot) {
-      return "当前 VIP 与工位网段不匹配";
+      return "当前VIP与工位网段不匹配";
     }
     if (existingWorkstationCount >= 4) {
       return "该服务器下工位已达上限（4 个）";
@@ -307,7 +307,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
         footer={
           mutation.isError ? (
             <Alert
-              message="Error"
+              message="操作失败"
               description={mutation.error.message}
               type="error"
               closable
@@ -341,7 +341,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
                 rules={[{ required: true, message: "请选择产线网段" }]}
               >
                 <Select
-                  placeholder="请选择服务器持有的 VIP 对应网段"
+                  placeholder="请选择服务器持有的VIP对应网段"
                   options={productionCodeOptions.map((opt) => ({
                     value: opt.productionCode,
                     label: opt.label,
@@ -387,9 +387,9 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
               <Form.Item
                 name="mongo_db_url"
                 label="MONGO_DB_URL"
-                rules={[{ required: true, message: "请输入 MONGO_DB_URL" }]}
+                rules={[{ required: true, message: "请输入MONGO_DB_URL" }]}
               >
-                <Input placeholder="请输入 MONGO_DB_URL" />
+                <Input placeholder="请输入MONGO_DB_URL" />
               </Form.Item>
             </Col>
           </Row>

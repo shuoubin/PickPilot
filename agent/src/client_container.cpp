@@ -27,7 +27,7 @@ void TunnelClient::CreateContainer(ServerMessage &msg) {
   }
 
   if (!mongodb_helper_->CreateContainer(req, api_res)) {
-    LOG(ERROR) << "MongoDB保存容器失败，回滚删除已创建的容器: " << api_res.id();
+    LOG(ERROR) << "MongoDB CreateContainer failed: " << api_res.id();
 
     DeleteContainerRequest del_req;
     DeleteContainerResult del_res;
@@ -182,7 +182,7 @@ void TunnelClient::DeleteContainer(ServerMessage &msg) {
 
   if (!mongodb_helper_->DeleteContainer(req, api_res)) {
     res.set_code(crow::status::INTERNAL_SERVER_ERROR);
-    api_res.set_message("MongoDB删除容器失败");
+    api_res.set_message("MongoDB DeleteContainer failed");
     Send(reply);
     return;
   }
@@ -196,15 +196,15 @@ bool TunnelClient::QueryContainerState(ContainerStateReportRequest &msg) {
   ListContainerStateResult res;
   DockerClient::GetInstance().ListContainerState(res);
   if (res.code() != crow::status::OK) {
-    LOG(ERROR) << "枚举Docker容器失败，code = " << res.code() << "， message"
-               << res.response().message();
+    LOG(ERROR) << "ListContainerState failed, code: " << res.code()
+               << ", message: " << res.response().message();
     return false;
   }
 
   const auto vip = ResolveVip();
   if (vip.has_value()) {
     if (!mongodb_helper_->ListContainer(*vip, msg)) {
-      LOG(ERROR) << "查询数据库失败";
+      LOG(ERROR) << "MongoDB ListContainer failed";
       return false;
     }
 

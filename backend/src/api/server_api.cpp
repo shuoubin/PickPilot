@@ -54,12 +54,12 @@ crow::status Server::UpdateServerHandler(const AuthContext & /*auth*/,
                                          const UpdateServerRequest &req,
                                          UpdateServerResponse &res) {
   if (req.id().empty()) {
-    res.set_message("字段 id 不能为空");
+    res.set_message("字段ID不能为空");
     return crow::status::BAD_REQUEST;
   }
   if (req.disk_threshold_percent() <= 0.0 ||
       req.disk_threshold_percent() > 1.0) {
-    res.set_message("disk_threshold_percent 取值范围应为 (0, 1]");
+    res.set_message("disk_threshold_percent取值范围应为(0, 1]");
     return crow::status::BAD_REQUEST;
   }
 
@@ -86,7 +86,7 @@ crow::status Server::CreateServerHandler(const AuthContext & /*auth*/,
                                          const CreateServerRequest &req,
                                          CreateServerResponse &res) {
   if (req.ip().empty()) {
-    res.set_message("创建服务器时必须提供有效的ip");
+    res.set_message("创建服务器时必须提供有效的IP");
     return crow::status::BAD_REQUEST;
   }
   if (req.site_id().empty()) {
@@ -117,12 +117,12 @@ std::shared_ptr<TunnelConnection> Server::GetConnectionForServer(
     return nullptr;
   }
   if (server_info.ip().empty()) {
-    error_message = "服务器 IP 未配置";
+    error_message = "服务器IP未配置";
     return nullptr;
   }
   auto connection = tunnel_registry_->GetByIp(server_info.ip());
   if (!connection) {
-    error_message = "agent-node 离线";
+    error_message = "agent未连接";
     return nullptr;
   }
   return connection;
@@ -132,7 +132,7 @@ std::shared_ptr<TunnelConnection> Server::ResolveAgentConnection(
     const std::string &server_id, ServerInfo &server_info,
     std::string &error_message, crow::status &error_status) {
   if (server_id.empty()) {
-    error_message = "字段 id 不能为空";
+    error_message = "字段id不能为空";
     error_status = crow::status::BAD_REQUEST;
     return nullptr;
   }
@@ -158,7 +158,7 @@ namespace {
 bool ValidateVipLastOctet(const std::string &virtual_ip, std::string &message) {
   const auto last_dot = virtual_ip.rfind('.');
   if (last_dot == std::string::npos || last_dot + 1 >= virtual_ip.size()) {
-    message = "虚拟 IP 格式无效";
+    message = "虚拟IP格式无效";
     return false;
   }
   const std::string last_octet_str = virtual_ip.substr(last_dot + 1);
@@ -167,12 +167,12 @@ bool ValidateVipLastOctet(const std::string &virtual_ip, std::string &message) {
                    [](unsigned char character) {
                      return std::isdigit(character) != 0;
                    })) {
-    message = "虚拟 IP 格式无效";
+    message = "虚拟IP格式无效";
     return false;
   }
   const int last_octet = std::stoi(last_octet_str);
   if (last_octet != 10 && last_octet != 11) {
-    message = "虚拟 IP 末位仅允许 10 或 11";
+    message = "虚拟IP末位仅允许 10 或 11";
     return false;
   }
   return true;
@@ -183,7 +183,7 @@ bool ValidateVipConfig(const VipConfig &config, std::string &message) {
     return true;
   }
   if (config.virtual_ip().empty()) {
-    message = "虚拟 IP 不能为空";
+    message = "虚拟IP不能为空";
     return false;
   }
   if (!ValidateVipLastOctet(config.virtual_ip(), message)) {
@@ -194,23 +194,23 @@ bool ValidateVipConfig(const VipConfig &config, std::string &message) {
     return false;
   }
   if (config.virtual_router_id() == 0) {
-    message = "virtual_router_id 不能为 0";
+    message = "virtual_router_id不能为0";
     return false;
   }
   if (config.priority() == 0) {
-    message = "priority 不能为 0";
+    message = "priority不能为0";
     return false;
   }
   if (config.auth_pass().empty()) {
-    message = "VRRP 密码不能为空";
+    message = "VRRP密码不能为空";
     return false;
   }
   if (config.router_id().empty()) {
-    message = "router_id 不能为空";
+    message = "router_id不能为空";
     return false;
   }
   if (config.prefix_len() == 0) {
-    message = "prefix_len 不能为 0";
+    message = "prefix_len不能为0";
     return false;
   }
   return true;
@@ -233,17 +233,17 @@ bool ValidateVipConfigs(
       ++master_count;
     }
     if (!virtual_ips.insert(config.virtual_ip()).second) {
-      message = "虚拟 IP 重复: " + config.virtual_ip();
+      message = "虚拟IP重复: " + config.virtual_ip();
       return false;
     }
     if (!router_ids.insert(config.virtual_router_id()).second) {
-      message = "virtual_router_id 重复: " +
+      message = "virtual_router_id重复: " +
                 std::to_string(config.virtual_router_id());
       return false;
     }
   }
   if (master_count > 1) {
-    message = "每台服务器最多只能配置 1 个 Master VIP";
+    message = "每台服务器最多只能配置 1 个Master VIP";
     return false;
   }
   return true;
@@ -256,7 +256,7 @@ crow::status Server::SaveVipConfigToDatabase(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs,
     std::string &message) {
   if (server_id.empty()) {
-    message = "字段 id 不能为空";
+    message = "字段id不能为空";
     return crow::status::BAD_REQUEST;
   }
 
@@ -278,18 +278,18 @@ crow::status Server::SaveVipConfigToDatabase(
     if (mongodb_helper_->FindMasterServerForVipInSite(
             server_info.site_id(), config.virtual_ip(), server_id,
             existing_master)) {
-      message = "站点已有 " + config.virtual_ip() +
-                " 的 Master 服务器: " + existing_master.name();
+      message = "站点已有" + config.virtual_ip() +
+                "的Master服务器: " + existing_master.name();
       return crow::status::CONFLICT;
     }
   }
 
   if (!mongodb_helper_->UpdateServerVipConfig(server_id, configs)) {
-    message = "保存 VIP 配置失败";
+    message = "保存VIP配置失败";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
-  message = "VIP 配置已保存";
+  message = "VIP配置已保存";
   return crow::status::OK;
 }
 
@@ -310,7 +310,7 @@ crow::status Server::ApplyVipConfigToAgent(const std::string &server_id,
           connection->DeployVipConfig(agent_req, std::chrono::seconds(60))) {
     result = *agent_result;
   } else {
-    message = "下发 VIP 配置超时";
+    message = "下发VIP配置超时";
     return crow::status::BAD_GATEWAY;
   }
 
@@ -327,12 +327,12 @@ crow::status Server::UpdateServerSettingsHandler(
     const AuthContext &auth, const UpdateServerSettingsRequest &req,
     UpdateServerSettingsResponse &res) {
   if (req.id().empty()) {
-    res.set_message("字段 id 不能为空");
+    res.set_message("字段id不能为空");
     return crow::status::BAD_REQUEST;
   }
   if (req.disk_threshold_percent() <= 0.0 ||
       req.disk_threshold_percent() > 1.0) {
-    res.set_message("disk_threshold_percent 取值范围应为 (0, 1]");
+    res.set_message("disk_threshold_percent取值范围应为 (0, 1]");
     return crow::status::BAD_REQUEST;
   }
 

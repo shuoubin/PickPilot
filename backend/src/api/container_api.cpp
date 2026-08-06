@@ -12,12 +12,14 @@ crow::status Server::CreateContainerHandler(const AuthContext &auth,
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
 
   auto result = connection->CreateContainer(req);
   if (!result) {
-    LOG(ERROR) << "创建容器失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Create container failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
@@ -33,12 +35,14 @@ crow::status Server::StartContainerHandler(const AuthContext &auth,
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
 
   auto result = connection->StartContainer(req);
   if (!result) {
-    LOG(ERROR) << "启动容器失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Start container failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
@@ -54,12 +58,14 @@ crow::status Server::StopContainerHandler(const AuthContext &auth,
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
 
   auto result = connection->StopContainer(req);
   if (!result) {
-    LOG(ERROR) << "停止容器失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Stop container failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
@@ -75,12 +81,14 @@ crow::status Server::RestartContainerHandler(const AuthContext &auth,
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
 
   auto result = connection->RestartContainer(req);
   if (!result) {
-    LOG(ERROR) << "重启容器失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Restart container failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());
@@ -96,12 +104,14 @@ crow::status Server::DeleteContainerHandler(const AuthContext &auth,
 
   const auto connection = tunnel_registry_->GetByVip(req.vip());
   if (!connection) {
+    res.set_message("agent未连接");
     return crow::status::NOT_FOUND;
   }
 
   auto result = connection->DeleteContainer(req);
   if (!result) {
-    LOG(ERROR) << "删除容器失败: agent 无响应";
+    res.set_message("agent无响应");
+    LOG(ERROR) << "Delete container failed: agent not responding";
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   res = std::move(*result->mutable_response());

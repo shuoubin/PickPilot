@@ -112,7 +112,7 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
     ParseWorkstationDocument(doc->view(), workstation_id, info);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "GetWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -136,7 +136,7 @@ bool MongodbHelper::ListContainer(std::string_view vip,
     return true;
   } catch (const std::exception &e) {
     response.clear_containers();
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "ListContainer failed: " << e.what();
     return false;
   }
 }
@@ -181,13 +181,13 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     auto result = cl_workstation_info.insert_one(to_insert.view());
     if (!result || result->result().inserted_count() == 0) {
       response.set_message("插入新工位失败");
-      LOG(ERROR) << "插入新工位失败:" << request.DebugString();
+      LOG(ERROR) << "Insert workstation failed: " << request.DebugString();
       return false;
     }
     response.set_id(workstation_id);
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "CreateWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -208,7 +208,7 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "DeleteWorkstation failed: " << e.what();
     return false;
   }
 }
@@ -224,7 +224,7 @@ int64_t MongodbHelper::CountContainersByWorkstationId(
         kvp(kKeyWorkstationContainer, make_document(kvp("$exists", true))));
     return cl_workstation_info.count_documents(filter.view());
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "CountContainersByWorkstationId failed: " << e.what();
     return -1;
   }
 }
@@ -253,7 +253,7 @@ bool MongodbHelper::DeleteContainer(const DeleteContainerRequest &request,
     auto doc = cl_workstation_info.find_one(filter.view());
     if (!doc) {
       response.set_message("容器不存在");
-      LOG(ERROR) << "工位不存在:" << request.DebugString();
+      LOG(ERROR) << "Container not found: " << request.DebugString();
       return false;
     }
     auto view = doc->view();
@@ -278,7 +278,7 @@ bool MongodbHelper::DeleteContainer(const DeleteContainerRequest &request,
     cl_workstation_info.update_one(filter.view(), unset_update.view());
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "DeleteContainer failed: " << e.what();
     return false;
   }
 }
@@ -300,7 +300,7 @@ bool MongodbHelper::UpsertWorkstationContainer(
     auto result = cl_workstation_info.update_one(filter.view(), update.view());
     return result && result->matched_count() > 0;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "更新工位容器信息失败: " << e.what();
+    LOG(ERROR) << "UpsertWorkstationContainer failed: " << e.what();
     return false;
   }
 }
@@ -316,7 +316,7 @@ bool MongodbHelper::DeleteWorkstationParameter(
         make_document(kvp(kKeyWorkstationId, workstation_id)).view());
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << e.what();
+    LOG(ERROR) << "DeleteWorkstationParameter failed: " << e.what();
     return false;
   }
 }
@@ -363,7 +363,7 @@ bool MongodbHelper::UpsertWorkstationParameter(
     }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "更新工位参数失败: " << e.what();
+    LOG(ERROR) << "UpsertWorkstationParameter failed: " << e.what();
     return false;
   }
 }

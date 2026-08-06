@@ -62,7 +62,7 @@ function RuntimeVipCards({ server }: { server: ServerInfo }) {
     if (runtimeVips.length > 0) {
       return (
         <Typography.Text type="warning">
-          存在未配置的运行时 VIP：{runtimeVips.join(", ")}
+          存在未配置的运行时VIP：{runtimeVips.join(", ")}
         </Typography.Text>
       );
     }

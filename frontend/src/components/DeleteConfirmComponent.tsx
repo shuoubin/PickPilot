@@ -1,15 +1,11 @@
 "use client";
 import React from "react";
 import type { PopconfirmProps } from "antd";
-import { Button, message, Popconfirm } from "antd";
+import { Button, Popconfirm } from "antd";
 
-const defaultConfirm: PopconfirmProps["onConfirm"] = () => {
-  message.success("Click on Yes");
-};
+const defaultConfirm: PopconfirmProps["onConfirm"] = () => {};
 
-const defaultCancel: PopconfirmProps["onCancel"] = () => {
-  message.error("Click on No");
-};
+const defaultCancel: PopconfirmProps["onCancel"] = () => {};
 
 type DeleteConfirmComponentProps = {
   confirm?: PopconfirmProps["onConfirm"] | null;

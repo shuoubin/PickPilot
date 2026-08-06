@@ -47,7 +47,7 @@ const PublishModelComponent: React.FC = () => {
   };
 
   const resultColumns: TableColumnsType<PublishModelAgentResult> = [
-    { title: "服务器 ID", dataIndex: "server_id", key: "s" },
+    { title: "服务器ID", dataIndex: "server_id", key: "s" },
     {
       title: "结果",
       key: "ok",

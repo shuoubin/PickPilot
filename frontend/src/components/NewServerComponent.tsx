@@ -131,7 +131,7 @@ const NewServerComponent: React.FC = () => {
         footer={
           mutation.isError ? (
             <Alert
-              message="Error"
+              message="操作失败"
               description={mutation.error.message}
               type="error"
               closable

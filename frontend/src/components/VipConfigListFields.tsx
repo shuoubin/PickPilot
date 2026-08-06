@@ -61,9 +61,9 @@ export default function VipConfigListFields({
               <Form.Item
                 {...restField}
                 name={[name, "virtual_ip"]}
-                label="虚拟 IP"
+                label="虚拟IP"
                 rules={[
-                  { required: true, message: "请输入虚拟 IP" },
+                  { required: true, message: "请输入虚拟IP" },
                   {
                     validator: async (_, value: string) => {
                       if (!value || isAllowedVipLastOctet(value)) {
@@ -96,7 +96,7 @@ export default function VipConfigListFields({
                 {...restField}
                 name={[name, "virtual_router_id"]}
                 label="VRID"
-                tooltip="VRRP 组 ID（1-255），同一二层网络内每条 VIP 需唯一"
+                tooltip="VRRP组ID（1-255），同一二层网络内每条VIP需唯一"
               >
                 <InputNumber min={1} max={255} style={{ width: "100%" }} />
               </Form.Item>
@@ -110,8 +110,8 @@ export default function VipConfigListFields({
               <Form.Item
                 {...restField}
                 name={[name, "auth_pass"]}
-                label="VRRP 密码"
-                rules={[{ required: true, message: "请输入 VRRP 密码" }]}
+                label="VRRP密码"
+                rules={[{ required: true, message: "请输入VRRP密码" }]}
               >
                 <Input.Password />
               </Form.Item>

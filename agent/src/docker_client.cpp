@@ -165,7 +165,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   if (res == CURLE_OK) {
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_status_code);
   } else {
-    LOG(ERROR) << curl_easy_strerror(res);
+    LOG(ERROR) << "Docker request failed: " << curl_easy_strerror(res);
   }
 
   // 清理
@@ -178,15 +178,10 @@ int DockerClient::PerformRequest(const std::string &endpoint,
     *response = response_data;
   }
 
-  LOG(INFO) << "endpoint:" << endpoint;
-  LOG(INFO) << "method:" << method;
-  LOG(INFO) << "post_data:" << post_data;
-  LOG(INFO) << "http_status_code:" << http_status_code;
-  LOG(INFO) << "response_data:"
-            << (response_data.length() > 20
-                    ? response_data.substr(0, 20) + "..."
-                    : response_data);
-
+  LOG(INFO) << method << ' ' << http_status_code << ' ' << endpoint;
+  if (!post_data.empty()) {
+    LOG(INFO) << "post_data: " << post_data;
+  }
   return http_status_code;
 }
 

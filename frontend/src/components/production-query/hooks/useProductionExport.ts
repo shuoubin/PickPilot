@@ -38,15 +38,15 @@ export function useProductionExport() {
 
   const validate = (selectedWorkstationIds: string[]): boolean => {
     if (selectedWorkstationIds.length === 0) {
-      message.warning("请先在下方表格勾选至少一个工位！");
+      message.warning("请先在下方表格勾选至少一个工位");
       return false;
     }
     if (!timeRange || !timeRange[0] || !timeRange[1]) {
-      message.warning("请选择有效的开始和结束日期！");
+      message.warning("请选择有效的开始和结束日期");
       return false;
     }
     if (timeRange[0].isAfter(timeRange[1])) {
-      message.warning("开始日期不能晚于结束日期！");
+      message.warning("开始日期不能晚于结束日期");
       return false;
     }
     return true;
@@ -169,7 +169,7 @@ export function useProductionExport() {
       );
 
       await exportProductionReportExcel(bundle, filename);
-      message.success("Excel 导出成功");
+      message.success("Excel导出成功");
     } catch (error) {
       console.error("导出失败:", error);
       message.error(

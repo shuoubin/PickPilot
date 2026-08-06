@@ -16,7 +16,7 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 export const useAuth = (): AuthContextValue => {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error("useAuth must be used within AuthProvider");
+    throw new Error("useAuth必须在AuthProvider内使用");
   }
   return context;
 };

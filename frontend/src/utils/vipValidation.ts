@@ -3,7 +3,7 @@ import { VipRole } from "../types/server";
 
 export const ALLOWED_VIP_LAST_OCTETS = [10, 11] as const;
 
-export const VIP_LAST_OCTET_RULE_MESSAGE = "虚拟 IP 末位仅允许 10 或 11";
+export const VIP_LAST_OCTET_RULE_MESSAGE = "虚拟IP末位仅允许10或11";
 
 export function getIpv4LastOctet(vip: string): number | null {
   const parts = vip.trim().split(".");
@@ -44,20 +44,20 @@ export function validateVipConfigs(
     (config) => config.role === VipRole.MASTER,
   );
   if (masterConfigs.length > 1) {
-    return "每台服务器最多只能配置 1 个 Master VIP";
+    return "每台服务器最多只能配置1个Master VIP";
   }
 
   const virtualIps = new Set<string>();
   const routerIds = new Set<number>();
   for (const config of activeConfigs) {
     if (!config.virtual_ip) {
-      return "虚拟 IP 不能为空";
+      return "虚拟IP不能为空";
     }
     if (!isAllowedVipLastOctet(config.virtual_ip)) {
       return VIP_LAST_OCTET_RULE_MESSAGE;
     }
     if (virtualIps.has(config.virtual_ip)) {
-      return `虚拟 IP 重复: ${config.virtual_ip}`;
+      return `虚拟IP重复: ${config.virtual_ip}`;
     }
     virtualIps.add(config.virtual_ip);
     if (config.virtual_router_id != null) {

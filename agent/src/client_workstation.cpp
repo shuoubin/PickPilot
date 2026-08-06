@@ -74,7 +74,7 @@ bool ParseJsonFromFile(std::string_view file_path,
                        std::vector<Parameter> &parameters) {
   std::ifstream file{std::string(file_path)};
   if (!file.is_open()) {
-    LOG(ERROR) << "无法打开文件: " << file_path;
+    LOG(ERROR) << "Failed to open file: " << file_path;
     return false;
   }
   std::stringstream buffer;
@@ -87,12 +87,12 @@ bool LoadWorkstationParameterConfig(std::vector<Parameter> &parameters) {
   std::vector<Parameter> tmp;
   bool result = true;
   if (!ParseJsonFromFile(kConfigMutableFile, tmp)) {
-    LOG(ERROR) << "解析可修改参数配置文件失败: " << kConfigMutableFile;
+    LOG(ERROR) << "ParseJsonFromFile failed: " << kConfigMutableFile;
     result = false;
   }
   parameters.insert(parameters.end(), tmp.begin(), tmp.end());
   if (!ParseJsonFromFile(kConfigImmutableFile, tmp)) {
-    LOG(ERROR) << "解析不可修改参数配置文件失败: " << kConfigImmutableFile;
+    LOG(ERROR) << "ParseJsonFromFile failed: " << kConfigImmutableFile;
     result = false;
   }
   parameters.insert(parameters.end(), tmp.begin(), tmp.end());
@@ -145,17 +145,20 @@ void TunnelClient::CreateWorkstation(ServerMessage &msg) {
   std::vector<Parameter> parameters;
   if (req.has_config_json() && !req.config_json().empty()) {
     if (!ParseJsonFromString(req.config_json(), parameters)) {
-      LOG(ERROR) << "解析上传的工位参数配置失败: " << workstation_id;
+      LOG(ERROR) << "Failed to parse uploaded workstation parameter config: "
+                 << workstation_id;
       LoadWorkstationParameterConfig(parameters);
     }
   } else if (!LoadWorkstationParameterConfig(parameters)) {
-    LOG(ERROR) << "加载工位参数配置失败: " << workstation_id;
+    LOG(ERROR) << "Failed to load workstation parameter config: "
+               << workstation_id;
   }
   ProcessWorkstationParameter(parameters, {{"workstation_id", workstation_id}},
                               req);
   if (!mongodb_helper_->UpsertWorkstationParameter(workstation_id,
                                                    parameters)) {
-    LOG(ERROR) << "初始化工位参数失败: " << workstation_id;
+    LOG(ERROR) << "Failed to initialize workstation parameters: "
+               << workstation_id;
   }
 
   res.set_code(crow::status::CREATED);
@@ -183,7 +186,7 @@ void TunnelClient::DeleteWorkstation(ServerMessage &msg) {
     return;
   }
   if (!mongodb_helper_->DeleteWorkstationParameter(req.id())) {
-    LOG(ERROR) << "删除工位参数失败: " << req.id();
+    LOG(ERROR) << "Failed to delete workstation parameters: " << req.id();
   }
   res.set_code(crow::status::NO_CONTENT);
   Send(reply);

@@ -69,7 +69,7 @@ void TunnelClient::ServerSleep(ServerMessage &msg) {
 
   if (!options_->keepalived_container_name.empty()) {
     if (!StopContainerByName(options_->keepalived_container_name)) {
-      error_message += "停止 keepalived 失败; ";
+      error_message += "停止keepalived失败; ";
     }
   }
 
@@ -101,7 +101,7 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
 
   if (!options_->keepalived_container_name.empty()) {
     if (!StartContainerByName(options_->keepalived_container_name)) {
-      error_message += "启动 keepalived 失败; ";
+      error_message += "启动keepalived失败; ";
     }
   }
 

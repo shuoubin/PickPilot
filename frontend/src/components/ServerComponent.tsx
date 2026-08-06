@@ -399,7 +399,7 @@ const ServerLists = ({
       ),
     },
     {
-      title: "CPU 使用率",
+      title: "CPU使用率",
       key: "cpu",
       render: (_: unknown, record: ServerWithWorkstations) => {
         const server = record.server;
@@ -495,7 +495,7 @@ const ServerLists = ({
             />
             <Popconfirm
               title="确认休眠"
-              description="将停止所有 necessi 工位容器并关闭 keepalived，VIP 可能漂移到备机。"
+              description="将停止所有necessi工位容器并关闭keepalived，VIP可能漂移到备机。"
               okText="休眠"
               cancelText="取消"
               disabled={!canSleep}
@@ -566,7 +566,7 @@ const ServerLists = ({
         footer={() =>
           mutation.isError ? (
             <Alert
-              message="Error"
+              message="操作失败"
               description={mutation.error.message}
               type="error"
               closable

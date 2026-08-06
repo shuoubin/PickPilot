@@ -19,7 +19,7 @@ export const MonitorContext = createContext<MonitorContextValue | null>(null);
 export const useMonitor = () => {
   const context = React.useContext(MonitorContext);
   if (context == null) {
-    throw new Error("useMonitor must be used within a MonitorProvider");
+    throw new Error("useMonitor必须在MonitorProvider内使用");
   }
   return context;
 };

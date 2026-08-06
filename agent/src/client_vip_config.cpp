@@ -65,7 +65,7 @@ void TunnelClient::DeployVipConfig(ServerMessage &msg) {
       StopContainerByName(options_->keepalived_container_name);
     }
     result.set_code(0);
-    result.set_message("VIP 配置已清除，keepalived 已停止");
+    result.set_message("VIP配置已清除，keepalived已停止");
     Send(reply);
     finalize_deploy();
     return;
@@ -74,20 +74,20 @@ void TunnelClient::DeployVipConfig(ServerMessage &msg) {
   const std::string conf = RenderKeepalivedConf(configs);
   if (conf.empty()) {
     result.set_code(1);
-    result.set_message("生成 keepalived.conf 失败");
+    result.set_message("生成keepalived.conf失败");
     Send(reply);
     return;
   }
   if (!WriteKeepalivedConfig(options_->keepalived_config_path, conf)) {
     result.set_code(1);
-    result.set_message("写入 keepalived.conf 失败");
+    result.set_message("写入keepalived.conf失败");
     Send(reply);
     return;
   }
 
   if (options_->keepalived_container_name.empty()) {
     result.set_code(2);
-    result.set_message("未配置 keepalived 容器名称");
+    result.set_message("未配置keepalived容器名称");
     Send(reply);
     return;
   }
@@ -100,14 +100,14 @@ void TunnelClient::DeployVipConfig(ServerMessage &msg) {
   if (!RestartContainerByName(options_->keepalived_container_name)) {
     if (!StartContainerByName(options_->keepalived_container_name)) {
       result.set_code(3);
-      result.set_message("重启 keepalived 容器失败");
+      result.set_message("重启keepalived容器失败");
       Send(reply);
       return;
     }
   }
 
   result.set_code(0);
-  result.set_message("VIP 配置已应用，keepalived 已重启");
+  result.set_message("VIP配置已应用，keepalived已重启");
   Send(reply);
   finalize_deploy();
 }
