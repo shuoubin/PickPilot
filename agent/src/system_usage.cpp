@@ -3,100 +3,19 @@
 #include <sys/statvfs.h>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <optional>
+#include <mutex>
 #include <sstream>
 #include <string>
-#include <thread>
 
 #include "absl/log/log.h"
 
 namespace greenseer {
 
-namespace {
-
-constexpr auto kCpuSampleInterval = std::chrono::seconds(2);
-
-struct CpuSample {
-  uint64_t idle_ticks = 0;
-  uint64_t total_ticks = 0;
-};
-
-double ClampUsage(double value) {
-  if (!std::isfinite(value)) {
-    return 0.0;
-  }
-  return std::clamp(value, 0.0, 1.0);
-}
-
-std::optional<CpuSample> ReadCpuSample() {
-  std::ifstream input("/proc/stat");
-  if (!input.is_open()) {
-    LOG(WARNING) << "Failed to open /proc/stat, fallback cpu usage=0";
-    return std::nullopt;
-  }
-
-  std::string cpu_label;
-  uint64_t user = 0;
-  uint64_t nice = 0;
-  uint64_t system = 0;
-  uint64_t idle = 0;
-  uint64_t iowait = 0;
-  uint64_t irq = 0;
-  uint64_t softirq = 0;
-  uint64_t steal = 0;
-  if (!(input >> cpu_label >> user >> nice >> system >> idle >> iowait >> irq >>
-        softirq >> steal) ||
-      cpu_label != "cpu") {
-    LOG(WARNING) << "Failed to parse /proc/stat, fallback cpu usage=0";
-    return std::nullopt;
-  }
-
-  const uint64_t idle_ticks = idle + iowait;
-  const uint64_t non_idle_ticks = user + nice + system + irq + softirq + steal;
-  return CpuSample{idle_ticks, idle_ticks + non_idle_ticks};
-}
-
-double CalculateCpuUsage(const CpuSample &first_sample,
-                         const CpuSample &second_sample) {
-  if (second_sample.total_ticks <= first_sample.total_ticks) {
-    return 0.0;
-  }
-
-  const uint64_t total_delta =
-      second_sample.total_ticks - first_sample.total_ticks;
-  const uint64_t idle_delta =
-      second_sample.idle_ticks >= first_sample.idle_ticks
-          ? second_sample.idle_ticks - first_sample.idle_ticks
-          : 0;
-  if (total_delta == 0 || idle_delta > total_delta) {
-    return 0.0;
-  }
-
-  return ClampUsage(static_cast<double>(total_delta - idle_delta) /
-                    static_cast<double>(total_delta));
-}
-
-std::atomic<double> &CpuUsageStorage() {
-  static std::atomic<double> usage{0.0};
-  return usage;
-}
-
-}  // namespace
-
-double ByteUsageStats::usage_ratio() const {
-  if (total_bytes == 0) {
-    return 0.0;
-  }
-  return ClampUsage(static_cast<double>(used_bytes) /
-                    static_cast<double>(total_bytes));
-}
-
-ByteUsageStats DiskUsageCollector::Collect(const char *path) {
+ByteUsageStats SystemUsageCollector::CollectDiskUsage(const char *path) {
   struct statvfs stat {};
   if (statvfs(path, &stat) != 0) {
     LOG(WARNING) << "Failed to stat filesystem usage for path: " << path;
@@ -111,7 +30,7 @@ ByteUsageStats DiskUsageCollector::Collect(const char *path) {
   return ByteUsageStats{total, used};
 }
 
-ByteUsageStats MemoryUsageCollector::Collect() {
+ByteUsageStats SystemUsageCollector::CollectMemoryUsage() {
   std::ifstream input("/proc/meminfo");
   if (!input.is_open()) {
     LOG(WARNING) << "Failed to open /proc/meminfo, fallback memory usage=0";
@@ -165,37 +84,77 @@ ByteUsageStats MemoryUsageCollector::Collect() {
   return ByteUsageStats{mem_total, used};
 }
 
-const CpuUsageCollector &CpuUsageCollector::GetInstance() {
-  static const CpuUsageCollector kCollector;
-  return kCollector;
-}
+double SystemUsageCollector::CollectCpuUsage() {
+  static constexpr auto kMinSampleInterval = std::chrono::seconds(1);
 
-CpuUsageCollector::CpuUsageCollector() {
-  CpuUsageStorage().store(0.0, std::memory_order_relaxed);
-  std::thread(&CpuUsageCollector::Run).detach();
-}
+  struct PrevUsage {
+    uint64_t idle_ticks{};
+    uint64_t total_ticks{};
+    double usage{};
+    std::chrono::steady_clock::time_point last_sample_time{};
+    std::mutex lock{};
+  };
 
-double CpuUsageCollector::GetLatestUsage() {
-  return CpuUsageStorage().load(std::memory_order_relaxed);
-}
+  static PrevUsage prev{};
+  const std::lock_guard lock(prev.lock);
 
-void CpuUsageCollector::Run() {
-  std::optional<CpuSample> previous_sample = ReadCpuSample();
-  while (true) {
-    std::this_thread::sleep_for(kCpuSampleInterval);
-
-    const auto current_sample = ReadCpuSample();
-    if (!current_sample.has_value()) {
-      continue;
-    }
-    if (previous_sample.has_value() &&
-        current_sample->total_ticks > previous_sample->total_ticks) {
-      CpuUsageStorage().store(
-          CalculateCpuUsage(*previous_sample, *current_sample),
-          std::memory_order_relaxed);
-    }
-    previous_sample = current_sample;
+  const auto now = std::chrono::steady_clock::now();
+  if (prev.last_sample_time.time_since_epoch().count() > 0 &&
+      now - prev.last_sample_time < kMinSampleInterval) {
+    return prev.usage;
   }
+  prev.last_sample_time = now;
+
+  std::ifstream input("/proc/stat");
+  if (!input.is_open()) {
+    LOG(WARNING) << "Failed to open /proc/stat, fallback cpu usage=0";
+    prev.usage = 0.0;
+    return 0.0;
+  }
+
+  std::string cpu_label;
+  uint64_t user = 0;
+  uint64_t nice = 0;
+  uint64_t system = 0;
+  uint64_t idle = 0;
+  uint64_t iowait = 0;
+  uint64_t irq = 0;
+  uint64_t softirq = 0;
+  uint64_t steal = 0;
+  if (!(input >> cpu_label >> user >> nice >> system >> idle >> iowait >> irq >>
+        softirq >> steal) ||
+      cpu_label != "cpu") {
+    LOG(WARNING) << "Failed to parse /proc/stat, fallback cpu usage=0";
+    prev.usage = 0.0;
+    return 0.0;
+  }
+
+  const uint64_t idle_ticks = idle + iowait;
+  const uint64_t non_idle_ticks = user + nice + system + irq + softirq + steal;
+  const uint64_t total_ticks = idle_ticks + non_idle_ticks;
+
+  double usage = 0.0;
+  if (prev.total_ticks > 0 && total_ticks > prev.total_ticks) {
+    const uint64_t total_delta = total_ticks - prev.total_ticks;
+    const uint64_t idle_delta =
+        idle_ticks >= prev.idle_ticks ? idle_ticks - prev.idle_ticks : 0;
+    if (total_delta > 0 && idle_delta <= total_delta) {
+      usage = std::clamp(static_cast<double>(total_delta - idle_delta) /
+                             static_cast<double>(total_delta),
+                         0.0, 1.0);
+    }
+  }
+
+  prev.idle_ticks = idle_ticks;
+  prev.total_ticks = total_ticks;
+  prev.usage = usage;
+  return usage;
+}
+
+double ByteUsageStats::usage_ratio() const {
+  return std::clamp(
+      static_cast<double>(used_bytes) / static_cast<double>(total_bytes), 0.0,
+      1.0);
 }
 
 }  // namespace greenseer

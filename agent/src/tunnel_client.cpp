@@ -55,7 +55,6 @@ TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
   data_cleaner_ = std::make_unique<DataCleaner>(
       options_->necessi_data_path, options_->disk_threshold,
       std::chrono::seconds(options_->disk_check_interval));
-  data_cleaner_->StartMonitoring();
 
   if (!options_->mongodb_uri.empty()) {
     mongodb_helper_ = std::make_unique<MongodbHelper>(options_->mongodb_uri);
@@ -89,7 +88,7 @@ TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
       },
       std::chrono::seconds(options_->resource_report_interval_seconds));
 
-  CpuUsageCollector::GetInstance();
+  SystemUsageCollector::CollectCpuUsage();
 
   container_executor_.Start([](std::function<void()> task) { task(); });
 }
@@ -313,17 +312,15 @@ void TunnelClient::Disconnect() {
 }
 
 void TunnelClient::QueryServerResourceUsage(ServerResourceReportRequest &msg) {
-  const DiskUsageCollector disk_usage_collector;
-  const ByteUsageStats disk = greenseer::DiskUsageCollector::Collect();
+  const ByteUsageStats disk = SystemUsageCollector::CollectDiskUsage();
   msg.set_disk_total_bytes(disk.total_bytes);
   msg.set_disk_used_bytes(disk.used_bytes);
 
-  msg.set_cpu_usage_percent(CpuUsageCollector::GetLatestUsage());
-
-  const MemoryUsageCollector memory_usage_collector;
-  const ByteUsageStats memory = greenseer::MemoryUsageCollector::Collect();
+  const ByteUsageStats memory = SystemUsageCollector::CollectMemoryUsage();
   msg.set_memory_total_bytes(memory.total_bytes);
   msg.set_memory_used_bytes(memory.used_bytes);
+
+  msg.set_cpu_usage_percent(SystemUsageCollector::CollectCpuUsage());
 }
 
 void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {

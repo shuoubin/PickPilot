@@ -11,25 +11,11 @@ struct ByteUsageStats {
   double usage_ratio() const;
 };
 
-class DiskUsageCollector {
+class SystemUsageCollector {
  public:
-  static ByteUsageStats Collect(const char *path = "/");
-};
-
-class MemoryUsageCollector {
- public:
-  static ByteUsageStats Collect();
-};
-
-class CpuUsageCollector {
- public:
-  static const CpuUsageCollector &GetInstance();
-
-  static double GetLatestUsage();
-
- private:
-  CpuUsageCollector();
-  static void Run();
+  static ByteUsageStats CollectDiskUsage(const char *path = "/");
+  static ByteUsageStats CollectMemoryUsage();
+  static double CollectCpuUsage();
 };
 
 }  // namespace greenseer

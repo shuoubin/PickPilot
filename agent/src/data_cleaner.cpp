@@ -1,7 +1,5 @@
 #include "data_cleaner.hpp"
 
-#include <sys/statvfs.h>
-
 #include <cctype>
 #include <chrono>
 #include <set>
@@ -10,6 +8,7 @@
 #include <vector>
 
 #include "absl/log/log.h"
+#include "system_usage.hpp"
 
 namespace greenseer {
 
@@ -27,7 +26,10 @@ DataCleaner::DataCleaner(fs::path data_path, double threshold,
                           ? check_interval
                           : kDefaultCheckInterval),
       threshold_(threshold > 0.0 && threshold <= 1.0 ? threshold
-                                                     : kDefaultThreshold) {
+                                                     : kDefaultThreshold),
+      timer_thread_([this] { MonitorLoop(); },
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        check_interval_)) {
   auto canonical_path = std::filesystem::weakly_canonical(data_root_);
   static constexpr std::array kForbiddenPaths = {
       "/",     "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/proc",
@@ -48,8 +50,6 @@ DataCleaner::DataCleaner(fs::path data_path, double threshold,
   }
 }
 
-DataCleaner::~DataCleaner() { StopMonitoring(); }
-
 CleanupResult DataCleaner::CleanOnAlarm() {
   CleanupResult total_result;
 
@@ -60,7 +60,7 @@ CleanupResult DataCleaner::CleanOnAlarm() {
     return total_result;
   }
 
-  while (GetDiskUsage() >= threshold_) {
+  while (SystemUsageCollector::CollectDiskUsage().usage_ratio() >= threshold_) {
     const auto sorted_dates = CollectSortedDates();
     if (sorted_dates.empty()) {
       LOG(WARNING) << "Disk is still in alarm but no date directory can be "
@@ -90,59 +90,14 @@ CleanupResult DataCleaner::CleanOnAlarm() {
   return total_result;
 }
 
-void DataCleaner::StartMonitoring() {
-  const std::lock_guard monitor_lock(monitor_mutex_);
-  if (monitor_thread_.joinable()) {
-    return;
-  }
-  stop_requested_.store(false);
-  monitor_thread_ = std::thread(&DataCleaner::MonitorLoop, this);
-  LOG(INFO) << "Started disk cleanup monitor, interval="
-            << check_interval_.count() << "s, threshold=" << threshold_;
-}
-
-void DataCleaner::StopMonitoring() {
-  {
-    const std::lock_guard monitor_lock(monitor_mutex_);
-    if (!monitor_thread_.joinable()) {
-      return;
-    }
-    stop_requested_.store(true);
-  }
-  monitor_cv_.notify_all();
-  monitor_thread_.join();
-  LOG(INFO) << "Stopped disk cleanup monitor";
-}
-
 void DataCleaner::MonitorLoop() {
-  while (!stop_requested_.load()) {
-    const double usage = GetDiskUsage();
-    if (usage >= threshold_) {
-      LOG(INFO) << "Disk usage reached threshold, usage=" << usage
-                << ", threshold=" << threshold_
-                << ", start cleanup in monitor loop";
-      CleanOnAlarm();
-    }
-
-    std::unique_lock wait_lock(monitor_mutex_);
-    monitor_cv_.wait_for(wait_lock, check_interval_,
-                         [this] { return stop_requested_.load(); });
+  const double usage = SystemUsageCollector::CollectDiskUsage().usage_ratio();
+  if (usage >= threshold_) {
+    LOG(INFO) << "Disk usage reached threshold, usage=" << usage
+              << ", threshold=" << threshold_
+              << ", start cleanup in monitor loop";
+    CleanOnAlarm();
   }
-}
-
-double DataCleaner::GetDiskUsage() {
-  struct statvfs stat {};
-  if (statvfs("/", &stat) != 0) {
-    LOG(WARNING) << "statvfs(/) failed, fallback disk usage=0";
-    return 0.0;
-  }
-  const uint64_t total = stat.f_blocks * stat.f_frsize;
-  if (total == 0) {
-    return 0.0;
-  }
-  const uint64_t available = stat.f_bavail * stat.f_frsize;
-  const uint64_t used = total - available;
-  return static_cast<double>(used) / static_cast<double>(total);
 }
 
 bool DataCleaner::IsDateDirectoryName(std::string_view value) {
