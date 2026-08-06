@@ -21,24 +21,28 @@ bool TunnelRegistry::UpdateConnection(
       existing_conn = existing->second.lock();
     }
   }
+  bool update_ip = false;
   if (existing_conn && existing_conn->IsAlive(offline_threshold_)) {
     LOG(WARNING) << "tunnel connection for ip = " << host_ip << " is alive";
-    return false;
+  } else {
+    // 更新IP连接映射
+    const std::lock_guard lock(lock_);
+    ip_to_connection_[host_ip] = connection;
+    update_ip = true;
+    LOG(INFO) << "Updated tunnel connection for ip = " << host_ip;
   }
-
-  // 更新IP和VIP的连接映射。先清理该连接的旧VIP条目（防止VIP变更后残留），
-  // 再写入当前上报的VIP。同时清理已过期的weak_ptr。
-  const std::lock_guard lock(lock_);
-  ip_to_connection_[host_ip] = connection;
-  LOG(INFO) << "Updated tunnel connection for ip = " << host_ip;
-  for (const auto &vip : vips) {
-    if (!vip.empty()) {
-      vip_to_connection_[vip] = connection;
-      LOG(INFO) << "Updated tunnel connection for vip = " << vip << " by "
-                << host_ip;
+  {
+    // 更新VIP的连接映射
+    const std::lock_guard lock(lock_);
+    for (const auto &vip : vips) {
+      if (!vip.empty()) {
+        vip_to_connection_[vip] = connection;
+        LOG(INFO) << "Updated tunnel connection for vip = " << vip << " by "
+                  << host_ip;
+      }
     }
   }
-  return true;
+  return update_ip;
 }
 
 void TunnelRegistry::Unregister(std::shared_ptr<TunnelConnection> connection) {
