@@ -47,6 +47,9 @@ void ExitHandler(int signal) {
 }
 
 int main(int argc, char **argv) {
+  setenv("TZ", "Asia/Shanghai", 1);
+  tzset();
+
   // 优雅退出
   signal(SIGINT, ExitHandler);
   signal(SIGTERM, ExitHandler);

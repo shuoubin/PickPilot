@@ -12,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # 安装 libcurl4 依赖
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    tzdata \
     libcurl4 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
