@@ -100,8 +100,8 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
   int started = 0;
 
   if (!options_->keepalived_container_name.empty()) {
-    if (!StartContainerByName(options_->keepalived_container_name)) {
-      error_message += "启动keepalived失败; ";
+    if (!RestartContainerByName(options_->keepalived_container_name)) {
+      error_message += "重启keepalived失败; ";
     }
   }
 
@@ -120,13 +120,14 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
     return;
   }
 
-  const auto to_start = CollectNecessiNames(*containers, IsStoppedLike);
-  const auto start_result = RunContainerOps(
-      to_start,
-      [](const std::string &name) { return StartContainerByName(name); },
-      "启动容器失败: ");
-  started = start_result.success_count;
-  error_message += start_result.errors;
+  const auto to_restart =
+      CollectNecessiNames(*containers, [](ContainerState) { return true; });
+  const auto restart_result = RunContainerOps(
+      to_restart,
+      [](const std::string &name) { return RestartContainerByName(name); },
+      "重启容器失败: ");
+  started = restart_result.success_count;
+  error_message += restart_result.errors;
 
   RemoveSleepingMarker(options_->host_sleeping_marker_path);
   timer_health_->Wake();
