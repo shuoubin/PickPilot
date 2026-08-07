@@ -1,10 +1,4 @@
 #pragma once
-#include <chrono>
-#include <condition_variable>
-#include <functional>
-#include <mutex>
-#include <thread>
-#include <utility>
 
 namespace greenseer {
 

@@ -1,14 +1,5 @@
 #pragma once
-
-#include <cstdint>
-#include <string>
-#include <vector>
-
-#include "agent.pb.h"
-#include "mongocxx/pool.hpp"
-#include "mongocxx/uri.hpp"
 #include "parameter.hpp"
-#include "workstation.pb.h"
 
 namespace greenseer {
 

@@ -1,13 +1,4 @@
 #pragma once
-#include <curl/curl.h>
-
-#include <iostream>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <thread>
-
-#include "agent.pb.h"
 
 namespace greenseer {
 

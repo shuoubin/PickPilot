@@ -1,10 +1,4 @@
 #pragma once
-#include <future>
-#include <mutex>
-#include <stdexcept>
-#include <unordered_map>
-
-#include "agent.grpc.pb.h"
 
 namespace greenseer {
 

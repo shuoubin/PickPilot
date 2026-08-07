@@ -1,6 +1,5 @@
 #include "docker_container_util.hpp"
 
-#include "crow.h"
 #include "docker_client.hpp"
 #include "docker_name_util.hpp"
 

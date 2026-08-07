@@ -1,18 +1,5 @@
 #include "system_usage.hpp"
 
-#include <sys/statvfs.h>
-
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cstdint>
-#include <fstream>
-#include <mutex>
-#include <sstream>
-#include <string>
-
-#include "absl/log/log.h"
-
 namespace greenseer {
 
 ByteUsageStats SystemUsageCollector::CollectDiskUsage(const char *path) {

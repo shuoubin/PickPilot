@@ -1,15 +1,4 @@
 #pragma once
-#include <optional>
-#include <string>
-#include <string_view>
-
-#include "grab_data_detail.pb.h"
-#include "mongocxx/pool.hpp"
-#include "mongocxx/uri.hpp"
-#include "server.pb.h"
-#include "site.pb.h"
-#include "user.pb.h"
-#include "workstation.pb.h"
 
 namespace greenseer {
 

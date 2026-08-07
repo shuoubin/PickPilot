@@ -1,11 +1,3 @@
-#include <algorithm>
-#include <cctype>
-#include <cmath>
-#include <string>
-#include <unordered_set>
-#include <vector>
-
-#include "absl/log/log.h"
 #include "server.hpp"
 
 namespace greenseer {

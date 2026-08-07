@@ -1,10 +1,5 @@
 #include "vip_state.hpp"
 
-#include <filesystem>
-#include <fstream>
-
-#include "absl/log/log.h"
-
 namespace greenseer {
 
 namespace {

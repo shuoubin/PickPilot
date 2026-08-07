@@ -1,9 +1,5 @@
 #include "tunnel_registry.hpp"
 
-#include <cmath>
-
-#include "absl/log/log.h"
-
 namespace greenseer {
 
 TunnelRegistry::TunnelRegistry(int agent_offline_seconds)

@@ -1,7 +1,5 @@
 #include "server.hpp"
 
-#include "absl/log/log.h"
-
 using google::protobuf::util::MessageToJsonString;
 
 namespace greenseer {

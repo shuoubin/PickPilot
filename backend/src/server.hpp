@@ -1,31 +1,9 @@
 #pragma once
-#include <atomic>
-#include <chrono>
-#include <cstdint>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <string_view>
-
-#include "agent.pb.h"
-#include "bsoncxx/builder/basic/document.hpp"
-#include "bsoncxx/json.hpp"
-#include "container.pb.h"
-#include "crow.h"
-#include "google/protobuf/util/json_util.h"
-#include "grpcpp/grpcpp.h"
 #include "helper/auth_context.hpp"
 #include "helper/auth_helper.hpp"
 #include "helper/mongodb_helper.hpp"
-#include "model.pb.h"
-#include "mongocxx/pool.hpp"
-#include "server.pb.h"
-#include "site.pb.h"
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
-#include "user.pb.h"
-#include "workstation.pb.h"
 
 namespace greenseer {
 

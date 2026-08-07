@@ -1,8 +1,4 @@
 #pragma once
-
-#include <fstream>
-
-#include "agent.grpc.pb.h"
 #include "pending_manager.hpp"
 
 namespace greenseer {

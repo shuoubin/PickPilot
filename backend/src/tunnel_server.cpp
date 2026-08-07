@@ -1,9 +1,5 @@
 #include "tunnel_server.hpp"
 
-#include <vector>
-
-#include "absl/log/log.h"
-#include "absl/strings/str_format.h"
 #include "tunnel_connection.hpp"
 #include "tunnel_health_util.hpp"
 #include "tunnel_message_util.hpp"

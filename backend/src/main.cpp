@@ -1,16 +1,4 @@
-#include <csignal>
-#include <iostream>
-
-#include "absl/flags/flag.h"
-#include "absl/flags/parse.h"
-#include "absl/log/globals.h"
-#include "absl/log/initialize.h"
-#include "absl/log/log.h"
 #include "flags.hpp"
-#include "grpcpp/grpcpp.h"
-#include "mongocxx/instance.hpp"
-#include "mongocxx/pool.hpp"
-#include "mongocxx/uri.hpp"
 #include "server.hpp"
 #include "tunnel_server.hpp"
 

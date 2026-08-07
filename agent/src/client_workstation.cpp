@@ -1,8 +1,3 @@
-#include "absl/log/log.h"
-#include "bsoncxx/array/view.hpp"
-#include "bsoncxx/document/view.hpp"
-#include "bsoncxx/json.hpp"
-#include "bsoncxx/types.hpp"
 #include "docker_container_util.hpp"
 #include "necessi_container_name.hpp"
 #include "tunnel_client.hpp"

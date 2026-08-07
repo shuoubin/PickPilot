@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string>
-
 namespace greenseer {
 
 inline std::string NormalizeDockerName(const std::string &name) {

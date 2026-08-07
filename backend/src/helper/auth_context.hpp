@@ -1,10 +1,5 @@
 #pragma once
 
-#include <optional>
-#include <string>
-
-#include "user.pb.h"
-
 namespace greenseer {
 
 struct AuthContext {

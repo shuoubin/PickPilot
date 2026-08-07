@@ -1,4 +1,3 @@
-#include "absl/log/log.h"
 #include "server.hpp"
 
 namespace greenseer {

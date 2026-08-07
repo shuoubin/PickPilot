@@ -1,15 +1,5 @@
 #include "tunnel_client.hpp"
 
-#include <grpcpp/grpcpp.h>
-
-#include <algorithm>
-#include <condition_variable>
-#include <filesystem>
-#include <fstream>
-#include <unordered_map>
-
-#include "absl/log/log.h"
-#include "absl/strings/str_format.h"
 #include "docker_container_util.hpp"
 #include "necessi_container_name.hpp"
 #include "system_usage.hpp"

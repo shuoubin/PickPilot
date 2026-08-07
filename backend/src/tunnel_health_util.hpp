@@ -1,10 +1,5 @@
 #pragma once
 
-#include <string>
-#include <vector>
-
-#include "agent.pb.h"
-
 namespace greenseer {
 
 inline std::vector<std::string> CollectHealthVips(

@@ -1,16 +1,5 @@
 #pragma once
-
-#include <chrono>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
-
 #include "helper/mongodb_helper.hpp"
-#include "server.pb.h"
 #include "tunnel_connection.hpp"
 
 namespace greenseer {

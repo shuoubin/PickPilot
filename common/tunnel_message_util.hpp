@@ -1,7 +1,5 @@
 #pragma once
 
-#include "agent.grpc.pb.h"
-
 namespace greenseer {
 
 enum class TunnelMessageKind {

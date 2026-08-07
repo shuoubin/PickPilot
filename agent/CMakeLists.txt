@@ -45,3 +45,5 @@ target_link_libraries(AgentNode PRIVATE
 target_compile_options(AgentNode PRIVATE
     ${LIBMONGOCXX_CFLAGS_OTHER}
 )
+
+target_precompile_headers(AgentNode PRIVATE src/pch.hpp)

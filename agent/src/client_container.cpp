@@ -1,4 +1,3 @@
-#include "absl/log/log.h"
 #include "docker_container_util.hpp"
 #include "necessi_container_name.hpp"
 #include "tunnel_client.hpp"

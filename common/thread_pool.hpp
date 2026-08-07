@@ -1,12 +1,4 @@
 #pragma once
-#include <algorithm>
-#include <condition_variable>
-#include <deque>
-#include <functional>
-#include <mutex>
-#include <thread>
-#include <utility>
-#include <vector>
 
 namespace greenseer {
 

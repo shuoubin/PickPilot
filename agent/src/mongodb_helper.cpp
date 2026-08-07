@@ -1,7 +1,5 @@
 #include "mongodb_helper.hpp"
 
-#include "absl/log/log.h"
-#include "mongocxx/model/update_one.hpp"
 #include "timestamp.hpp"
 
 using bsoncxx::builder::basic::array;

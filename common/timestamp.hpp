@@ -1,10 +1,5 @@
 #pragma once
 
-#include <chrono>
-#include <iomanip>
-#include <sstream>
-#include <string>
-
 namespace greenseer {
 
 inline std::string GetCurrentTimeString() {

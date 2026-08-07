@@ -1,22 +1,5 @@
-#include <pthread.h>
-
-#include <array>
-#include <atomic>
-#include <chrono>
-#include <csignal>
-#include <filesystem>
-#include <memory>
-#include <string>
-#include <thread>
-
-#include "absl/flags/flag.h"
-#include "absl/flags/parse.h"
-#include "absl/log/globals.h"
-#include "absl/log/initialize.h"
-#include "absl/log/log.h"
 #include "data_cleaner.hpp"
 #include "flags.hpp"
-#include "mongocxx/instance.hpp"
 #include "tunnel_client.hpp"
 
 ABSL_FLAG(std::string, backend_host, "127.0.0.1", "Backend tunnel server host");

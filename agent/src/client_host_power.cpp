@@ -1,10 +1,3 @@
-#include <cerrno>
-#include <fstream>
-#include <functional>
-#include <string>
-#include <vector>
-
-#include "absl/log/log.h"
 #include "docker_container_util.hpp"
 #include "tunnel_client.hpp"
 #include "vip_state.hpp"

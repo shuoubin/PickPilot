@@ -1,13 +1,5 @@
 #pragma once
 
-#include <functional>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
-
-#include "agent.pb.h"
-
 namespace greenseer {
 
 using NecessiContainer = std::pair<std::string, ContainerState>;

@@ -1,10 +1,5 @@
 #include "tunnel_connection.hpp"
 
-#include <utility>
-#include <vector>
-
-#include "absl/log/log.h"
-#include "crow.h"
 #include "tunnel_health_util.hpp"
 #include "tunnel_server.hpp"
 

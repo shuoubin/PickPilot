@@ -55,3 +55,5 @@ target_link_libraries(RobotManager PRIVATE
 target_compile_options(RobotManager PRIVATE
     ${LIBMONGOCXX_CFLAGS_OTHER}
 )
+
+target_precompile_headers(RobotManager PRIVATE src/pch.hpp)

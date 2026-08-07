@@ -1,7 +1,4 @@
 #pragma once
-#include <curl/curl.h>
-
-#include <memory>
 
 namespace greenseer {
 namespace detail {

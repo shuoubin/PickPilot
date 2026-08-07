@@ -1,9 +1,5 @@
 #include "docker_client.hpp"
 
-#include "absl/log/log.h"
-#include "crow.h"
-#include "google/protobuf/util/json_util.h"
-
 namespace greenseer {
 
 // 静态成员定义

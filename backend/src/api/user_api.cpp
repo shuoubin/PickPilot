@@ -1,6 +1,3 @@
-#include <cstdlib>
-
-#include "absl/log/log.h"
 #include "helper/auth_helper.hpp"
 #include "server.hpp"
 

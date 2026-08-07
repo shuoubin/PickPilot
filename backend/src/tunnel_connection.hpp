@@ -1,20 +1,5 @@
 #pragma once
-
-#include <atomic>
-#include <chrono>
-#include <cstdint>
-#include <fstream>
-#include <functional>
-#include <memory>
-#include <shared_mutex>
-#include <string>
-#include <unordered_map>
-
-#include "agent.grpc.pb.h"
-#include "container.grpc.pb.h"
-#include "grpcpp/grpcpp.h"
 #include "pending_manager.hpp"
-#include "thread_pool.hpp"
 #include "tunnel_message_util.hpp"
 
 namespace greenseer {

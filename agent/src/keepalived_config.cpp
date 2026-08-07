@@ -1,7 +1,5 @@
 #include "keepalived_config.hpp"
 
-#include "absl/strings/str_format.h"
-
 namespace greenseer {
 
 namespace {

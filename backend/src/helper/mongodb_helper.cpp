@@ -1,14 +1,5 @@
 #include "mongodb_helper.hpp"
 
-#include <chrono>
-#include <optional>
-#include <string_view>
-
-#include "absl/log/log.h"
-#include "container.pb.h"
-#include "mongocxx/options/find.hpp"
-#include "mongocxx/options/index.hpp"
-#include "mongocxx/pipeline.hpp"
 #include "timestamp.hpp"
 
 using bsoncxx::builder::basic::array;
