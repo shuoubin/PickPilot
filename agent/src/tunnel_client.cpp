@@ -334,6 +334,7 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
   } else {
     msg.set_status(ServerState::SERVER_STATE_ONLINE);
   }
+  msg.set_version(GREENSSER_VERSION);
 
   const auto vips = ResolveVips();
   for (const auto &vip : vips) {

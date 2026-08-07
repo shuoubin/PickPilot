@@ -3,6 +3,9 @@ import type { ServerInfo } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
 
 export interface MonitorContextValue {
+  // 版本信息
+  version?: string;
+
   // 服务器数据
   servers: ServerInfo[];
   isServerPending: boolean;

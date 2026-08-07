@@ -18,6 +18,7 @@ import {
 } from "antd";
 import { Footer } from "antd/es/layout/layout";
 import { useAuth } from "../context/AuthContext";
+import { useMonitor } from "../context/MonitorContext";
 import { roleLabel } from "../types/user";
 
 const { Header, Sider, Content } = Layout;
@@ -26,6 +27,7 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { user, isAdmin, logout } = useAuth();
+  const { version } = useMonitor();
   const [current, setCurrent] = useState("1");
   const [collapsed, setCollapsed] = useState(false);
   const {
@@ -122,7 +124,8 @@ const LayoutComponent: React.FC<{ children: React.ReactNode }> = ({
           {children}
         </Content>
         <Footer style={{ textAlign: "center" }}>
-          Greenseer © 2025-2026 Created by Shanghai Yincheng Team
+          Greenseer {version ? `${version}` : ""} © 2025-2026 Created by
+          Shanghai Yincheng Team
         </Footer>
       </Layout>
     </Layout>

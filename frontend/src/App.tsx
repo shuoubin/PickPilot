@@ -17,11 +17,11 @@ const AppContent = () => {
   }
 
   return (
-    <LayoutComponent>
-      <MonitorProvider>
+    <MonitorProvider>
+      <LayoutComponent>
         <CollapseComponent />
-      </MonitorProvider>
-    </LayoutComponent>
+      </LayoutComponent>
+    </MonitorProvider>
   );
 };
 

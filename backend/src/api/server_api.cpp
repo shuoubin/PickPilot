@@ -12,6 +12,8 @@ namespace greenseer {
 
 crow::status Server::ListServerHandler(const AuthContext &auth,
                                        GetServerResponse &res) {
+  res.set_version(GREENSSER_VERSION);
+
   if (!mongodb_helper_->ListServers(res, SiteFilterFor(auth))) {
     return crow::status::BAD_REQUEST;
   }
@@ -28,6 +30,7 @@ crow::status Server::ListServerHandler(const AuthContext &auth,
     const auto resource_info = connection->CurrentResourceUsage();
 
     server->set_status(health_info.status());
+    server->set_agent_version(health_info.version());
     server->set_disk_total_bytes(resource_info.disk_total_bytes());
     server->set_disk_used_bytes(resource_info.disk_used_bytes());
     double usage_percent = 0.0;

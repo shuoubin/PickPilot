@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(RobotManager C CXX)
 
+set(GREENSSER_VERSION "dev" CACHE STRING "Greenseer version string")
+add_compile_definitions(GREENSSER_VERSION="${GREENSSER_VERSION}")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # 设置生成 compile_commands.json

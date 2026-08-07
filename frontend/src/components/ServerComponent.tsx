@@ -392,6 +392,13 @@ const ServerLists = ({
       ),
     },
     {
+      title: "Agent版本",
+      key: "agent_version",
+      width: 100,
+      render: (_: unknown, record: ServerWithWorkstations) =>
+        record.server.agent_version || "-",
+    },
+    {
       title: "CPU使用率",
       key: "cpu",
       render: (_: unknown, record: ServerWithWorkstations) => {

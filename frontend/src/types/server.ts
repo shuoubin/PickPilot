@@ -55,10 +55,12 @@ export interface ServerInfo {
   memory_used_bytes?: string;
   vip_configs?: VipConfig[];
   vips?: string[];
+  agent_version?: string;
 }
 
 export interface GetServerResponse {
   servers: ServerInfo[];
+  version?: string;
 }
 
 export interface CreateServerRequest {

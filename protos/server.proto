@@ -43,10 +43,12 @@ message ServerInfo {
   string site_name = 15;
   repeated VipConfig vip_configs = 16;
   repeated string vips = 18;
+  optional string agent_version = 19;
 }
 
 message GetServerResponse {
   repeated ServerInfo servers = 1;
+  string version = 2;
 }
 
 message CreateServerRequest {

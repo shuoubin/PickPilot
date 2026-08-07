@@ -72,6 +72,8 @@ export const MonitorProvider: React.FC<{ children: React.ReactNode }> = ({
       .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
 
     return {
+      version: serverData?.version,
+
       servers,
       isServerPending,
       serverError: serverError ?? null,

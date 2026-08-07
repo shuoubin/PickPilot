@@ -11,6 +11,7 @@ message HealthCheckRequest {
   ServerState status = 1;
   string ip = 2;
   repeated string vips = 3;
+  string version = 4;
 }
 
 message ServerResourceReportRequest {

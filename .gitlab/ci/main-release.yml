@@ -15,7 +15,7 @@ main-build:
     TRUNK_CACHE: $CI_PROJECT_DIR/.trunk_cache
     TRUNK_TELEMETRY: "OFF"
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGREENSSER_VERSION="${CI_COMMIT_TAG#v:-dev}"
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build
