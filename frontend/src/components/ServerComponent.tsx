@@ -35,6 +35,7 @@ import {
 import { SERVER_DATA_QUERY_KEY } from "../queries/serverDataQuery";
 import { useMonitor } from "../context/MonitorContext";
 import { ContainerStatus, hasContainer } from "../types/container";
+import { extractVersionFromContainerName } from "../utils/necessiContainerName";
 import {
   groupWorkstationsByServer,
   type ServerWithWorkstations,
@@ -70,7 +71,7 @@ const ServerComponent: React.FC = () => {
         return {
           ...w,
           container,
-          imageVersion: container?.image ?? "",
+          imageVersion: extractVersionFromContainerName(container?.name),
           status: container?.status ?? ContainerStatus.UNSPECIFIED,
         };
       }),

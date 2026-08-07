@@ -6,7 +6,6 @@
 
 #include "../../common/parameter.hpp"
 #include "agent.pb.h"
-#include "container.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
 #include "workstation.pb.h"
@@ -24,17 +23,8 @@ class MongodbHelper {
   bool DeleteWorkstation(const DeleteWorkstationRequest &request,
                          DeleteWorkstationResponse &response);
 
-  int64_t CountContainersByWorkstationId(const std::string &workstation_id);
-
-  bool ListContainer(std::string_view vip,
-                     ContainerStateReportRequest &response);
-  bool CreateContainer(const CreateContainerRequest &request,
-                       CreateContainerResponse &response);
-  bool DeleteContainer(const DeleteContainerRequest &request,
-                       DeleteContainerResponse &response);
-  bool UpsertWorkstationContainer(
-      const std::string &workstation_id,
-      const WorkstationContainerInfo &container_info);
+  bool ListWorkstationNamesByVip(std::string_view vip,
+                                 std::vector<std::string> &workstation_names);
 
   bool DeleteWorkstationParameter(const std::string &workstation_id);
   bool UpsertWorkstationParameter(const std::string &workstation_id,

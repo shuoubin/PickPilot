@@ -26,12 +26,8 @@ constexpr std::string_view kKeyWorkstationSiteId = "site_id";
 constexpr std::string_view kKeyWorkstationSiteName = "site_name";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
-constexpr std::string_view kKeyWorkstationContainer = "container";
 constexpr std::string_view kKeyWorkstationProductionCode = "production_code";
 constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
-
-constexpr std::string_view kKeyContainerName = "name";
-constexpr std::string_view kKeyContainerImage = "image";
 
 constexpr std::string_view kKeyParamMgrNodeName = "node_name";
 constexpr std::string_view kKeyParamMgrParamKey = "param_key";
@@ -42,19 +38,6 @@ constexpr std::string_view kKeyParamMgrLastUpdate = "last_update";
 constexpr std::string_view kKeyParamMgrDescription = "description";
 
 namespace {
-
-inline void ApplyContainerSubdocument(
-    const bsoncxx::document::view &container_view,
-    WorkstationContainerInfo *container) {
-  auto iter = container_view.find(kKeyContainerName);
-  if (iter != container_view.end()) {
-    container->set_name(iter->get_string().value);
-  }
-  iter = container_view.find(kKeyContainerImage);
-  if (iter != container_view.end()) {
-    container->set_image(iter->get_string().value);
-  }
-}
 
 inline void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
                                      const std::string &workstation_id,
@@ -89,11 +72,6 @@ inline void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
   if (iter != doc_view.end()) {
     info.set_description(iter->get_string().value);
   }
-  iter = doc_view.find(kKeyWorkstationContainer);
-  if (iter != doc_view.end() && iter->type() == bsoncxx::type::k_document) {
-    ApplyContainerSubdocument(iter->get_document().view(),
-                              info.mutable_container());
-  }
 }
 
 }  // namespace
@@ -117,8 +95,8 @@ bool MongodbHelper::GetWorkstation(const std::string &workstation_id,
   }
 }
 
-bool MongodbHelper::ListContainer(std::string_view vip,
-                                  ContainerStateReportRequest &response) {
+bool MongodbHelper::ListWorkstationNamesByVip(
+    std::string_view vip, std::vector<std::string> &workstation_names) {
   try {
     auto client = pool_.acquire();
     auto db_necessi = (*client)[kDbNecessi];
@@ -127,16 +105,17 @@ bool MongodbHelper::ListContainer(std::string_view vip,
     auto cursor =
         cl_workstation_info.find(make_document(kvp(kKeyWorkstationVip, vip)));
     for (const auto &doc : cursor) {
-      auto iter = doc.find(kKeyWorkstationContainer);
-      if (iter != doc.end() && iter->type() == bsoncxx::type::k_document) {
-        ApplyContainerSubdocument(iter->get_document().view(),
-                                  response.add_containers());
+      auto iter = doc.find(kKeyWorkstationName);
+      if (iter == doc.end()) {
+        iter = doc.find(kKeyWorkstationNameAlt);
+      }
+      if (iter != doc.end() && iter->type() == bsoncxx::type::k_string) {
+        workstation_names.emplace_back(iter->get_string().value);
       }
     }
     return true;
   } catch (const std::exception &e) {
-    response.clear_containers();
-    LOG(ERROR) << "ListContainer failed: " << e.what();
+    LOG(ERROR) << "ListWorkstationNamesByVip failed: " << e.what();
     return false;
   }
 }
@@ -209,98 +188,6 @@ bool MongodbHelper::DeleteWorkstation(const DeleteWorkstationRequest &request,
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "DeleteWorkstation failed: " << e.what();
-    return false;
-  }
-}
-
-int64_t MongodbHelper::CountContainersByWorkstationId(
-    const std::string &workstation_id) {
-  try {
-    auto client = pool_.acquire();
-    auto db_necessi = (*client)[kDbNecessi];
-    auto cl_workstation_info = db_necessi[kClWorkstationInfo];
-    auto filter = make_document(
-        kvp(kKeyId, bsoncxx::oid(workstation_id)),
-        kvp(kKeyWorkstationContainer, make_document(kvp("$exists", true))));
-    return cl_workstation_info.count_documents(filter.view());
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "CountContainersByWorkstationId failed: " << e.what();
-    return -1;
-  }
-}
-
-bool MongodbHelper::CreateContainer(const CreateContainerRequest &request,
-                                    CreateContainerResponse &response) {
-  WorkstationContainerInfo container_info;
-  container_info.set_name(request.name());
-  container_info.set_image(request.image());
-  container_info.set_status(CONTAINER_STATE_CREATED);
-  if (!UpsertWorkstationContainer(request.workstation_id(), container_info)) {
-    response.set_message("写入工位容器信息失败");
-    return false;
-  }
-  return true;
-}
-
-bool MongodbHelper::DeleteContainer(const DeleteContainerRequest &request,
-                                    DeleteContainerResponse &response) {
-  try {
-    auto client = pool_.acquire();
-    auto db_necessi = (*client)[kDbNecessi];
-    auto cl_workstation_info = db_necessi[kClWorkstationInfo];
-    const auto filter =
-        make_document(kvp(kKeyId, bsoncxx::oid(request.workstation_id())));
-    auto doc = cl_workstation_info.find_one(filter.view());
-    if (!doc) {
-      response.set_message("容器不存在");
-      LOG(ERROR) << "Container not found: " << request.DebugString();
-      return false;
-    }
-    auto view = doc->view();
-    auto it_container = view.find(kKeyWorkstationContainer);
-    if (it_container == view.end() ||
-        it_container->type() != bsoncxx::type::k_document) {
-      response.set_message("容器不存在");
-      return false;
-    }
-    auto container_view = it_container->get_document().view();
-    std::string container_name;
-    auto it_name = container_view.find(kKeyContainerName);
-    if (it_name != container_view.end()) {
-      container_name = std::string(it_name->get_string().value);
-    }
-    if (request.id() != container_name) {
-      response.set_message("容器不存在");
-      return false;
-    }
-    auto unset_update = make_document(
-        kvp("$unset", make_document(kvp(kKeyWorkstationContainer, ""))));
-    cl_workstation_info.update_one(filter.view(), unset_update.view());
-    return true;
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "DeleteContainer failed: " << e.what();
-    return false;
-  }
-}
-
-bool MongodbHelper::UpsertWorkstationContainer(
-    const std::string &workstation_id,
-    const WorkstationContainerInfo &container_info) {
-  try {
-    auto client = pool_.acquire();
-    auto db_necessi = (*client)[kDbNecessi];
-    auto cl_workstation_info = db_necessi[kClWorkstationInfo];
-    auto filter = make_document(kvp(kKeyId, bsoncxx::oid(workstation_id)));
-    auto update = make_document(kvp(
-        "$set",
-        make_document(kvp(
-            kKeyWorkstationContainer,
-            make_document(kvp(kKeyContainerName, container_info.name()),
-                          kvp(kKeyContainerImage, container_info.image()))))));
-    auto result = cl_workstation_info.update_one(filter.view(), update.view());
-    return result && result->matched_count() > 0;
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "UpsertWorkstationContainer failed: " << e.what();
     return false;
   }
 }

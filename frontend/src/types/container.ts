@@ -48,6 +48,6 @@ export const NetworkMode = {
 export interface ContainerInfo {
   id: string;
   name: string;
-  image: string;
+  image?: string; // No longer persisted in MongoDB; may be empty
   status: ContainerStatus;
 }

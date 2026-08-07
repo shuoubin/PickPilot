@@ -127,13 +127,13 @@ class TunnelConnection final
     const std::lock_guard lock(pending_.Mutex());
     return curr_resource_info_;
   }
-  ContainerState CurrentContainerState(const std::string &name);
+  std::vector<std::pair<std::string, ContainerState>> CurrentContainerStates();
 
  private:
   PendingManager<ClientMessage> pending_{};
   HealthCheckRequest curr_health_info_{};
   ServerResourceReportRequest curr_resource_info_{};
-  // vip -> 容器状态
+  // 容器名 -> 容器状态
   std::unordered_map<std::string, ContainerState> curr_container_state_{};
   Stream *stream_{};
   mutable std::shared_mutex stream_lifetime_mutex_{};

@@ -1,6 +1,7 @@
 #include <array>
 #include <cstdint>
 #include <ctime>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 
@@ -9,6 +10,7 @@
 #include "flags.hpp"
 #include "google/protobuf/util/json_util.h"
 #include "grab_data_detail.pb.h"
+#include "necessi_container_name.hpp"
 #include "server.hpp"
 #include "util/curl_raii.hpp"
 
@@ -37,14 +39,24 @@ constexpr std::string_view kNecessiContainerNamePrefix = "necessi_";
 constexpr int32_t kNecessiShmSizeMb = 1 * 1024 * 1024;
 constexpr std::string_view kNecessiRestartPolicy = "unless-stopped";
 
-std::string ExtractTagFromImage(std::string_view image) {
-  const auto separator = image.rfind(':');
-  const auto last_slash = image.rfind('/');
-  if (separator == std::string_view::npos ||
-      (last_slash != std::string_view::npos && separator < last_slash)) {
-    return {};
+/// Compare dot-separated numeric versions; positive if ver_a > ver_b.
+int CompareDotVersions(std::string_view ver_a, std::string_view ver_b) {
+  while (!ver_a.empty() || !ver_b.empty()) {
+    const auto dot_a = ver_a.find('.');
+    const auto dot_b = ver_b.find('.');
+    const int num_a = dot_a == std::string_view::npos
+                          ? (ver_a.empty() ? 0 : std::stoi(std::string(ver_a)))
+                          : std::stoi(std::string(ver_a.substr(0, dot_a)));
+    const int num_b = dot_b == std::string_view::npos
+                          ? (ver_b.empty() ? 0 : std::stoi(std::string(ver_b)))
+                          : std::stoi(std::string(ver_b.substr(0, dot_b)));
+    if (num_a != num_b) {
+      return num_a - num_b;
+    }
+    ver_a = dot_a == std::string_view::npos ? "" : ver_a.substr(dot_a + 1);
+    ver_b = dot_b == std::string_view::npos ? "" : ver_b.substr(dot_b + 1);
   }
-  return std::string(image.substr(separator + 1));
+  return 0;
 }
 
 }  // namespace
@@ -55,19 +67,45 @@ crow::status Server::ListWorkstationHandler(const AuthContext &auth,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
 
+  // Cache container states per connection to avoid repeated copies
+  std::unordered_map<std::shared_ptr<TunnelConnection>,
+                     std::vector<std::pair<std::string, ContainerState>>>
+      state_cache;
+
   for (auto &workstation : *res.mutable_workstations()) {
     const auto connection = tunnel_registry_->GetByVip(workstation.vip());
     if (!connection) {
       continue;
     }
 
-    if (!workstation.has_container()) {
-      continue;
+    auto [iter, inserted] = state_cache.try_emplace(connection);
+    if (inserted) {
+      iter->second = connection->CurrentContainerStates();
     }
 
-    const auto state =
-        connection->CurrentContainerState(workstation.container().name());
-    workstation.mutable_container()->set_status(state);
+    // Find containers matching necessi_{workstation_name}_*
+    std::string best_name;
+    std::string best_version;
+    ContainerState best_state = CONTAINER_STATE_UNSPECIFIED;
+    for (const auto &[name, state] : iter->second) {
+      const auto parts =
+          ParseNecessiContainerName(name, kNecessiContainerNamePrefix);
+      if (!parts || parts->workstation_name != workstation.name()) {
+        continue;
+      }
+      if (best_name.empty() ||
+          CompareDotVersions(parts->version, best_version) > 0) {
+        best_name = name;
+        best_version = parts->version;
+        best_state = state;
+      }
+    }
+
+    if (!best_name.empty()) {
+      auto *container = workstation.mutable_container();
+      container->set_name(best_name);
+      container->set_status(best_state);
+    }
   }
 
   return crow::status::OK;
@@ -144,12 +182,26 @@ crow::status Server::UpdateNecessiHandler(const AuthContext &auth,
   const std::string version = req.version().empty() ? "latest" : req.version();
   const std::string container_name =
       std::string(kNecessiContainerNamePrefix) + info.name() + "_" + version;
-  const std::string previous_version =
-      info.has_container() ? ExtractTagFromImage(info.container().image()) : "";
 
-  if (info.has_container()) {
+  // Find current container from agent-reported states (not MongoDB)
+  std::string current_container_name;
+  std::string previous_version;
+  const auto connection = tunnel_registry_->GetByVip(info.vip());
+  if (connection) {
+    for (const auto &[name, state] : connection->CurrentContainerStates()) {
+      const auto parts =
+          ParseNecessiContainerName(name, kNecessiContainerNamePrefix);
+      if (parts && parts->workstation_name == info.name()) {
+        current_container_name = name;
+        previous_version = parts->version;
+        break;
+      }
+    }
+  }
+
+  if (!current_container_name.empty()) {
     DeleteContainerRequest del_req;
-    del_req.set_id(info.container().name());
+    del_req.set_id(current_container_name);
     del_req.set_workstation_id(req.workstation_id());
     del_req.set_vip(info.vip());
     DeleteContainerResponse del_res;

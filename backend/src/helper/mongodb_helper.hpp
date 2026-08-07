@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-#include "container.pb.h"
 #include "grab_data_detail.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
@@ -46,9 +45,6 @@ class MongodbHelper {
   bool InsertWorkstation(const CreateWorkstationRequest &request,
                          const std::string &workstation_id);
   bool DeleteWorkstation(const DeleteWorkstationRequest &request);
-  bool UpsertWorkstationContainer(
-      const std::string &workstation_id,
-      const WorkstationContainerInfo &container_info);
 
   bool InsertUpdateVersion(const std::string &workstation_id,
                            const std::string &version,

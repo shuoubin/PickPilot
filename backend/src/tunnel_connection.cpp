@@ -381,14 +381,10 @@ std::optional<DeployVipConfigResult> TunnelConnection::DeployVipConfig(
   return std::move(*reply->mutable_deploy_vip_config());
 }
 
-ContainerState TunnelConnection::CurrentContainerState(
-    const std::string &name) {
+std::vector<std::pair<std::string, ContainerState>>
+TunnelConnection::CurrentContainerStates() {
   const std::lock_guard lock(pending_.Mutex());
-  const auto iter = curr_container_state_.find(name);
-  if (iter == curr_container_state_.end()) {
-    return ContainerState::CONTAINER_STATE_UNSPECIFIED;
-  }
-  return iter->second;
+  return {curr_container_state_.begin(), curr_container_state_.end()};
 }
 
 }  // namespace greenseer

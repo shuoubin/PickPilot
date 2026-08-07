@@ -3,6 +3,8 @@
 #include "bsoncxx/document/view.hpp"
 #include "bsoncxx/json.hpp"
 #include "bsoncxx/types.hpp"
+#include "docker_container_util.hpp"
+#include "necessi_container_name.hpp"
 #include "tunnel_client.hpp"
 
 namespace greenseer {
@@ -173,11 +175,25 @@ void TunnelClient::DeleteWorkstation(ServerMessage &msg) {
   auto &res = *reply.mutable_delete_workstation();
   auto &api_res = *res.mutable_response();
 
-  if (mongodb_helper_->CountContainersByWorkstationId(req.id()) > 0) {
-    res.set_code(crow::status::CONFLICT);
-    api_res.set_message("工位下有容器，不允许删除");
-    Send(reply);
-    return;
+  // Check for existing necessi containers for this workstation via Docker
+  {
+    WorkstationInfo workstation;
+    if (mongodb_helper_->GetWorkstation(req.id(), workstation)) {
+      const auto docker_containers =
+          ListNecessiContainers(options_->necessi_container_prefix);
+      if (docker_containers) {
+        for (const auto &[name, state] : *docker_containers) {
+          if (IsNecessiContainerForWorkstation(
+                  name, options_->necessi_container_prefix,
+                  workstation.name())) {
+            res.set_code(crow::status::CONFLICT);
+            api_res.set_message("工位下有容器，不允许删除");
+            Send(reply);
+            return;
+          }
+        }
+      }
+    }
   }
   if (!mongodb_helper_->DeleteWorkstation(req, api_res)) {
     res.set_code(crow::status::BAD_REQUEST);

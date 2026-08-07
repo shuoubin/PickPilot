@@ -11,6 +11,7 @@
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
 #include "docker_container_util.hpp"
+#include "necessi_container_name.hpp"
 #include "system_usage.hpp"
 #include "tunnel_message_util.hpp"
 #include "vip_state.hpp"
@@ -349,32 +350,32 @@ void TunnelClient::QueryHealthInfo(HealthCheckRequest &msg) {
         ListNecessiContainers(options_->necessi_container_prefix);
     bool started_any = false;
 
-    std::unordered_map<std::string, ContainerState> name_to_state;
-    if (docker_containers) {
-      name_to_state.reserve(docker_containers->size());
-      for (const auto &[name, state] : *docker_containers) {
-        name_to_state.emplace(name, state);
-      }
-    }
-
     for (const auto &vip : vips) {
       if (last_known_vips_.count(vip) != 0) {
         continue;
       }
 
-      ContainerStateReportRequest report;
-      if (!mongodb_helper_->ListContainer(vip, report) || !docker_containers) {
-        LOG(ERROR) << "VIP takeover: failed to resolve containers for " << vip;
+      if (!docker_containers) {
+        LOG(ERROR) << "VIP takeover: failed to list Docker containers for "
+                   << vip;
         continue;
       }
 
-      for (const auto &container : report.containers()) {
-        const auto iter = name_to_state.find(container.name());
-        if (iter != name_to_state.end() && IsStoppedLike(iter->second) &&
-            StartContainerByName(container.name())) {
-          LOG(INFO) << "VIP takeover: started " << container.name() << " for "
-                    << vip;
-          started_any = true;
+      std::vector<std::string> workstation_names;
+      if (!mongodb_helper_->ListWorkstationNamesByVip(vip, workstation_names)) {
+        LOG(ERROR) << "VIP takeover: failed to resolve workstations for "
+                   << vip;
+        continue;
+      }
+
+      for (const auto &workstation_name : workstation_names) {
+        for (const auto &[name, state] : *docker_containers) {
+          if (IsNecessiContainerForWorkstation(
+                  name, options_->necessi_container_prefix, workstation_name) &&
+              IsStoppedLike(state) && StartContainerByName(name)) {
+            LOG(INFO) << "VIP takeover: started " << name << " for " << vip;
+            started_any = true;
+          }
         }
       }
     }

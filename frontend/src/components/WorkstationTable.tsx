@@ -37,17 +37,10 @@ import {
   hasContainer,
   type ContainerInfo,
 } from "../types/container";
+import { extractVersionFromContainerName } from "../utils/necessiContainerName";
 
 const getContainerIdentifier = (container: ContainerInfo): string =>
   container.name || container.id;
-
-const extractImageTag = (image?: string): string => {
-  if (!image) {
-    return "";
-  }
-  const colonIndex = image.lastIndexOf(":");
-  return colonIndex >= 0 ? image.slice(colonIndex + 1) : image;
-};
 
 const encodeVersionOption = (isLocal: boolean, version: string): string =>
   `${isLocal ? "l" : "r"}/${version}`;
@@ -133,8 +126,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "镜像版本",
       dataIndex: "imageVersion",
       key: "imageVersion",
-      render: (imageVersion: string | undefined) =>
-        extractImageTag(imageVersion) || "-",
+      render: (imageVersion: string | undefined) => imageVersion || "-",
     },
     {
       title: "状态",
@@ -265,7 +257,9 @@ const WorkstationActionButtons = ({
     if (!isModalOpen || !versionListData || version) {
       return;
     }
-    const currentTag = extractImageTag(workstation.container?.image);
+    const currentTag = extractVersionFromContainerName(
+      workstation.container?.name,
+    );
     if (!currentTag) {
       return;
     }
@@ -280,7 +274,7 @@ const WorkstationActionButtons = ({
     } else if (remote) {
       setVersion(encodeVersionOption(false, currentTag));
     }
-  }, [isModalOpen, versionListData, version, workstation.container?.image]);
+  }, [isModalOpen, versionListData, version, workstation.container?.name]);
 
   const startContainerMutation = useMutation({
     mutationFn: startContainer,
