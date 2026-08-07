@@ -10,15 +10,15 @@
 #include <unordered_set>
 #include <vector>
 
-#include "../../common/pending_manager.hpp"
-#include "../../common/timer_thread.hpp"
-#include "../../common/worker_queue.hpp"
 #include "agent.grpc.pb.h"
 #include "crow.h"
 #include "data_cleaner.hpp"
 #include "docker_client.hpp"
 #include "model_publish.hpp"
 #include "mongodb_helper.hpp"
+#include "pending_manager.hpp"
+#include "thread_pool.hpp"
+#include "timer_thread.hpp"
 #include "vip_state.hpp"
 
 namespace greenseer {
@@ -51,11 +51,6 @@ struct TunnelClientOptions {
 
 constexpr int kGrpcTimeout = 10;
 
-struct ContainerOpResult {
-  int success_count = 0;
-  std::string errors;
-};
-
 class TunnelClient {
  public:
   TunnelClient(std::unique_ptr<TunnelClientOptions> options);
@@ -68,11 +63,6 @@ class TunnelClient {
   std::optional<ServerMessage> SendWaitReceive(
       const ClientMessage &request, ServerMessage::PayloadCase expected_reply,
       std::chrono::milliseconds timeout);
-
-  ContainerOpResult RunContainerOps(
-      const std::vector<std::string> &names,
-      const std::function<bool(const std::string &)> &container_op,
-      const char *error_prefix);
 
  public:
   // ==========ClientCallServer==========
@@ -98,6 +88,11 @@ class TunnelClient {
   void CreateWorkstation(ServerMessage &msg);
   void DeleteWorkstation(ServerMessage &msg);
 
+  static void BatchStartOrStopContainer(const std::vector<std::string> &names,
+                                        bool start_or_stop,
+                                        std::string &error_msg,
+                                        int &succeeded_count);
+
   void ServerSleep(ServerMessage &msg);
   void ServerWake(ServerMessage &msg);
   void DeployVipConfig(ServerMessage &msg);
@@ -108,11 +103,8 @@ class TunnelClient {
   std::shared_ptr<grpc::Channel> CreateChannel() const;
   std::optional<std::string> ResolveVip();
   std::vector<std::string> ResolveVips();
-  void ConnectToServer();
+  void RunStreamLoop();
   grpc::Status FinishStream();
-  void StartDispatchWorker();
-  void StopDispatchWorker();
-  void EnqueueServerMessage(ServerMessage msg);
   void InvalidateVipStateCache();
 
   std::unique_ptr<TunnelClientOptions> options_{};
@@ -121,8 +113,7 @@ class TunnelClient {
   std::unique_ptr<DataCleaner> data_cleaner_{};
   std::unique_ptr<MongodbHelper> mongodb_helper_{};
 
-  WorkerQueue<ServerMessage> dispatch_queue_{1};
-  WorkerQueue<std::function<void()>> container_executor_{4};
+  std::unique_ptr<ThreadPool> thread_pool_{};
   std::mutex write_mutex_{};
 
   std::unique_ptr<TimerThread> timer_health_{};

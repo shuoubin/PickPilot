@@ -14,8 +14,6 @@ TunnelConnection::TunnelConnection(Stream *stream,
                                    HealthCheckRequest first_health)
     : stream_(stream), curr_health_info_(std::move(first_health)) {}
 
-TunnelConnection::~TunnelConnection() { StopInboundWorker(); }
-
 bool TunnelConnection::ReadInbound(ClientMessage &msg) {
   const std::shared_lock lock(stream_lifetime_mutex_);
   if (stream_ == nullptr) {
@@ -47,31 +45,11 @@ bool TunnelConnection::IsAlive(std::chrono::seconds offline_threshold) {
 }
 
 void TunnelConnection::Shutdown() {
-  StopInboundWorker();
   {
     const std::unique_lock lock(stream_lifetime_mutex_);
     stream_ = nullptr;
   }
   pending_.Cancel();
-}
-
-void TunnelConnection::StartInboundWorker(TunnelServer *server) {
-  inbound_server_ = server;
-  inbound_queue_.Start([this](ClientMessage msg) {
-    if (!Dispatch(msg, inbound_server_)) {
-      SetReply(msg);
-    }
-  });
-}
-
-void TunnelConnection::StopInboundWorker() {
-  inbound_queue_.Stop();
-  inbound_server_ = nullptr;
-}
-
-void TunnelConnection::EnqueueInbound(ClientMessage msg, TunnelServer *server) {
-  inbound_queue_.Enqueue(std::move(msg));
-  (void)server;
 }
 
 std::optional<ClientMessage> TunnelConnection::SendWaitReceive(

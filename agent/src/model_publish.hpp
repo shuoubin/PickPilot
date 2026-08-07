@@ -2,8 +2,8 @@
 
 #include <fstream>
 
-#include "../../common/pending_manager.hpp"
 #include "agent.grpc.pb.h"
+#include "pending_manager.hpp"
 
 namespace greenseer {
 

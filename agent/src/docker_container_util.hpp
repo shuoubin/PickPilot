@@ -15,9 +15,17 @@ using NecessiContainer = std::pair<std::string, ContainerState>;
 bool IsRunningLike(ContainerState state);
 bool IsStoppedLike(ContainerState state);
 
+template <typename F>
 std::vector<std::string> CollectNecessiNames(
-    const std::vector<NecessiContainer> &containers,
-    const std::function<bool(ContainerState)> &predicate);
+    const std::vector<NecessiContainer> &containers, F &&predicate) {
+  std::vector<std::string> names;
+  for (const auto &[name, status] : containers) {
+    if (predicate(status)) {
+      names.push_back(name);
+    }
+  }
+  return names;
+}
 
 bool StopContainerByName(const std::string &name,
                          StopContainerResult *result_out = nullptr);

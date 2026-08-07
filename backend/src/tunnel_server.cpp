@@ -12,7 +12,9 @@ namespace greenseer {
 
 TunnelServer::TunnelServer(TunnelRegistry *registry,
                            std::unique_ptr<TunnelServerOptions> options)
-    : registry_(registry), options_(std::move(options)) {}
+    : registry_(registry),
+      options_(std::move(options)),
+      thread_pool_(std::make_unique<ThreadPool>(8)) {}
 
 TunnelServer::~TunnelServer() { Stop(); }
 
@@ -99,13 +101,16 @@ grpc::Status TunnelServer::Connect(
   LOG(INFO) << "Client connected: ip=" << first_health.ip()
             << " vips=" << (vips.empty() ? "<none>" : vips.front());
 
-  connection->StartInboundWorker(this);
   while (connection->ReadInbound(msg)) {
     connection->TouchActivity();
-    if (IsClientRpcReply(msg)) {
+    if (ClassifyTunnelMessage(msg.payload_case()) ==
+        TunnelMessageKind::ClientReplyServer) {
       connection->SetReply(msg);
     } else {
-      connection->EnqueueInbound(std::move(msg), this);
+      thread_pool_->EnqueueTask(
+          [this, msg = std::move(msg), connection]() mutable {
+            connection->Dispatch(msg, this);
+          });
     }
   }
 
@@ -116,6 +121,7 @@ grpc::Status TunnelServer::Connect(
             << (disconnected_vips.empty() ? "<none>"
                                           : disconnected_vips.front());
   connection->Shutdown();
+
   registry_->Unregister(connection);
   return grpc::Status::OK;
 }

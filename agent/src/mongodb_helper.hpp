@@ -4,10 +4,10 @@
 #include <string>
 #include <vector>
 
-#include "../../common/parameter.hpp"
 #include "agent.pb.h"
 #include "mongocxx/pool.hpp"
 #include "mongocxx/uri.hpp"
+#include "parameter.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {

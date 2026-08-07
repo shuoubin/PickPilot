@@ -4,13 +4,14 @@
 
 namespace greenseer {
 
-enum class TunnelMessageKind { Push, RpcReply };
+enum class TunnelMessageKind {
+  ClientCallServer,
+  ServerCallClient,
+  ClientReplyServer,
+  ServerReplyClient,
+};
 
-inline bool IsRpcReply(TunnelMessageKind kind) {
-  return kind == TunnelMessageKind::RpcReply;
-}
-
-inline TunnelMessageKind ClassifyClientMessage(
+inline constexpr TunnelMessageKind ClassifyTunnelMessage(
     ClientMessage::PayloadCase payload_case) {
   switch (payload_case) {
     case ClientMessage::kHealthCheck:
@@ -18,32 +19,23 @@ inline TunnelMessageKind ClassifyClientMessage(
     case ClientMessage::kContainerReport:
     case ClientMessage::kRegister:
     case ClientMessage::PAYLOAD_NOT_SET:
-      return TunnelMessageKind::Push;
+      return TunnelMessageKind::ClientCallServer;
     default:
-      return TunnelMessageKind::RpcReply;
+      return TunnelMessageKind::ClientReplyServer;
   }
 }
 
-inline TunnelMessageKind ClassifyServerMessage(
+inline constexpr TunnelMessageKind ClassifyTunnelMessage(
     ServerMessage::PayloadCase payload_case) {
   switch (payload_case) {
     case ServerMessage::kHealthCheck:
     case ServerMessage::kResourceReport:
     case ServerMessage::kContainerReport:
     case ServerMessage::PAYLOAD_NOT_SET:
-      return TunnelMessageKind::Push;
+      return TunnelMessageKind::ServerReplyClient;
     default:
-      return TunnelMessageKind::RpcReply;
+      return TunnelMessageKind::ServerCallClient;
   }
-}
-
-inline bool IsClientRpcReply(const ClientMessage &msg) {
-  return IsRpcReply(ClassifyClientMessage(msg.payload_case()));
-}
-
-inline bool IsServerInitiatedRequest(const ServerMessage &msg) {
-  // Server→agent: Push = ack to agent heartbeat/report; RpcReply = command RPC.
-  return IsRpcReply(ClassifyServerMessage(msg.payload_case()));
 }
 
 }  // namespace greenseer

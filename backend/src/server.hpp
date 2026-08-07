@@ -25,7 +25,6 @@
 #include "tunnel_registry.hpp"
 #include "tunnel_server.hpp"
 #include "user.pb.h"
-#include "worker_queue.hpp"
 #include "workstation.pb.h"
 
 namespace greenseer {

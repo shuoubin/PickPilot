@@ -29,30 +29,11 @@ std::string ReadFileContents(const std::string &path) {
                      std::istreambuf_iterator<char>());
 }
 
-class CompletionNotifier {
- public:
-  explicit CompletionNotifier(std::atomic<int> *remaining,
-                              std::condition_variable *wait_cv)
-      : remaining_(remaining), wait_cv_(wait_cv) {}
-  CompletionNotifier(const CompletionNotifier &) = delete;
-  CompletionNotifier &operator=(const CompletionNotifier &) = delete;
-  CompletionNotifier(CompletionNotifier &&) = delete;
-  CompletionNotifier &operator=(CompletionNotifier &&) = delete;
-  ~CompletionNotifier() {
-    if (remaining_->fetch_sub(1) == 1) {
-      wait_cv_->notify_one();
-    }
-  }
-
- private:
-  std::atomic<int> *remaining_;
-  std::condition_variable *wait_cv_;
-};
-
 }  // namespace
 
 TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
-    : options_(std::move(options)) {
+    : options_(std::move(options)),
+      thread_pool_(std::make_unique<ThreadPool>(1)) {
   data_cleaner_ = std::make_unique<DataCleaner>(
       options_->necessi_data_path, options_->disk_threshold,
       std::chrono::seconds(options_->disk_check_interval));
@@ -90,8 +71,6 @@ TunnelClient::TunnelClient(std::unique_ptr<TunnelClientOptions> options)
       std::chrono::seconds(options_->resource_report_interval_seconds));
 
   SystemUsageCollector::CollectCpuUsage();
-
-  container_executor_.Start([](std::function<void()> task) { task(); });
 }
 
 std::shared_ptr<grpc::Channel> TunnelClient::CreateChannel() const {
@@ -140,54 +119,6 @@ std::optional<std::string> TunnelClient::ResolveVip() {
   return vips.front();
 }
 
-void TunnelClient::StartDispatchWorker() {
-  dispatch_queue_.Start([this](ServerMessage msg) {
-    if (!Dispatch(msg)) {
-      pending_.SetReply(msg);
-    }
-  });
-}
-
-void TunnelClient::StopDispatchWorker() { dispatch_queue_.Stop(); }
-
-void TunnelClient::EnqueueServerMessage(ServerMessage msg) {
-  dispatch_queue_.Enqueue(std::move(msg));
-}
-
-ContainerOpResult TunnelClient::RunContainerOps(
-    const std::vector<std::string> &names,
-    const std::function<bool(const std::string &)> &container_op,
-    const char *error_prefix) {
-  ContainerOpResult result;
-  if (names.empty()) {
-    return result;
-  }
-
-  std::mutex error_mutex;
-  std::atomic<int> success_count{0};
-  std::atomic<int> remaining{static_cast<int>(names.size())};
-  std::mutex wait_mutex;
-  std::condition_variable wait_cv;
-
-  for (const auto &name : names) {
-    container_executor_.Enqueue([&, name]() {
-      const CompletionNotifier notifier{&remaining, &wait_cv};
-
-      if (!container_op(name)) {
-        const std::lock_guard lock(error_mutex);
-        result.errors += std::string(error_prefix) + name + "; ";
-        return;
-      }
-      success_count.fetch_add(1);
-    });
-  }
-
-  std::unique_lock lock(wait_mutex);
-  wait_cv.wait(lock, [&] { return remaining.load() == 0; });
-  result.success_count = success_count.load();
-  return result;
-}
-
 bool TunnelClient::Send(const ClientMessage &msg) {
   const std::lock_guard lock(write_mutex_);
   if (stream_ && stream_->Write(msg)) {
@@ -230,7 +161,7 @@ grpc::Status TunnelClient::FinishStream() {
   return ret;
 }
 
-void TunnelClient::ConnectToServer() {
+void TunnelClient::RunStreamLoop() {
   const auto channel = CreateChannel();
   if (!channel) {
     LOG(ERROR) << "Failed to create gRPC channel";
@@ -266,8 +197,6 @@ void TunnelClient::ConnectToServer() {
             << reg_msg.register_().health_check().ip()
             << " vips=" << (health.vips().empty() ? "<none>" : health.vips(0));
 
-  StartDispatchWorker();
-
   timer_container_->Wake();
   timer_resource_->Wake();
 
@@ -279,25 +208,32 @@ void TunnelClient::ConnectToServer() {
     if (!stream_ || !stream_->Read(&msg)) {
       break;
     }
-    if (IsServerInitiatedRequest(msg)) {
-      EnqueueServerMessage(std::move(msg));
+    if (ClassifyTunnelMessage(msg.payload_case()) ==
+        TunnelMessageKind::ServerCallClient) {
+      thread_pool_->EnqueueTask([msg = std::move(msg), this]() mutable {
+        if (!Dispatch(msg)) {
+          pending_.SetReply(msg);
+        }
+      });
     } else {
       pending_.SetReply(msg);
     }
   }
 
-  StopDispatchWorker();
   const grpc::Status status = FinishStream();
   if (!status.ok()) {
     LOG(WARNING) << "Tunnel stream ended: " << status.error_code() << " "
                  << status.error_message();
   }
+
+  thread_pool_->ResetQueue();
+  thread_pool_->WaitAll();
 }
 
 void TunnelClient::RunUntilDisconnected() {
   reconnect_interval_ms_ = options_->reconnect_initial_ms;
   while (running_.load()) {
-    ConnectToServer();
+    RunStreamLoop();
     if (!running_.load()) {
       break;
     }

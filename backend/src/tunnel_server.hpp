@@ -5,6 +5,7 @@
 #include <string>
 
 #include "grpcpp/grpcpp.h"
+#include "thread_pool.hpp"
 #include "tunnel_registry.hpp"
 
 namespace greenseer {
@@ -42,9 +43,10 @@ class TunnelServer final : public TunnelService::Service {
  private:
   std::shared_ptr<grpc::ServerCredentials> MakeServerCredentials() const;
 
-  TunnelRegistry *registry_;
-  std::unique_ptr<TunnelServerOptions> options_;
-  std::unique_ptr<grpc::Server> server_;
+  TunnelRegistry *registry_{};
+  std::unique_ptr<TunnelServerOptions> options_{};
+  std::unique_ptr<grpc::Server> server_{};
+  std::unique_ptr<ThreadPool> thread_pool_{};
 };
 
 }  // namespace greenseer

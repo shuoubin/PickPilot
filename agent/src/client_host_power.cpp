@@ -41,6 +41,27 @@ bool IsSleepingMarkerPresent(const std::string &path) {
 
 }  // namespace
 
+void TunnelClient::BatchStartOrStopContainer(
+    const std::vector<std::string> &names, bool start_or_stop,
+    std::string &error_msg, int &succeeded_count) {
+  for (const auto &name : names) {
+    bool ret = false;
+    if (start_or_stop) {
+      ret = RestartContainerByName(name);
+    } else {
+      ret = StopContainerByName(name);
+    }
+
+    if (ret) {
+      ++succeeded_count;
+    } else {
+      error_msg += (start_or_stop ? "重启容器失败：" : "停止容器失败：");
+      error_msg += name;
+      error_msg += "；";
+    }
+  }
+}
+
 // Partial failures still mark the host sleeping so operators can finish cleanup
 // manually; the API returns PARTIAL_CONTENT when container ops fail.
 void TunnelClient::ServerSleep(ServerMessage &msg) {
@@ -60,12 +81,9 @@ void TunnelClient::ServerSleep(ServerMessage &msg) {
     return;
   }
 
-  const auto to_stop = CollectNecessiNames(*containers, IsRunningLike);
-  const auto stop_result = RunContainerOps(
-      to_stop,
-      [](const std::string &name) { return StopContainerByName(name); },
-      "停止容器失败: ");
-  error_message += stop_result.errors;
+  int succeeded_count{};
+  BatchStartOrStopContainer(CollectNecessiNames(*containers, IsRunningLike),
+                            false /*stop*/, error_message, succeeded_count);
 
   if (!options_->keepalived_container_name.empty()) {
     if (!StopContainerByName(options_->keepalived_container_name)) {
@@ -87,7 +105,7 @@ void TunnelClient::ServerSleep(ServerMessage &msg) {
     result.set_code(0);
     result.set_message("休眠成功");
   }
-  result.set_stopped_containers(stop_result.success_count);
+  result.set_stopped_containers(succeeded_count);
   Send(reply);
 }
 
@@ -97,7 +115,6 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
   auto &result = *reply.mutable_server_wake();
 
   std::string error_message;
-  int started = 0;
 
   if (!options_->keepalived_container_name.empty()) {
     if (!RestartContainerByName(options_->keepalived_container_name)) {
@@ -115,19 +132,14 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
   if (!containers.has_value()) {
     result.set_code(crow::status::INTERNAL_SERVER_ERROR);
     result.set_message("枚举容器失败");
-    result.set_started_containers(started);
+    result.set_started_containers(0);
     Send(reply);
     return;
   }
 
-  const auto to_restart =
-      CollectNecessiNames(*containers, [](ContainerState) { return true; });
-  const auto restart_result = RunContainerOps(
-      to_restart,
-      [](const std::string &name) { return RestartContainerByName(name); },
-      "重启容器失败: ");
-  started = restart_result.success_count;
-  error_message += restart_result.errors;
+  int succeeded_count{};
+  BatchStartOrStopContainer(CollectNecessiNames(*containers, IsStoppedLike),
+                            true /*start*/, error_message, succeeded_count);
 
   RemoveSleepingMarker(options_->host_sleeping_marker_path);
   timer_health_->Wake();
@@ -140,7 +152,7 @@ void TunnelClient::ServerWake(ServerMessage &msg) {
     result.set_code(0);
     result.set_message("唤醒成功");
   }
-  result.set_started_containers(started);
+  result.set_started_containers(succeeded_count);
   Send(reply);
 }
 
