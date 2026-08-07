@@ -270,6 +270,9 @@ void TunnelClient::ConnectToServer() {
   timer_container_->Wake();
   timer_resource_->Wake();
 
+  // 连接成功重置重连间隔
+  reconnect_interval_ms_ = options_->reconnect_initial_ms;
+
   ServerMessage msg;
   while (running_.load()) {
     if (!stream_ || !stream_->Read(&msg)) {
@@ -291,15 +294,17 @@ void TunnelClient::ConnectToServer() {
 }
 
 void TunnelClient::RunUntilDisconnected() {
-  int backoff_ms = options_->reconnect_initial_ms;
+  reconnect_interval_ms_ = options_->reconnect_initial_ms;
   while (running_.load()) {
     ConnectToServer();
     if (!running_.load()) {
       break;
     }
-    LOG(INFO) << "Reconnecting in " << backoff_ms << " ms";
-    std::this_thread::sleep_for(std::chrono::milliseconds(backoff_ms));
-    backoff_ms = std::min(backoff_ms * 2, options_->reconnect_max_ms);
+    LOG(INFO) << "Reconnecting in " << reconnect_interval_ms_ << " ms";
+    std::this_thread::sleep_for(
+        std::chrono::milliseconds(reconnect_interval_ms_));
+    reconnect_interval_ms_ =
+        std::min(reconnect_interval_ms_ * 2, options_->reconnect_max_ms);
   }
 }
 

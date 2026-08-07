@@ -129,6 +129,8 @@ class TunnelClient {
   std::unique_ptr<TimerThread> timer_container_{};
   std::unique_ptr<TimerThread> timer_resource_{};
 
+  int reconnect_interval_ms_{};
+
   // ConnectToServer返回前有效
   std::unique_ptr<grpc::ClientReaderWriter<ClientMessage, ServerMessage>>
       stream_{};
