@@ -30,3 +30,26 @@ services:
     volumes:
       - /lib/modules:/lib/modules:ro
     restart: unless-stopped
+  agent-nas-sync:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-nas-sync:${VERSION:-latest}
+    build:
+      context: ./agent-nas-sync
+      dockerfile: Dockerfile
+    container_name: agent-nas-sync
+    network_mode: host
+    depends_on:
+      agent-vpn:
+        condition: service_started
+    environment:
+      - MONGO_URI=${MONGO_URI:-mongodb://127.0.0.1:27017/}
+      - SITE_ID=${SITE_ID}
+      - RARE_CATEGORIES=${NAS_SYNC_RARE_CATEGORIES:-bubble_box,mail,object_round,object_broken,object_irregular,debris,object_special}
+      - NAS_HOST=${NAS_HOST:-10.0.0.2}
+      - NAS_USER=${NAS_USER}
+      - NAS_PATH=${NAS_PATH:-/volume1/SimulationFolder/site_data}
+      - SYNC_INTERVAL_MINUTES=${NAS_SYNC_INTERVAL_MINUTES:-60}
+      - SYNC_LOOKBACK_HOURS=${NAS_SYNC_LOOKBACK_HOURS:-1}
+    volumes:
+      - ${NECESSI_HOST_PATH:-/data/necessi}/data:/data/necessi/data:ro
+      - ${NAS_SSH_KEY_HOST_PATH:-~/.ssh}/id_ed25519:/root/.ssh/id_ed25519:ro
+    restart: always
