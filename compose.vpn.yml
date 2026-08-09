@@ -1,0 +1,32 @@
+# ── VPN + NAS 同步 ──
+# 部署 agent-vpn（L2TP 隧道）+ agent-nas-sync（稀有包裹图片同步到办公室 NAS）
+#
+#   仅 VPN:
+#     docker compose -f compose.vpn.yml up -d --build agent-vpn
+#
+#   VPN + 同步:
+#     docker compose -f compose.vpn.yml up -d --build
+
+services:
+  agent-vpn:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-vpn:${VERSION:-latest}
+    build:
+      context: ./agent-vpn
+      dockerfile: Dockerfile
+    container_name: agent-vpn
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    privileged: true
+    environment:
+      - VPN_SERVER=${VPN_SERVER}
+      - VPN_USERNAME=${VPN_USERNAME}
+      - VPN_PASSWORD=${VPN_PASSWORD}
+      - VPN_CONN_NAME=${VPN_CONN_NAME:-office}
+      - PING_TARGET=${PING_TARGET:-10.0.0.2}
+      - PING_INTERVAL=${PING_INTERVAL:-60}
+      - RECONNECT_INITIAL_S=${RECONNECT_INITIAL_S:-5}
+      - RECONNECT_MAX_S=${RECONNECT_MAX_S:-300}
+    volumes:
+      - /lib/modules:/lib/modules:ro
+    restart: unless-stopped

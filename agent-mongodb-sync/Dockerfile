@@ -1,6 +1,4 @@
 # trunk-ignore-all(trivy/DS-0002)
-# trunk-ignore-all(trivy/DS-0026)
-# trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
 FROM registry.jihulab.com/yincheng/greenseer/node:22-alpine AS builder
 

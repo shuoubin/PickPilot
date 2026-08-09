@@ -1,0 +1,7 @@
+noauth
+refuse-eap
+name __VPN_USERNAME__
+password __VPN_PASSWORD__
+nodefaultroute
+noipdefault
+usepeerdns
