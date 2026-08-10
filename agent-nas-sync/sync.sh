@@ -1,7 +1,7 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════
-# agent-nas-sync — 稀有包裹图片同步到办公室 NAS
-# 策略: mongosh 聚合 → 软链接汇总 → 一次 rsync -L
+# agent-nas-sync — 图片同步到办公室 NAS
+# 策略: 遍历 filters/ 目录 → 各 filter 建立软链接 → 一次 rsync -L
 # ═══════════════════════════════════════════════════════
 set -euo pipefail
 
@@ -17,101 +17,39 @@ SSH_OPTS="ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o PasswordAuthen
 : "${NAS_USER:?Missing NAS_USER}"
 
 echo "[nas-sync] site=${SITE_ID} nas=${NAS_USER}@${NAS_HOST}:${NAS_PATH}"
-echo "[nas-sync] categories=${RARE_CATEGORIES} lookback=${SYNC_LOOKBACK_HOURS}h"
+echo "[nas-sync] lookback=${SYNC_LOOKBACK_HOURS}h"
 
-# ── 阶段 1: MongoDB 查询 ──
-# shellcheck disable=SC2001
-RARE_JSON=$(echo "${RARE_CATEGORIES}" | sed 's/,/","/g')
+# ── 公共设置 ──
 CUTOFF=$(TZ=CST-8 date -d "${SYNC_LOOKBACK_HOURS} hours ago" '+%Y-%m-%d_%H:%M:%S')
-
-# 工作目录（trap 自动清理）
 LINK_DIR=$(mktemp -d -t nas-sync.XXXXXX)
-PAIRS_FILE=$(mktemp -t nas-pairs.XXXXXX.jsonl)
-# shellcheck disable=SC2064
-trap "rm -rf ${LINK_DIR} ${PAIRS_FILE}" EXIT
+trap 'rm -rf ${LINK_DIR}' EXIT
 
-echo "[nas-sync] Querying since ${CUTOFF}..."
+echo "[nas-sync] cutoff=${CUTOFF}"
 
-mongosh "${MONGO_URI}" --quiet --eval "
-  db.getSiblingDB('necessi').packages_info_items.aggregate([
-    { \$match: {
-        label: { \$in: [\"${RARE_JSON}\"] },
-        timestamp: { \$gte: \"${CUTOFF}\" }
-    }},
-    { \$group: {
-        _id: { ws: '\$workstation_id', ts: '\$timestamp' }
-    }}
-  ]).forEach(doc => print(JSON.stringify(doc._id)));
-" | sort -u >"${PAIRS_FILE}"
+# ── 遍历 filters ──
+FILTER_DIR="$(dirname "$0")/filters"
+TOTAL_LINKED=0
 
-TOTAL=$(wc -l <"${PAIRS_FILE}")
-echo "[nas-sync] Found ${TOTAL} unique (workstation, timestamp) pairs"
+for filter in "${FILTER_DIR}"/*.sh; do
+	[[ -f ${filter} ]] || continue
+	name="$(basename "${filter}")"
+	echo "[nas-sync] Filter: ${name}"
+	FILTER_LINKED=0
+	FILTER_SKIPPED=0
+	# shellcheck source=/dev/null
+	source "${filter}" || echo "[nas-sync] Filter ${name} failed, continuing"
+	TOTAL_LINKED=$((TOTAL_LINKED + FILTER_LINKED))
+	echo "[nas-sync]   ${FILTER_LINKED} linked, ${FILTER_SKIPPED} skipped"
+done
 
-if [[ ${TOTAL} -eq 0 ]]; then
-	echo "[nas-sync] Nothing to sync"
-	exit 0
-fi
-
-# ── workstation name 缓存 ──
-declare -A WS_CACHE
-lookup_ws_name() {
-	local id=$1
-	[[ -n ${WS_CACHE[${id}]-} ]] || WS_CACHE[${id}]=$(mongosh "${MONGO_URI}" --quiet --eval "
-	    const doc = db.getSiblingDB('necessi').workstation_info.findOne(
-	      { _id: ObjectId('${id}') }, { name: 1 }
-	    );
-	    if (doc) print(doc.name);
-	  ")
-	echo "${WS_CACHE[${id}]}"
-}
-
-# ── 阶段 2: 建立软链接 ──
-LINKED=0
-SKIPPED=0
-
-while read -r line; do
-	[[ -z ${line} ]] && continue
-
-	WS_ID=$(echo "${line}" | jq -r '.ws')
-	TS=$(echo "${line}" | jq -r '.ts')
-	[[ ${WS_ID} == "null" || -z ${WS_ID} ]] && continue
-	[[ ${TS} == "null" || -z ${TS} ]] && continue
-
-	WS_NAME=$(lookup_ws_name "${WS_ID}")
-	if [[ -z ${WS_NAME} || ${WS_NAME} == "null" ]]; then
-		echo "[nas-sync] WARNING: workstation ${WS_ID} not found, skipping"
-		SKIPPED=$((SKIPPED + 2))
-		continue
-	fi
-
-	DATE="${TS:0:10}"
-	HOUR="${TS:11:2}"
-	SRC_BASE="/data/necessi/data/${WS_NAME}"
-	DST_BASE="${LINK_DIR}/${SITE_ID}/${WS_NAME}/${DATE}/${HOUR}"
-
-	for img_type in COLOR DEPTH; do
-		[[ ${img_type} == "COLOR" ]] && ext="jpg" || ext="png"
-		fname="${img_type,,}_img_${TS}.${ext}"
-		src="${SRC_BASE}/${img_type}/${DATE}/${HOUR}/${fname}"
-
-		if [[ -f ${src} ]]; then
-			mkdir -p "${DST_BASE}/${img_type}"
-			ln -sf "${src}" "${DST_BASE}/${img_type}/${fname}"
-			LINKED=$((LINKED + 1))
-		else
-			SKIPPED=$((SKIPPED + 1))
-		fi
-	done
-done <"${PAIRS_FILE}"
-
-echo "[nas-sync] Links: ${LINKED} created, ${SKIPPED} skipped"
-
-# ── 阶段 3: rsync ──
-if [[ ${LINKED} -gt 0 ]]; then
-	echo "[nas-sync] Starting rsync (${LINKED} files)..."
+# ── rsync ──
+if [[ ${TOTAL_LINKED} -gt 0 ]]; then
+	echo "[nas-sync] Starting rsync (${TOTAL_LINKED} files)..."
 	rsync -avzL --stats \
 		-e "${SSH_OPTS}" \
 		"${LINK_DIR}/" \
 		"${NAS_USER}@${NAS_HOST}:${NAS_PATH}/"
 	echo "[nas-sync] rsync completed"
+else
+	echo "[nas-sync] Nothing to sync"
 fi

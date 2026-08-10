@@ -10,6 +10,7 @@ RUN sed -i 's|dl-cdn.alpinelinux.org|mirrors.ustc.edu.cn|g' /etc/apk/repositorie
 
 COPY sync.sh /app/sync.sh
 COPY entrypoint.sh /app/entrypoint.sh
+COPY filters/ /app/filters/
 RUN chmod +x /app/*.sh
 
 HEALTHCHECK --interval=120s --timeout=10s --start-period=10s --retries=2 \
