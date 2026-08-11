@@ -44,6 +44,7 @@ services:
       - MONGO_URI=${MONGO_URI:-mongodb://127.0.0.1:27017/}
       - SITE_ID=${SITE_ID}
       - RARE_CATEGORIES=${NAS_SYNC_RARE_CATEGORIES:-bubble_box,mail,object_round,object_broken,object_irregular,debris,object_special}
+      - RARE_DEPTH_WS_NAME=${NAS_SYNC_RARE_DEPTH_WS_NAME:-}
       - NAS_HOST=${NAS_HOST:-10.0.0.2}
       - NAS_USER=${NAS_USER}
       - NAS_PATH=${NAS_PATH:-/volume1/SimulationFolder/site_data}

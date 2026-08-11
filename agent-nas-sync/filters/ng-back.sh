@@ -1,5 +1,5 @@
 #!/bin/bash
-# ── ng-back.sh — NG_BACK + ORIGIN_2D 软链接 ──
+# ── ng-back.sh — ORIGIN_2D 软链接 ──
 # 通过 source 引入, 依赖变量: CUTOFF LINK_DIR SITE_ID
 set -euo pipefail
 
@@ -24,11 +24,6 @@ while IFS= read -r -d '' ng_file; do
 	HOUR="${ts:11:2}"
 	DST_BASE="${LINK_DIR}/${SITE_ID}/${WS_NAME}/${DATE}/${HOUR}"
 	SRC_BASE="/data/necessi/data/${WS_NAME}"
-
-	# NG_BACK
-	mkdir -p "${DST_BASE}/NG_BACK"
-	ln -sf "${ng_file}" "${DST_BASE}/NG_BACK/${fname}"
-	FILTER_LINKED=$((FILTER_LINKED + 1))
 
 	# ORIGIN_2D (bash glob 按时间戳匹配, 无子进程)
 	org_dir="${SRC_BASE}/ORIGIN_2D/${DATE}/${HOUR}"

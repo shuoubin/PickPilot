@@ -8,6 +8,7 @@ set -euo pipefail
 # ── 环境变量 ──
 MONGO_URI="${MONGO_URI:-mongodb://127.0.0.1:27017/}"
 RARE_CATEGORIES="${RARE_CATEGORIES:-bubble_box,mail,object_round,object_broken,object_irregular,debris,object_special}"
+RARE_DEPTH_WS_NAME="${RARE_DEPTH_WS_NAME-}"
 SYNC_LOOKBACK_HOURS="${SYNC_LOOKBACK_HOURS:-1}"
 NAS_HOST="${NAS_HOST:-10.0.0.2}"
 NAS_PATH="${NAS_PATH:-/volume1/SimulationFolder/site_data}"

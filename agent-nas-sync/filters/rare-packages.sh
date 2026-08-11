@@ -1,10 +1,12 @@
 #!/bin/bash
 # ── rare-packages.sh — MongoDB 稀有包 COLOR/DEPTH 软链接 ──
-# 通过 source 引入, 依赖变量: MONGO_URI RARE_CATEGORIES CUTOFF LINK_DIR SITE_ID
+# 通过 source 引入, 依赖变量: MONGO_URI RARE_CATEGORIES CUTOFF LINK_DIR SITE_ID RARE_DEPTH_WS_NAME
 set -euo pipefail
 
 FILTER_LINKED=0
 FILTER_SKIPPED=0
+
+RARE_DEPTH_WS_NAME="${RARE_DEPTH_WS_NAME-}"
 
 # shellcheck disable=SC2001
 RARE_JSON=$(echo "${RARE_CATEGORIES}" | sed 's/,/","/g')
@@ -65,6 +67,11 @@ while read -r line; do
 	DST_BASE="${LINK_DIR}/${SITE_ID}/${WS_NAME}/${DATE}/${HOUR}"
 
 	for img_type in COLOR DEPTH; do
+		# 留空回传所有工位
+		if [[ ${img_type} == "DEPTH" && -n ${RARE_DEPTH_WS_NAME} && ${WS_NAME} != "${RARE_DEPTH_WS_NAME}" ]]; then
+			FILTER_SKIPPED=$((FILTER_SKIPPED + 1))
+			continue
+		fi
 		[[ ${img_type} == "COLOR" ]] && ext="jpg" || ext="png"
 		fname="${img_type,,}_img_${TS}.${ext}"
 		src="${SRC_BASE}/${img_type}/${DATE}/${HOUR}/${fname}"
