@@ -6,8 +6,10 @@ export const DEFAULT_MONGO_DB_URL =
   "mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0";
 
 export interface WorkstationDeriveInput {
+  name?: string;
   site_id: string;
   site_name: string;
+  server_name: string;
   production_code: string;
   workstation_number: number;
   bottom_scan_pos: BottomScanPos;
@@ -122,16 +124,17 @@ export function deriveVip(
 }
 
 export function deriveWorkstationName(
-  siteName: string,
+  serverName: string,
   workstationNumber: number,
 ): string {
-  return `${siteName}${workstationNumber}`;
+  return `${serverName}-${workstationNumber}`;
 }
 
 export function deriveWorkstationFields(
   input: Pick<
     WorkstationDeriveInput,
-    | "site_name"
+    | "name"
+    | "server_name"
     | "production_code"
     | "workstation_number"
     | "bottom_scan_pos"
@@ -142,7 +145,8 @@ export function deriveWorkstationFields(
   const slot = workstationSlot(n);
   const groupOffset = ((n - 1) % 4) * 5;
 
-  const name = deriveWorkstationName(input.site_name, n);
+  const name =
+    input.name?.trim() || deriveWorkstationName(input.server_name, n);
   const vip = deriveVip(input.production_code, n);
   const ros_domain_id = 200 + n;
   const backend_port = 18000 + slot * 10;

@@ -17,8 +17,8 @@ constexpr std::string_view kClWorkstationParameter = "params_manager";
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
 
-constexpr std::string_view kKeyWorkstationName = "name";
-constexpr std::string_view kKeyWorkstationNameAlt = "workstation_name";
+constexpr std::string_view kKeyWorkstationName = "workstation_name";
+constexpr std::string_view kKeyWorkstationNameOld = "name";
 constexpr std::string_view kKeyWorkstationVip = "vip";
 constexpr std::string_view kKeyWorkstationSiteId = "site_id";
 constexpr std::string_view kKeyWorkstationSiteName = "site_name";
@@ -45,7 +45,7 @@ inline void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
   if (iter != doc_view.end()) {
     info.set_name(iter->get_string().value);
   } else {
-    iter = doc_view.find(kKeyWorkstationNameAlt);
+    iter = doc_view.find(kKeyWorkstationNameOld);
     if (iter != doc_view.end()) {
       info.set_name(iter->get_string().value);
     }
@@ -105,7 +105,7 @@ bool MongodbHelper::ListWorkstationNamesByVip(
     for (const auto &doc : cursor) {
       auto iter = doc.find(kKeyWorkstationName);
       if (iter == doc.end()) {
-        iter = doc.find(kKeyWorkstationNameAlt);
+        iter = doc.find(kKeyWorkstationNameOld);
       }
       if (iter != doc.end() && iter->type() == bsoncxx::type::k_string) {
         workstation_names.emplace_back(iter->get_string().value);
@@ -137,7 +137,7 @@ bool MongodbHelper::CreateWorkstation(const CreateWorkstationRequest &request,
     to_insert.append(kvp(kKeyId, oid));
     to_insert.append(kvp(kKeyWorkstationId, workstation_id));
     to_insert.append(kvp(kKeyWorkstationName, request.name()));
-    to_insert.append(kvp(kKeyWorkstationNameAlt, request.name()));
+    to_insert.append(kvp(kKeyWorkstationNameOld, request.name()));
     to_insert.append(kvp(kKeyWorkstationVip, request.vip()));
     to_insert.append(kvp(kKeyWorkstationSiteId, request.site_id()));
     if (!request.site_name().empty()) {

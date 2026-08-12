@@ -1,3 +1,4 @@
+#include "ascii_validation.hpp"
 #include "flags.hpp"
 #include "necessi_container_name.hpp"
 #include "server.hpp"
@@ -105,6 +106,10 @@ crow::status Server::CreateWorkstationHandler(
     CreateWorkstationResponse &res) {
   if (req.vip().empty()) {
     res.set_message("创建工位时必须提供有效的vip");
+    return crow::status::BAD_REQUEST;
+  }
+  if (ContainsNonAscii(req.name())) {
+    res.set_message("工位名称不能包含非ASCII字符");
     return crow::status::BAD_REQUEST;
   }
 

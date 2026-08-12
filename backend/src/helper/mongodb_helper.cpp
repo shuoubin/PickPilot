@@ -27,8 +27,8 @@ constexpr std::string_view kKeyCreatedAt = "created_at";
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
 constexpr std::string_view kKeyId = "_id";
 
-constexpr std::string_view kKeyWorkstationName = "name";
-constexpr std::string_view kKeyWorkstationNameAlt = "workstation_name";
+constexpr std::string_view kKeyWorkstationName = "workstation_name";
+constexpr std::string_view kKeyWorkstationNameOld = "name";
 constexpr std::string_view kKeyWorkstationVip = "vip";
 constexpr std::string_view kKeyWorkstationSiteId = "site_id";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
@@ -94,7 +94,7 @@ void ParseWorkstationDocument(const bsoncxx::document::view &doc_view,
   if (iter != doc_view.end()) {
     info.set_name(iter->get_string().value);
   } else {
-    iter = doc_view.find(kKeyWorkstationNameAlt);
+    iter = doc_view.find(kKeyWorkstationNameOld);
     if (iter != doc_view.end()) {
       info.set_name(iter->get_string().value);
     }
@@ -555,7 +555,7 @@ bool MongodbHelper::InsertWorkstation(const CreateWorkstationRequest &request,
     to_insert.append(kvp(kKeyId, bsoncxx::oid(workstation_id)));
     to_insert.append(kvp(kKeyWorkstationId, workstation_id));
     to_insert.append(kvp(kKeyWorkstationName, request.name()));
-    to_insert.append(kvp(kKeyWorkstationNameAlt, request.name()));
+    to_insert.append(kvp(kKeyWorkstationNameOld, request.name()));
     to_insert.append(kvp(kKeyWorkstationVip, request.vip()));
     to_insert.append(kvp(kKeyWorkstationSiteId, request.site_id()));
     if (!request.site_name().empty()) {

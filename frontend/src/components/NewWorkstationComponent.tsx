@@ -33,6 +33,7 @@ import {
 import { resolveServerWorkstationVips } from "../utils/serverVip";
 
 interface NewWorkstationFormValues {
+  name?: string;
   site_id: string;
   production_code: string;
   workstation_number: number;
@@ -75,6 +76,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     [productionCodeOptions],
   );
 
+  const workstationName = Form.useWatch("name", form);
   const siteId = Form.useWatch("site_id", form);
   const productionCode = Form.useWatch("production_code", form);
   const workstationNumber = Form.useWatch("workstation_number", form);
@@ -155,7 +157,6 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
 
   const derived = useMemo(() => {
     if (
-      !selectedSiteName ||
       !productionCode ||
       !workstationNumber ||
       !bottomScanPos ||
@@ -164,14 +165,16 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
       return null;
     }
     return deriveWorkstationFields({
-      site_name: selectedSiteName,
+      name: workstationName,
+      server_name: server.name,
       production_code: productionCode,
       workstation_number: workstationNumber,
       bottom_scan_pos: bottomScanPos,
       mongo_db_url: mongoDbUrl,
     });
   }, [
-    selectedSiteName,
+    workstationName,
+    server.name,
     productionCode,
     workstationNumber,
     bottomScanPos,
@@ -236,8 +239,10 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
         return;
       }
       const req = buildCreateWorkstationRequest({
+        name: values.name,
         site_id: values.site_id,
         site_name: selectedSiteName,
+        server_name: server.name,
         production_code: values.production_code,
         workstation_number: values.workstation_number,
         bottom_scan_pos: values.bottom_scan_pos,
@@ -379,6 +384,11 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
                     { value: "TAIL", label: "末端 (TAIL)" },
                   ]}
                 />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="name" label="工位名称">
+                <Input placeholder="留空自动推导" />
               </Form.Item>
             </Col>
           </Row>

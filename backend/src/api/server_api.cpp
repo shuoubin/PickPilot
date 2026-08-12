@@ -1,3 +1,4 @@
+#include "ascii_validation.hpp"
 #include "server.hpp"
 
 namespace greenseer {
@@ -54,6 +55,10 @@ crow::status Server::CreateServerHandler(const AuthContext & /*auth*/,
   }
   if (req.site_id().empty()) {
     res.set_message("创建服务器时必须选择场地");
+    return crow::status::BAD_REQUEST;
+  }
+  if (ContainsNonAscii(req.name())) {
+    res.set_message("服务器名称不能包含非ASCII字符");
     return crow::status::BAD_REQUEST;
   }
   if (!mongodb_helper_->CreateServer(req, res)) {
