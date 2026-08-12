@@ -51,8 +51,8 @@ class PendingManager {
   }
 
   void Touch() {
-    const std::lock_guard lock(lock_);
     const auto now = std::chrono::steady_clock::now();
+    const std::lock_guard lock(lock_);
     if (!pending_ctx_.empty() && now - last_seen_ >= kContextCheckInterval) {
       for (auto iter = pending_ctx_.begin(); iter != pending_ctx_.end();) {
         if (iter->second->IsTimeout()) {
@@ -72,25 +72,17 @@ class PendingManager {
 
   // 指定的ID不存在时返回false
   bool SetReply(TWaitFor &msg) {
-    std::promise<TWaitFor> promise;
-    bool found = false;
-    {
-      const std::lock_guard lock(lock_);
-      last_seen_ = std::chrono::steady_clock::now();
-      const auto iter = pending_.find(msg.id());
-      if (iter != pending_.end()) {
-        found = true;
-        promise = std::move(iter->second);
-        pending_.erase(iter);
-      }
+    std::unique_lock lock(lock_);
+    last_seen_ = std::chrono::steady_clock::now();
+    const auto iter = pending_.find(msg.id());
+    if (iter != pending_.end()) {
+      auto promise = std::move(iter->second);
+      pending_.erase(iter);
+      lock.unlock();
+      promise.set_value(std::move(msg));
+      return true;
     }
-    if (found) {
-      try {
-        promise.set_value(std::move(msg));
-      } catch (const std::future_error &) {
-      }
-    }
-    return found;
+    return false;
   }
 
   // 指定的ID不存在时返回false
@@ -106,10 +98,7 @@ class PendingManager {
     lock_.unlock();
 
     for (auto &[msg_id, promise] : pending) {
-      try {
-        promise.set_value(MakeInvalidMessage(msg_id));
-      } catch (const std::future_error &) {
-      }
+      promise.set_value(MakeInvalidMessage(msg_id));
     }
   }
 
