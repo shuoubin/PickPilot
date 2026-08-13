@@ -3,7 +3,7 @@
 
 services:
   emqx:
-    image: ${MQTT_IMAGE:-emqx/emqx:5.8.3}
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/emqx:${VERSION_MQTT:-5.8.3}
     container_name: greenseer-emqx
     ports:
       - "${MQTT_HOST_PORT:-1883}:1883"
