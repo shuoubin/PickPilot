@@ -1,6 +1,4 @@
-void ExitHandler(int signal) {
-  LOG(INFO) << "Received signal: " << signal;
-}
+void ExitHandler(int signal) { LOG(INFO) << "Received signal: " << signal; }
 
 int main(int argc, char **argv) {
   setenv("TZ", "Asia/Shanghai", 1);
