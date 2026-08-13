@@ -4,7 +4,6 @@
       "name": "Linux",
       "includePath": [
         "${workspaceFolder}/**",
-        "/usr/local/grpc/include",
         "/usr/local/mongocxx/include/**"
       ],
       "defines": [],

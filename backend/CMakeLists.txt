@@ -33,7 +33,6 @@ target_link_libraries(RobotManager PRIVATE
     ${CURL_LIBRARIES}
     OpenSSL::SSL
     OpenSSL::Crypto
-    ${gRPC_LIBRARIES}
     absl::flags
     absl::flags_parse
     absl::log

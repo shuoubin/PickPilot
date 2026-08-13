@@ -24,7 +24,6 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBMONGOCXX REQUIRED libmongocxx)
 
 include(cmake/common.cmake)
-include_directories(/usr/local/grpc/include)
 
 include(cmake/protos.cmake)
 

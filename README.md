@@ -16,7 +16,7 @@ necessi 机械臂分拣系统的多服务器集中管控平台：统一管理多
 
 ## 快速开始
 
-使用 Dev Container 统一开发环境（镜像含 gRPC、mongocxx、Node，基于 Ubuntu 22.04）：
+使用 Dev Container 统一开发环境（镜像含 protobuf、mongocxx、Node，基于 Ubuntu 22.04）：
 
 1. 在 VS Code / Cursor 中打开项目
 2. `Ctrl+P` → `>Dev Container: Rebuild Container`
@@ -48,11 +48,9 @@ MongoDB 连接串替换为真实地址；本地可起 mongo 容器测试。完�
 
 复制 [`.env.example`](.env.example) 为 `.env` 后，选择一种 Compose 组合：
 
-| 场景                   | 命令                                                                                     |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| 仅应用（外部 MongoDB） | `docker compose -f compose.yml up -d --remove-orphans`                                   |
-| 应用 + bundled MongoDB | `docker compose -f compose.yml -f compose.mongodb.yml up -d --remove-orphans`            |
-| 应用 + Nginx LB        | `docker compose -f compose.yml -f compose.nginx.yml --profile lb up -d --remove-orphans` |
+| 场景                   | 命令                                                   |
+| ---------------------- | ------------------------------------------------------ |
+| 仅应用（外部 MongoDB） | `docker compose -f compose.yml up -d --remove-orphans` |
 
 单独启停服务：
 
@@ -69,11 +67,11 @@ docker compose up -d --remove-orphans agent-node
 flowchart TB
     Browser[浏览器] -->|HTTP /api| RM[RobotManager]
     RM --> MongoDB[(MongoDB)]
-    RM -->|gRPC| AN[AgentNode]
+    RM -->|MQTT| AN[AgentNode]
     AN -->|Docker Socket| Docker[Docker / necessi 容器]
     RM -->|HTTP 代理| Watchdog[necessi watchdog]
 ```
 
-- **RobotManager**：HTTP API、MongoDB 持久化、gRPC 客户端，托管 React 静态资源
+- **RobotManager**：HTTP API、MongoDB 持久化、MQTT 客户端，托管 React 静态资源
 - **AgentNode**：每台服务器一个，管理 Docker 容器、VIP 上报、磁盘清理
 - **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）

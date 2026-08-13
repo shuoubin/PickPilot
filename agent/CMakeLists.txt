@@ -19,7 +19,6 @@ target_link_directories(AgentNode PRIVATE
 target_link_libraries(AgentNode PRIVATE
     proto_common
     curl
-    ${gRPC_LIBRARIES}
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
     absl::check
