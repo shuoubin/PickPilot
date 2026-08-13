@@ -2,7 +2,6 @@
 # trunk-ignore-all(trivy/DS-0026)
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
-FROM registry.jihulab.com/yincheng/greenseer/base:grpc-dev AS grpc-dev
 FROM registry.jihulab.com/yincheng/greenseer/base:mongocxx-dev AS mongocxx-dev
 FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04 AS dev
 
@@ -10,11 +9,10 @@ FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
 
 # 从已有的镜像中拷贝编译好的文件
-COPY --from=grpc-dev /usr/local/grpc/ /usr/local/grpc/
 COPY --from=mongocxx-dev /usr/local/mongocxx/ /usr/local/mongocxx/
 
 # 设置环境变量
-ENV CMAKE_PREFIX_PATH=/usr/local/grpc:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
+ENV CMAKE_PREFIX_PATH=/usr/local/mongocxx:$CMAKE_PREFIX_PATH
 ENV LD_LIBRARY_PATH=/usr/local/mongocxx/lib:$LD_LIBRARY_PATH
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -23,10 +21,12 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get update && apt-get install -y --no-install-recommends \
     git-lfs=3.0.2-1ubuntu0.3 \
+    protobuf-compiler=3.12.4-1ubuntu7.22.04.6 \
+    libprotobuf-dev=3.12.4-1ubuntu7.22.04.6 \
     # crowdsec 依赖
     libasio-dev=1:1.18.1-1 \
     # 安装 Node.js (用于前端开发)
-    nodejs=24.9.0-1nodesource1 \
+    nodejs=24.19.0-1nodesource1 \
     # 清理缓存，减小镜像体积
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*

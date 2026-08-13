@@ -4,7 +4,7 @@ services:
   dev:
     # 使用用户名和 UID 的组合确保不同用户使用不同的容器
     container_name: greenseer-dev-${USER:-user}-${UID:-1000}
-    image: registry.jihulab.com/yincheng/greenseer/base:dev
+    image: registry.jihulab.com/yincheng/greenseer/base:dev-mqtt
     build:
       context: ..
       dockerfile: .devcontainer/Dockerfile.dev
