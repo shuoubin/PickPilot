@@ -5,18 +5,6 @@ find_package(OpenSSL REQUIRED)
 
 add_executable(RobotManager
     src/main.cpp
-    src/server.cpp
-    src/tunnel_connection.cpp
-    src/tunnel_registry.cpp
-    src/tunnel_server.cpp
-    src/helper/mongodb_helper.cpp
-    src/helper/auth_helper.cpp
-    src/api/container_api.cpp
-    src/api/workstation_api.cpp
-    src/api/model_api.cpp
-    src/api/server_api.cpp
-    src/api/site_api.cpp
-    src/api/user_api.cpp
 )
 
 target_compile_definitions(RobotManager PRIVATE

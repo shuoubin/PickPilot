@@ -2,19 +2,6 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(AgentNode
     src/main.cpp
-    src/docker_client.cpp
-    src/tunnel_client.cpp
-    src/client_container.cpp
-    src/client_workstation.cpp
-    src/client_host_power.cpp
-    src/client_vip_config.cpp
-    src/docker_container_util.cpp
-    src/keepalived_config.cpp
-    src/vip_state.cpp
-    src/system_usage.cpp
-    src/model_publish.cpp
-    src/data_cleaner.cpp
-    src/mongodb_helper.cpp
 )
 
 target_include_directories(AgentNode PRIVATE

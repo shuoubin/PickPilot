@@ -13,7 +13,6 @@
 #include <curl/curl.h>
 #include <fcntl.h>
 #include <google/protobuf/util/json_util.h>
-#include <grpcpp/grpcpp.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
@@ -54,14 +53,3 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
-#include "agent.grpc.pb.h"
-#include "agent.pb.h"
-#include "container.grpc.pb.h"
-#include "container.pb.h"
-#include "grab_data_detail.pb.h"
-#include "model.pb.h"
-#include "server.pb.h"
-#include "site.pb.h"
-#include "user.pb.h"
-#include "workstation.pb.h"

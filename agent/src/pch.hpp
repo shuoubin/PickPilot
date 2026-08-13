@@ -11,7 +11,6 @@
 #include <curl/curl.h>
 #include <google/protobuf/repeated_ptr_field.h>
 #include <google/protobuf/util/json_util.h>
-#include <grpcpp/grpcpp.h>
 #include <pthread.h>
 #include <sys/statvfs.h>
 
@@ -51,8 +50,3 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
-#include "agent.grpc.pb.h"
-#include "agent.pb.h"
-#include "server.pb.h"
-#include "workstation.pb.h"
