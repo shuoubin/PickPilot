@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+import "header.proto";
+
+package greenseer;
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_ONLINE = 1;
+  SERVER_STATE_OFFLINE = 2;
+  SERVER_STATE_SLEEPING = 3;
+}
+
+enum VipRole {
+  VIP_ROLE_UNSPECIFIED = 0;
+  VIP_ROLE_MASTER = 1;
+  VIP_ROLE_BACKUP = 2;
+}
+
+message VipConfig {
+  VipRole role = 1;
+  string virtual_ip = 2;
+  uint32 prefix_len = 3;
+  string interface_name = 4;
+  uint32 virtual_router_id = 5;
+  uint32 priority = 6;
+  string auth_pass = 7;
+  string router_id = 8;
+  bool nopreempt = 9;
+}
+
+message ServerHealthReport{
+    string ip = 1;
+    string agent_version = 2;
+    ServerState status = 3;
+    repeated VipConfig vip_configs = 10;
+    repeated string vips = 11;
+}
+
+message ServerCPUReport{
+    double usage = 1;
+}
+message ServerMemoryReport{
+    uint64 total_bytes = 1;
+    uint64 used_bytes = 2;
+}
+message ServerDiskReport{
+    uint64 total_bytes = 1;
+    uint64 used_bytes = 2;
+}
+
+// ServerReport is the report of the server's health and resource usage.
+message ServerReport{
+    Header header = 1;
+    oneof payload {
+        ServerHealthReport health_report = 2;
+        ServerCPUReport cpu_report = 3;
+        ServerMemoryReport memory_report = 4;
+        ServerDiskReport disk_report = 5;
+    }
+}

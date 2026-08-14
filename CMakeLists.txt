@@ -25,7 +25,7 @@ pkg_check_modules(LIBMONGOCXX REQUIRED libmongocxx)
 
 include(cmake/common.cmake)
 
-include(cmake/protos.cmake)
+add_subdirectory(protos)
 
 add_subdirectory(agent)
 add_subdirectory(backend)
