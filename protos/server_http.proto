@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package greenseer;
+
+// 前后端 HTTP schema：请求/响应消息以 HttpRequest/HttpResponse 结尾
+// 服务器状态/资源/Agent版本/VIP 走 MQTT 实时上报（见 server_status_mqtt.proto）
+
+message ServerInfo {
+  string id = 1;
+  string name = 2;
+  optional string description = 4;
+  string ip = 13;
+  string site_id = 14;
+  string site_name = 15;
+}
+
+message ListServersHttpResponse {
+  repeated ServerInfo servers = 1;
+}
+
+message CreateServerHttpRequest {
+  string name = 1;
+  reserved 2;  // develop 时代已删除的字段，保留编号以对齐历史 proto
+  optional string description = 3;
+  string ip = 4;
+  string site_id = 5;
+}
+
+message CreateServerHttpResponse {
+  string id = 1;
+  string message = 2;
+}
+
+message DeleteServerHttpRequest {
+  string id = 1;
+}
+
+message DeleteServerHttpResponse {
+  string message = 1;
+}

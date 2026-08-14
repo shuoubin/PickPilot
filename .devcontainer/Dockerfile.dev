@@ -28,6 +28,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     git-lfs=3.0.2-1ubuntu0.3 \
     # crowdsec 依赖
     libasio-dev=1:1.18.1-1 \
+    # AgentNode MQTT 客户端（paho-mqtt-cpp）
+    libpaho-mqttpp-dev=1.2.0-2 \
+    libpaho-mqtt-dev=1.3.9-1build1 \
     # 安装 Node.js (用于前端开发)
     nodejs=24.19.0-1nodesource1 \
     # 清理缓存，减小镜像体积

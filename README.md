@@ -36,11 +36,11 @@ cd frontend && npm ci && npm run build
 
 ### 启动
 
-| 组件         | 命令                                                                                                                              | 说明                                      |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 前端         | `cd frontend && npm run dev`                                                                                                      | Vite `:3000`，`/api` 代理到 `:8080`       |
-| RobotManager | `./bin/RobotManager --port=8080 --mongodb_uri=... --necessi_host_path=/data/necessi --necessi_container_path=/workspaces/necessi` | 开发容器内                                |
-| AgentNode    | `./bin/AgentNode --port=50051 --necessi_data_path=/data/necessi/data --necessi_models_path=/data/necessi/models`                  | 宿主机运行，或挂载 `/var/run/docker.sock` |
+| 组件         | 命令                                                                                                            | 说明                                      |
+| ------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 前端         | `cd frontend && npm run dev`                                                                                    | Vite `:3000`，`/api` 代理到 `:8080`       |
+| RobotManager | `./bin/RobotManager --port=8080 --mongodb_uri=...`                                                              | 开发容器内                                |
+| AgentNode    | `./bin/AgentNode --mqtt_broker_host=127.0.0.1 --mqtt_broker_port=1883 --agent_ip=<server_ip> --mongodb_uri=...` | 宿主机运行，或挂载 `/var/run/docker.sock` |
 
 MongoDB 连接串替换为真实地址；本地可起 mongo 容器测试。完整 flag 列表见 `./bin/RobotManager --help` 与 `./bin/AgentNode --help`。
 

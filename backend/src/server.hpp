@@ -1,7 +1,9 @@
 #pragma once
+#include "api/server_api.hpp"
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
 #include "helper/proto_json.hpp"
+#include "helper/server_dao.hpp"
 #include "helper/site_dao.hpp"
 #include "helper/user_dao.hpp"
 
@@ -22,9 +24,11 @@ class Server {
   mongocxx::pool db_pool_;
   SiteDao site_dao_;
   UserDao user_dao_;
+  ServerDao server_dao_;
   ProtoJsonResponder responder_;
   UserApi user_api_;
   SiteApi site_api_;
+  ServerApi server_api_;
 };
 
 }  // namespace greenseer

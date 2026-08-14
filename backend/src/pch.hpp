@@ -54,5 +54,6 @@
 #include <utility>
 #include <vector>
 
+#include "server_http.pb.h"
 #include "site_http.pb.h"
 #include "user_http.pb.h"

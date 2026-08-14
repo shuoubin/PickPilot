@@ -19,18 +19,18 @@ Retain: true
 
 message ListNecessiVersionMqttResponse {
   repeated string version = 1;
-  int32 code = 500; // http response code
-  string message = 501; // http response msg or self-define-msg
+  int32 code = 500;      // http response code
+  string message = 501;  // http response msg or self-define-msg
 }
 
 // 2. 拉取指定版本的necessi
 message PullNecessiVersionMqttRequest {
   string version = 1;
-  string auth_json = 3; // 极狐认证json的base64
+  string auth_json = 3;  // 极狐认证json的base64
 }
 message PullNecessiVersionMqttResponse {
-  int32 code = 500; // http response code
-  string message = 501; // http response msg or self-define-msg
+  int32 code = 500;      // http response code
+  string message = 501;  // http response msg or self-define-msg
 }
 
 // 3. 更新VIP配置
@@ -40,8 +40,8 @@ message UpdateVipConfigMqttRequest {
 }
 
 message UpdateVipConfigMqttResponse {
-  int32 code = 500; // http response code
-  string message = 501; // http response msg or self-define-msg
+  int32 code = 500;      // http response code
+  string message = 501;  // http response msg or self-define-msg
 }
 
 // 4. 休眠
@@ -49,16 +49,16 @@ message UpdateVipConfigMqttResponse {
 // }
 
 message ServerSleepMqttResponse {
-  int32 code = 500; // http response code
-  string message = 501; // http response msg or self-define-msg
+  int32 code = 500;      // http response code
+  string message = 501;  // http response msg or self-define-msg
 }
 // 5. 唤醒
 // message ServerWakeMqttRequest {
 // }
 
 message ServerWakeMqttResponse {
-  int32 code = 500; // http response code
-  string message = 501; // http response msg or self-define-msg
+  int32 code = 500;      // http response code
+  string message = 501;  // http response msg or self-define-msg
 }
 
 message ServerMqttRequest {
@@ -66,7 +66,7 @@ message ServerMqttRequest {
   oneof payload {
     google.protobuf.Empty list_necessi_version = 11;
     PullNecessiVersionMqttRequest pull_necessi_version = 12;
-    
+
     UpdateVipConfigMqttRequest update_vip_config = 21;
 
     google.protobuf.Empty server_sleep = 41;

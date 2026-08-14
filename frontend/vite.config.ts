@@ -13,6 +13,11 @@ export default defineConfig({
         target: "http://localhost:8080",
         changeOrigin: true,
       },
+      // MQTT over WebSocket：dev 时转发到本地 broker 的 WS 端口
+      "/mqtt": {
+        target: "ws://localhost:8083",
+        ws: true,
+      },
     },
   },
   build: {

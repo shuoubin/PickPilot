@@ -10,8 +10,10 @@ Server::Server(const std::string &mongodb_uri, int port)
     : db_pool_(mongocxx::uri(mongodb_uri)),
       site_dao_(db_pool_),
       user_dao_(db_pool_, site_dao_),
+      server_dao_(db_pool_),
       user_api_(*app_, responder_, user_dao_),
-      site_api_(*app_, responder_, site_dao_) {
+      site_api_(*app_, responder_, site_dao_),
+      server_api_(*app_, responder_, server_dao_, site_dao_) {
   app_->port(port);
 }
 
@@ -23,6 +25,7 @@ void Server::Start() {
   BootstrapAdminIfNeeded();
   user_api_.Register();
   site_api_.Register();
+  server_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }

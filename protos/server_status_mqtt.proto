@@ -5,8 +5,22 @@ package greenseer;
 import 'server_util.proto';
 
 /*
-PubTopic: /greenseer/v1/<site_id>/server/<server_id>/report
-Qos: 0
+Agent 发布 (QoS 0, retain=true, payload = protobuf ServerReport oneof)：
+  /greenseer/v1/<site_id>/server/<server_id>/report/status  ->
+ServerReport{server_info} /greenseer/v1/<site_id>/server/<server_id>/report/cpu
+-> ServerReport{cpu_report}
+  /greenseer/v1/<site_id>/server/<server_id>/report/memory  ->
+ServerReport{memory_report}
+  /greenseer/v1/<site_id>/server/<server_id>/report/disk    ->
+ServerReport{disk_report}
+
+Agent Last Will (Will Topic = .../report/status, QoS 0, retain=true)：
+  ServerReport{server_info: {ip: <agent_ip>, status: OFFLINE}}
+  断线（非正常 DISCONNECT）时由 broker 自动发布，订阅端即可看到 OFFLINE
+
+前端订阅：
+  admin: /greenseer/v1/+/server/+/report/+
+  site : /greenseer/v1/<site_id>/server/+/report/+
 */
 
 enum ServerState {

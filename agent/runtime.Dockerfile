@@ -9,11 +9,13 @@ FROM registry.jihulab.com/yincheng/greenseer/base:ubuntu_22.04
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 安装 libcurl4 依赖
+# 安装 libcurl4、paho-mqtt 运行时依赖
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     libcurl4 \
+    libpaho-mqttpp3-1=1.2.0-2 \
+    libpaho-mqtt1.3=1.3.9-1build1 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

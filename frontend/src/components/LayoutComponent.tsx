@@ -1,6 +1,7 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import {
+  CloudServerOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
   UserOutlined,
@@ -18,6 +19,7 @@ import {
 import { Footer } from "antd/es/layout/layout";
 import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
+import ServerManagementComponent from "./ServerManagementComponent";
 import SiteManagementComponent from "./SiteManagementComponent";
 import UserManagementComponent from "./UserManagementComponent";
 
@@ -33,6 +35,11 @@ const LayoutComponent: React.FC = () => {
 
   const menuItems = useMemo(() => {
     const items: MenuProps["items"] = [
+      {
+        key: "servers",
+        icon: <CloudServerOutlined />,
+        label: "服务器管理",
+      },
       {
         key: "sites",
         icon: <EnvironmentOutlined />,
@@ -115,6 +122,8 @@ const LayoutComponent: React.FC = () => {
         >
           {current === "users" && isAdmin ? (
             <UserManagementComponent />
+          ) : current === "servers" ? (
+            <ServerManagementComponent />
           ) : (
             <SiteManagementComponent />
           )}

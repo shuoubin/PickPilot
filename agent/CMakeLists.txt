@@ -2,7 +2,14 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(AgentNode
     src/main.cpp
+    src/system_usage.cpp
+    src/vip_state.cpp
+    src/mqtt_publisher.cpp
 )
+
+# paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上
+find_library(PAHO_MQTT_CPP_LIB paho-mqttpp3 REQUIRED)
+find_library(PAHO_MQTT_C_LIB paho-mqtt3as REQUIRED)
 
 target_include_directories(AgentNode PRIVATE
     ${CMAKE_SOURCE_DIR}/common
@@ -21,6 +28,8 @@ target_link_libraries(AgentNode PRIVATE
     curl
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
+    ${PAHO_MQTT_CPP_LIB}
+    ${PAHO_MQTT_C_LIB}
     absl::check
     absl::flags
     absl::flags_parse

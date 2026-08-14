@@ -1,3 +1,92 @@
+#include "mqtt_publisher.hpp"
+#include "system_usage.hpp"
+#include "timer_thread.hpp"
+#include "vip_state.hpp"
+
+ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
+ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
+ABSL_FLAG(int, status_report_interval_seconds, 15,
+          "Status report interval (s)");
+ABSL_FLAG(int, resource_report_interval_seconds, 3,
+          "Resource report interval (s)");
+ABSL_FLAG(int, reconnect_initial_ms, 3000,
+          "MQTT reconnect initial backoff (ms)");
+ABSL_FLAG(int, reconnect_max_ms, 1200'000, "MQTT reconnect max backoff (ms)");
+ABSL_FLAG(std::string, agent_ip, "",
+          "Agent node IP (must match a server_info record)");
+ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
+          "MongoDB connection URI");
+ABSL_FLAG(std::string, vip_state_dir, "/run/agent-vip", "VIP state directory");
+ABSL_FLAG(std::string, host_sleeping_marker_path,
+          "/data/greenseer/host-sleeping",
+          "Marker file indicating host is in sleep mode");
+
+namespace {
+
+constexpr std::chrono::seconds kIdentityRetryInterval = std::chrono::seconds(5);
+
+void ValidateFlags() {
+  if (absl::GetFlag(FLAGS_agent_ip).empty()) {
+    LOG(ERROR) << "--agent_ip is required";
+    std::exit(1);
+  }
+  if (absl::GetFlag(FLAGS_status_report_interval_seconds) <= 0) {
+    LOG(ERROR) << "--status_report_interval_seconds must be > 0";
+    std::exit(1);
+  }
+  if (absl::GetFlag(FLAGS_resource_report_interval_seconds) <= 0) {
+    LOG(ERROR) << "--resource_report_interval_seconds must be > 0";
+    std::exit(1);
+  }
+}
+
+bool IsHostSleeping(const std::string &marker_path) {
+  std::error_code error;
+  return std::filesystem::exists(marker_path, error);
+}
+
+// 从 server_info 按 IP 解析 server_id 与 site_id；未找到则重试
+struct ServerIdentity {
+  std::string server_id;
+  std::string site_id;
+};
+
+std::optional<ServerIdentity> ResolveServerIdentity(
+    mongocxx::pool &pool, const std::string &agent_ip) {
+  try {
+    auto client = pool.acquire();
+    auto collection = (*client)["necessi"]["server_info"];
+    const auto doc = collection.find_one(bsoncxx::builder::basic::make_document(
+        bsoncxx::builder::basic::kvp("ip", agent_ip)));
+    if (!doc) {
+      return std::nullopt;
+    }
+
+    ServerIdentity identity;
+    identity.server_id = doc->view()["_id"].get_oid().value.to_string();
+    auto iter = doc->view().find("site_id");
+    if (iter != doc->view().end()) {
+      identity.site_id = iter->get_string().value;
+    }
+    return identity;
+  } catch (const std::exception &e) {
+    LOG(WARNING) << "ResolveServerIdentity failed: " << e.what();
+    return std::nullopt;
+  }
+}
+
+void BlockShutdownSignals() {
+  sigset_t blocked;
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGINT);
+  sigaddset(&blocked, SIGTERM);
+  if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) != 0) {
+    PLOG(FATAL) << "pthread_sigmask failed";
+  }
+}
+
+}  // namespace
+
 int main(int argc, char **argv) {
   setenv("TZ", "Asia/Shanghai", 1);
   tzset();
@@ -6,4 +95,91 @@ int main(int argc, char **argv) {
   absl::InitializeLog();
   absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);
   absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
+  ValidateFlags();
+  BlockShutdownSignals();
+
+  const mongocxx::instance mongo_instance;
+  mongocxx::pool pool(mongocxx::uri(absl::GetFlag(FLAGS_mongodb_uri)));
+
+  const std::string agent_ip = absl::GetFlag(FLAGS_agent_ip);
+  const std::string vip_state_dir = absl::GetFlag(FLAGS_vip_state_dir);
+  const std::string sleeping_marker =
+      absl::GetFlag(FLAGS_host_sleeping_marker_path);
+
+  // 身份解析：server_info 记录可能晚于 agent 启动（先建场地/服务器再上电）
+  ServerIdentity identity;
+  while (identity.server_id.empty()) {
+    if (auto resolved = ResolveServerIdentity(pool, agent_ip)) {
+      identity = std::move(*resolved);
+      LOG(INFO) << "Resolved server identity: server_id=" << identity.server_id
+                << ", site_id=" << identity.site_id;
+      break;
+    }
+    LOG(WARNING) << "server_info record not found for ip=" << agent_ip
+                 << ", retrying in " << kIdentityRetryInterval.count() << "s";
+    std::this_thread::sleep_for(kIdentityRetryInterval);
+  }
+
+  greenseer::MqttPublisher publisher(absl::GetFlag(FLAGS_mqtt_broker_host),
+                                     absl::GetFlag(FLAGS_mqtt_broker_port),
+                                     agent_ip, identity.site_id,
+                                     identity.server_id);
+  while (!publisher.Start()) {
+    LOG(WARNING) << "MQTT connect failed, retrying in "
+                 << kIdentityRetryInterval.count() << "s";
+    std::this_thread::sleep_for(kIdentityRetryInterval);
+  }
+
+  // 预热 CPU 采样，保证第一次 resource 上报就有有效值
+  greenseer::SystemUsageCollector::CollectCpuUsage();
+
+  greenseer::CachedVipState vip_cache;
+
+  greenseer::TimerThread status_timer(
+      [&] {
+        greenseer::ServerStatusReport report;
+        report.set_ip(agent_ip);
+        report.set_agent_version(GREENSSER_VERSION);
+        report.set_status(IsHostSleeping(sleeping_marker)
+                              ? greenseer::SERVER_STATE_SLEEPING
+                              : greenseer::SERVER_STATE_ONLINE);
+        for (const auto &vip : greenseer::ReadActiveVipsFromStateDirCached(
+                 vip_state_dir, &vip_cache)) {
+          report.add_vips(vip);
+        }
+        publisher.PublishStatusReport(report);
+      },
+      std::chrono::seconds(
+          absl::GetFlag(FLAGS_status_report_interval_seconds)));
+
+  greenseer::TimerThread resource_timer(
+      [&] {
+        const auto disk = greenseer::SystemUsageCollector::CollectDiskUsage();
+        const auto memory =
+            greenseer::SystemUsageCollector::CollectMemoryUsage();
+        const double cpu = greenseer::SystemUsageCollector::CollectCpuUsage();
+        publisher.PublishDiskReport(disk.total_bytes, disk.used_bytes);
+        publisher.PublishMemoryReport(memory.total_bytes, memory.used_bytes);
+        publisher.PublishCpuReport(cpu);
+      },
+      std::chrono::seconds(
+          absl::GetFlag(FLAGS_resource_report_interval_seconds)));
+
+  // 立即各上报一次，不等第一个周期
+  status_timer.Wake();
+  resource_timer.Wake();
+
+  sigset_t wait_mask;
+  sigemptyset(&wait_mask);
+  sigaddset(&wait_mask, SIGINT);
+  sigaddset(&wait_mask, SIGTERM);
+
+  int received = 0;
+  if (sigwait(&wait_mask, &received) != 0) {
+    return 1;
+  }
+
+  LOG(INFO) << "Received signal: " << received << ", shutting down";
+  publisher.Stop();
+  return 0;
 }

@@ -8,9 +8,11 @@ add_executable(RobotManager
     src/server.cpp
     src/helper/site_dao.cpp
     src/helper/user_dao.cpp
+    src/helper/server_dao.cpp
     src/helper/auth_helper.cpp
     src/api/user_api.cpp
     src/api/site_api.cpp
+    src/api/server_api.cpp
 )
 
 target_compile_definitions(RobotManager PRIVATE

@@ -10,6 +10,7 @@
 #include <crow/common.h>
 #include <curl/curl.h>
 #include <google/protobuf/util/json_util.h>
+#include <mqtt/async_client.h>
 #include <pthread.h>
 #include <sys/statvfs.h>
 
@@ -17,6 +18,8 @@
 #include <array>
 #include <atomic>
 #include <bsoncxx/array/view.hpp>
+#include <bsoncxx/builder/basic/document.hpp>
+#include <bsoncxx/builder/basic/kvp.hpp>
 #include <bsoncxx/document/view.hpp>
 #include <bsoncxx/json.hpp>
 #include <bsoncxx/types.hpp>
@@ -27,6 +30,7 @@
 #include <condition_variable>
 #include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -49,3 +53,5 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+#include "server_status_mqtt.pb.h"
