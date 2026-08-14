@@ -33,6 +33,16 @@ std::string MqttPublisher::ReportTopic(std::string_view kind) const {
                          server_id_, kind);
 }
 
+std::string MqttPublisher::RequestTopic() const {
+  return absl::StrFormat("/greenseer/v1/%s/server/%s/request", site_id_,
+                         server_id_);
+}
+
+std::string MqttPublisher::ResponseTopic() const {
+  return absl::StrFormat("/greenseer/v1/%s/server/%s/response", site_id_,
+                         server_id_);
+}
+
 void MqttPublisher::Publish(const std::string &topic,
                             const google::protobuf::Message &payload) {
   std::string bytes;
@@ -72,9 +82,31 @@ bool MqttPublisher::Start() {
   const auto options = builder.finalize();
 
   client_->set_connected_handler([this](const std::string & /*cause*/) {
-    std::lock_guard lock(status_mutex_);
-    if (!last_status_.ip().empty()) {
-      Publish(ReportTopic("status"), last_status_);
+    {
+      std::lock_guard lock(status_mutex_);
+      if (!last_status_.ip().empty()) {
+        Publish(ReportTopic("status"), last_status_);
+      }
+    }
+    // clean_session 重连后订阅丢失，必须重新订阅命令主题
+    try {
+      client_->subscribe(RequestTopic(), 1);
+    } catch (const mqtt::exception &e) {
+      LOG(ERROR) << "MQTT subscribe failed: " << e.what();
+    }
+  });
+
+  client_->set_message_callback([this](mqtt::const_message_ptr message) {
+    if (message->get_topic() != RequestTopic()) {
+      return;
+    }
+    ServerMqttRequest request;
+    if (!request.ParseFromString(message->to_string())) {
+      LOG(WARNING) << "Failed to parse MQTT command";
+      return;
+    }
+    if (command_handler_) {
+      command_handler_(std::move(request));
     }
   });
 
@@ -142,6 +174,26 @@ void MqttPublisher::PublishDiskReport(uint64_t total_bytes,
   report->set_total_bytes(total_bytes);
   report->set_used_bytes(used_bytes);
   Publish(ReportTopic("disk"), envelope);
+}
+
+void MqttPublisher::SetCommandHandler(
+    std::function<void(ServerMqttRequest)> handler) {
+  command_handler_ = std::move(handler);
+}
+
+void MqttPublisher::PublishCommandResponse(const ServerMqttResponse &response) {
+  std::string bytes;
+  if (!response.SerializeToString(&bytes)) {
+    LOG(ERROR) << "SerializeToString failed for command response";
+    return;
+  }
+  try {
+    auto message = mqtt::make_message(ResponseTopic(), bytes.data(),
+                                      bytes.size(), 1, false);
+    client_->publish(message);
+  } catch (const mqtt::exception &e) {
+    LOG(ERROR) << "MQTT command response publish failed: " << e.what();
+  }
 }
 
 }  // namespace greenseer

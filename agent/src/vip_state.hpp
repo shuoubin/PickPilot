@@ -12,5 +12,6 @@ std::vector<std::string> ReadActiveVipsFromStateDir(const std::string &dir);
 std::vector<std::string> ReadActiveVipsFromStateDirCached(
     const std::string &dir, CachedVipState *cache);
 void InvalidateVipStateCache(CachedVipState *cache);
+bool ClearVipStateDir(const std::string &dir);
 
 }  // namespace greenseer

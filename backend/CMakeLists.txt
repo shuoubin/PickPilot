@@ -9,11 +9,16 @@ add_executable(RobotManager
     src/helper/site_dao.cpp
     src/helper/user_dao.cpp
     src/helper/server_dao.cpp
+    src/helper/mqtt_client.cpp
     src/helper/auth_helper.cpp
     src/api/user_api.cpp
     src/api/site_api.cpp
     src/api/server_api.cpp
 )
+
+# paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上
+find_library(PAHO_MQTT_CPP_LIB paho-mqttpp3 REQUIRED)
+find_library(PAHO_MQTT_C_LIB paho-mqtt3as REQUIRED)
 
 target_compile_definitions(RobotManager PRIVATE
     CROW_STATIC_DIRECTORY="./public/"
@@ -38,6 +43,8 @@ target_link_libraries(RobotManager PRIVATE
     proto_common
     ${Protobuf_LIBRARIES}
     ${LIBMONGOCXX_LIBRARIES}
+    ${PAHO_MQTT_CPP_LIB}
+    ${PAHO_MQTT_C_LIB}
     ${CURL_LIBRARIES}
     OpenSSL::SSL
     OpenSSL::Crypto

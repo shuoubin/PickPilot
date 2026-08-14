@@ -9,13 +9,15 @@ FROM registry.jihulab.com/yincheng/greenseer/base:ubuntu_22.04
 # 避免时区交互提示
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 安装运行期依赖：OpenSSL、libcurl（RobotManager 链接 CURL，见 backend/CMakeLists.txt）
+# 安装运行期依赖：OpenSSL、libcurl、paho-mqtt（RobotManager 链接 CURL 与 paho，见 backend/CMakeLists.txt）
 # trunk-ignore(hadolint/DL3008)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     ca-certificates \
     libssl3 \
     libcurl4 \
+    libpaho-mqttpp3-1=1.2.0-2 \
+    libpaho-mqtt1.3=1.3.9-1build1 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

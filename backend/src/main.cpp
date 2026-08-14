@@ -3,6 +3,10 @@
 ABSL_FLAG(uint16_t, port, 8080, "HTTP server port");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://10.0.0.12:27017/",
           "MongoDB connection URI");
+ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
+ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
+ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
+ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
 
 std::unique_ptr<greenseer::Server> server;
 
@@ -33,8 +37,10 @@ int main(int argc, char **argv) {
   const mongocxx::instance instance;
 
   // 创建Server实例
-  server = std::make_unique<greenseer::Server>(absl::GetFlag(FLAGS_mongodb_uri),
-                                               absl::GetFlag(FLAGS_port));
+  server = std::make_unique<greenseer::Server>(
+      absl::GetFlag(FLAGS_mongodb_uri), absl::GetFlag(FLAGS_port),
+      absl::GetFlag(FLAGS_mqtt_broker_host),
+      absl::GetFlag(FLAGS_mqtt_broker_port));
 
   server->Start();
 

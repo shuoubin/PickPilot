@@ -6,14 +6,16 @@ namespace greenseer {
 
 constexpr int kConcurrency = 10;
 
-Server::Server(const std::string &mongodb_uri, int port)
+Server::Server(const std::string &mongodb_uri, int port,
+               const std::string &mqtt_broker_host, int mqtt_broker_port)
     : db_pool_(mongocxx::uri(mongodb_uri)),
       site_dao_(db_pool_),
       user_dao_(db_pool_, site_dao_),
       server_dao_(db_pool_),
+      mqtt_client_(mqtt_broker_host, mqtt_broker_port),
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
-      server_api_(*app_, responder_, server_dao_, site_dao_) {
+      server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_) {
   app_->port(port);
 }
 
@@ -23,6 +25,7 @@ void Server::Start() {
   }
 
   BootstrapAdminIfNeeded();
+  mqtt_client_.Start();
   user_api_.Register();
   site_api_.Register();
   server_api_.Register();
@@ -34,6 +37,7 @@ void Server::Stop() {
   if (!running_.exchange(false)) {
     return;
   }
+  mqtt_client_.Stop();
   app_->stop();
 }
 

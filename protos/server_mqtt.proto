@@ -7,10 +7,10 @@ import 'server_util.proto';
 import 'header.proto';
 
 /*
-RequestTopic: /greenseer/v1/<site_id>/workstation/<server_id>/request
-ResponseTopic: /greenseer/v1/<site_id>/workstation/<server_id>/response
+RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
+ResponseTopic: /greenseer/v1/<site_id>/server/<server_id>/response
 Qos: 1
-Retain: true
+Retain: false  (防止 agent 重连后重放上一条命令)
 */
 
 // 1. 获取本地necessi版本

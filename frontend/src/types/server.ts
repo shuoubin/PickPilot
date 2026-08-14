@@ -20,7 +20,28 @@ export function ConvertToServerStatus(num: number): string {
   }
 }
 
-// 静态信息来自 HTTP；状态/资源/VIP/Agent版本由 MQTT 实时覆盖
+export const VipRole = {
+  UNSPECIFIED: 0,
+  MASTER: 1,
+  BACKUP: 2,
+} as const;
+
+export type VipRole = (typeof VipRole)[keyof typeof VipRole];
+
+export interface VipConfig {
+  role: VipRole;
+  virtual_ip?: string;
+  prefix_len?: number;
+  interface_name?: string;
+  virtual_router_id?: number;
+  priority?: number;
+  auth_pass?: string;
+  router_id?: string;
+  nopreempt?: boolean;
+}
+
+// 静态信息来自 HTTP；状态/资源/VIP/Agent版本由 MQTT 实时覆盖。
+// status/vips 为 live 合并视图字段（VIP 展示助手用），HTTP 响应本身不含。
 export interface ServerInfo {
   id: string;
   name: string;
@@ -28,6 +49,9 @@ export interface ServerInfo {
   site_id?: string;
   site_name?: string;
   description?: string;
+  vip_configs?: VipConfig[];
+  status?: ServerStatus;
+  vips?: string[];
 }
 
 export interface GetServerResponse {
@@ -64,4 +88,54 @@ export interface LiveServerState {
   memoryUsedBytes?: number;
   diskTotalBytes?: number;
   diskUsedBytes?: number;
+}
+
+export interface NecessiVersion {
+  version: string;
+  is_local: boolean;
+}
+
+export interface ListServerVersionsRequest {
+  id: string;
+}
+
+export interface ListServerVersionsResponse {
+  versions: NecessiVersion[];
+  message?: string;
+}
+
+export interface PullServerVersionRequest {
+  id: string;
+  version: string;
+}
+
+export interface PullServerVersionResponse {
+  message?: string;
+}
+
+export interface UpdateServerSettingsRequest {
+  id: string;
+  vip_configs: VipConfig[];
+}
+
+export interface UpdateServerSettingsResponse {
+  message?: string;
+}
+
+export interface ServerSleepRequest {
+  id: string;
+}
+
+export interface ServerSleepResponse {
+  message?: string;
+  status?: ServerStatus;
+}
+
+export interface ServerWakeRequest {
+  id: string;
+}
+
+export interface ServerWakeResponse {
+  message?: string;
+  status?: ServerStatus;
 }

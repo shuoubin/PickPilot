@@ -31,11 +31,17 @@ services:
       - JWT_EXPIRY_HOURS=${JWT_EXPIRY_HOURS:-24}
       - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-admin}
       - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-admin}
+      - NECESSI_JIHU_USERNAME=${NECESSI_JIHU_USERNAME:-}
+      - NECESSI_JIHU_PASSWORD=${NECESSI_JIHU_PASSWORD:-}
     entrypoint:
       - /app/bin/RobotManager
       - --port=8080
       - >-
         --mongodb_uri=${MONGO_URI:-mongodb://127.0.0.1:27017/}
+      - --mqtt_broker_host=${MQTT_BROKER_HOST:-emqx}
+      - --mqtt_broker_port=${MQTT_BROKER_PORT:-1883}
+      - --necessi_jihu_username=${NECESSI_JIHU_USERNAME:-}
+      - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD:-}
     develop:
       watch:
         # sync static content
@@ -81,6 +87,8 @@ services:
       - --agent_ip=${AGENT_NODE_IP}
       - --vip_state_dir=/run/agent-vip
       - --host_sleeping_marker_path=/data/greenseer/host-sleeping
+      - --keepalived_container_name=greenseer-keepalived
+      - --keepalived_config_path=/etc/keepalived/keepalived.conf
       - >-
         --mongodb_uri=${MONGO_URI:-mongodb://127.0.0.1:27017/}
     develop:

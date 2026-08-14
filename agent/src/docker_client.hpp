@@ -1,0 +1,112 @@
+#pragma once
+
+namespace greenseer {
+
+const std::string kDockerHost = "unix:///var/run/docker.sock";
+const std::string kDockerHostHttp = "http://localhost";
+
+const std::string kDockerEndpointList = "/containers/json?all=true";
+const std::string kDockerEndpointInspect = "/containers/{name}/json";
+const std::string kDockerEndpointStart = "/containers/{id}/start";
+const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
+const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
+
+const std::string kDockerEndpointImageList = "/images/json";
+const std::string kDockerEndpointImageCreate =
+    "/images/create?fromImage={fromImage}&tag={tag}";
+
+enum ContainerState {
+  CONTAINER_STATE_CREATED,
+  CONTAINER_STATE_RESTARTING,
+  CONTAINER_STATE_RUNNING,
+  CONTAINER_STATE_REMOVING,
+  CONTAINER_STATE_PAUSED,
+  CONTAINER_STATE_EXITED,
+  CONTAINER_STATE_DEAD,
+  CONTAINER_STATE_UNSPECIFIED,
+};
+
+struct DockerContainerInfo {
+  std::string id;
+  std::string name;
+  ContainerState status = CONTAINER_STATE_UNSPECIFIED;
+};
+
+struct ContainerListResult {
+  int code = 500;
+  std::string message;
+  std::vector<DockerContainerInfo> containers;
+};
+
+struct InspectContainerResult {
+  int code = 500;
+  std::string message;
+  ContainerState status = CONTAINER_STATE_UNSPECIFIED;
+};
+
+struct SimpleContainerResult {
+  int code = 500;
+  std::string message;
+};
+
+struct ListImageResult {
+  int code = 500;
+  std::vector<std::string> tags;
+};
+
+struct CreateImageResult {
+  int code = 500;
+  std::string message;
+};
+
+inline bool IsHttpSucceeded(int code) { return code / 100 == 2; }
+
+// 线程本地 CURL 句柄（连接复用）
+class ThreadLocalCurlHandle {
+ public:
+  ThreadLocalCurlHandle();
+  ~ThreadLocalCurlHandle();
+
+  CURL *GetHandle() { return curl_; }
+  void Reset();
+
+  ThreadLocalCurlHandle(const ThreadLocalCurlHandle &) = delete;
+  ThreadLocalCurlHandle &operator=(const ThreadLocalCurlHandle &) = delete;
+
+  static ThreadLocalCurlHandle &GetInstance();
+
+ private:
+  CURL *curl_;
+  static thread_local std::unique_ptr<ThreadLocalCurlHandle> instance_;
+};
+
+// Docker API 客户端（unix socket）；单例
+class DockerClient {
+ public:
+  static DockerClient &GetInstance(std::string host = kDockerHost);
+
+  void ListContainerState(ContainerListResult &result);
+  void InspectContainer(const std::string &name,
+                        InspectContainerResult &result);
+  void StartContainer(const std::string &name, SimpleContainerResult &result);
+  void StopContainer(const std::string &name, SimpleContainerResult &result);
+  void RestartContainer(const std::string &name, SimpleContainerResult &result);
+
+  void ListImage(const std::string &prefix_filter, ListImageResult &result);
+  // auth_base64 已是 base64 后的 docker 认证 json，直接放入 X-Registry-Auth
+  void CreateImage(const std::string &image, const std::string &tag,
+                   const std::string &auth_base64, CreateImageResult &result);
+
+ private:
+  explicit DockerClient(std::string host);
+  int PerformRequest(const std::string &endpoint, const std::string &method,
+                     const std::string &post_data, std::string *response,
+                     const std::string &auth_base64 = {},
+                     int64_t timeout_seconds = 30);
+
+  std::string docker_host_;
+  static std::mutex instance_mutex_;
+  static std::unique_ptr<DockerClient> instance_;
+};
+
+}  // namespace greenseer

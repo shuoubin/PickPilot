@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package greenseer;
 
+import 'server_status_mqtt.proto';
+import 'server_util.proto';
+
 // 前后端 HTTP schema：请求/响应消息以 HttpRequest/HttpResponse 结尾
 // 服务器状态/资源/Agent版本/VIP 走 MQTT 实时上报（见 server_status_mqtt.proto）
 
@@ -12,6 +15,7 @@ message ServerInfo {
   string ip = 13;
   string site_id = 14;
   string site_name = 15;
+  repeated VipConfig vip_configs = 16;
 }
 
 message ListServersHttpResponse {
@@ -37,4 +41,54 @@ message DeleteServerHttpRequest {
 
 message DeleteServerHttpResponse {
   string message = 1;
+}
+
+message NecessiVersion {
+  string version = 1;
+  bool is_local = 2;
+}
+
+message ListServerVersionsHttpRequest {
+  string id = 1;
+}
+
+message ListServerVersionsHttpResponse {
+  repeated NecessiVersion versions = 1;
+  string message = 2;
+}
+
+message PullServerVersionHttpRequest {
+  string id = 1;
+  string version = 2;
+}
+
+message PullServerVersionHttpResponse {
+  string message = 1;
+}
+
+message UpdateServerSettingsHttpRequest {
+  string id = 1;
+  repeated VipConfig vip_configs = 3;
+}
+
+message UpdateServerSettingsHttpResponse {
+  string message = 1;
+}
+
+message ServerSleepHttpRequest {
+  string id = 1;
+}
+
+message ServerSleepHttpResponse {
+  string message = 1;
+  ServerState status = 3;
+}
+
+message ServerWakeHttpRequest {
+  string id = 1;
+}
+
+message ServerWakeHttpResponse {
+  string message = 1;
+  ServerState status = 4;
 }

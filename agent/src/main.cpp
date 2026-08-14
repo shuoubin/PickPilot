@@ -1,3 +1,4 @@
+#include "command_handler.hpp"
 #include "mqtt_publisher.hpp"
 #include "system_usage.hpp"
 #include "timer_thread.hpp"
@@ -20,6 +21,15 @@ ABSL_FLAG(std::string, vip_state_dir, "/run/agent-vip", "VIP state directory");
 ABSL_FLAG(std::string, host_sleeping_marker_path,
           "/data/greenseer/host-sleeping",
           "Marker file indicating host is in sleep mode");
+ABSL_FLAG(std::string, docker_host, "unix:///var/run/docker.sock",
+          "Docker daemon socket (unix:// or http://)");
+ABSL_FLAG(std::string, keepalived_container_name, "greenseer-keepalived",
+          "Keepalived container name on host");
+ABSL_FLAG(std::string, keepalived_config_path,
+          "/etc/keepalived/keepalived.conf",
+          "Keepalived config file path inside agent container");
+ABSL_FLAG(std::string, necessi_container_prefix, "necessi_",
+          "Prefix for necessi workload containers");
 
 namespace {
 
@@ -168,6 +178,25 @@ int main(int argc, char **argv) {
   // 立即各上报一次，不等第一个周期
   status_timer.Wake();
   resource_timer.Wake();
+
+  // 命令处理（声明在 timers 之后，析构时先停命令线程再停 timers）
+  greenseer::CommandOptions command_options;
+  command_options.docker_host = absl::GetFlag(FLAGS_docker_host);
+  command_options.vip_state_dir = vip_state_dir;
+  command_options.keepalived_container_name =
+      absl::GetFlag(FLAGS_keepalived_container_name);
+  command_options.keepalived_config_path =
+      absl::GetFlag(FLAGS_keepalived_config_path);
+  command_options.necessi_container_prefix =
+      absl::GetFlag(FLAGS_necessi_container_prefix);
+  command_options.host_sleeping_marker_path = sleeping_marker;
+
+  greenseer::CommandHandler command_handler(command_options, &publisher,
+                                            &vip_cache, &status_timer);
+  publisher.SetCommandHandler(
+      [&command_handler](greenseer::ServerMqttRequest request) {
+        command_handler.Enqueue(std::move(request));
+      });
 
   sigset_t wait_mask;
   sigemptyset(&wait_mask);

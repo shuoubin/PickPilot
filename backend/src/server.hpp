@@ -2,6 +2,7 @@
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
+#include "helper/mqtt_client.hpp"
 #include "helper/proto_json.hpp"
 #include "helper/server_dao.hpp"
 #include "helper/site_dao.hpp"
@@ -11,7 +12,8 @@ namespace greenseer {
 
 class Server {
  public:
-  Server(const std::string &mongodb_uri, int port);
+  Server(const std::string &mongodb_uri, int port,
+         const std::string &mqtt_broker_host, int mqtt_broker_port);
   virtual ~Server();
   void Start();
   void Stop();
@@ -25,6 +27,7 @@ class Server {
   SiteDao site_dao_;
   UserDao user_dao_;
   ServerDao server_dao_;
+  MqttClient mqtt_client_;
   ProtoJsonResponder responder_;
   UserApi user_api_;
   SiteApi site_api_;

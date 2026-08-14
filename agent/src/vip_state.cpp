@@ -124,4 +124,26 @@ void InvalidateVipStateCache(CachedVipState *cache) {
   }
 }
 
+bool ClearVipStateDir(const std::string &dir) {
+  const auto active_dir = ActiveVipDir(dir);
+  std::error_code error;
+  if (std::filesystem::exists(active_dir, error)) {
+    for (const auto &entry :
+         std::filesystem::directory_iterator(active_dir, error)) {
+      if (error) {
+        break;
+      }
+      std::filesystem::remove(entry.path(), error);
+    }
+  }
+
+  const auto manifest_file = VipsManifestFile(dir);
+  const std::ofstream output(manifest_file, std::ios::trunc);
+  if (!output) {
+    LOG(ERROR) << "Failed to clear VIP manifest file: " << manifest_file;
+    return false;
+  }
+  return true;
+}
+
 }  // namespace greenseer

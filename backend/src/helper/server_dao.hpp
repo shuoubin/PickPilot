@@ -15,6 +15,14 @@ class ServerDao {
               DeleteServerHttpResponse &response);
   bool GetById(const std::string &server_id, ServerInfo &info);
 
+  bool UpdateServerVipConfig(
+      const std::string &server_id,
+      const google::protobuf::RepeatedPtrField<VipConfig> &vip_configs);
+  bool FindMasterServerForVipInSite(std::string_view site_id,
+                                    const std::string &virtual_ip,
+                                    const std::string &exclude_server_id,
+                                    ServerInfo &out);
+
  private:
   mongocxx::pool &pool_;
 };

@@ -13,6 +13,7 @@
 #include <curl/curl.h>
 #include <fcntl.h>
 #include <google/protobuf/util/json_util.h>
+#include <mqtt/async_client.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
@@ -55,5 +56,7 @@
 #include <vector>
 
 #include "server_http.pb.h"
+#include "server_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "site_http.pb.h"
 #include "user_http.pb.h"

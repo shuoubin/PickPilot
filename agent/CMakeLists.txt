@@ -5,6 +5,10 @@ add_executable(AgentNode
     src/system_usage.cpp
     src/vip_state.cpp
     src/mqtt_publisher.cpp
+    src/docker_client.cpp
+    src/docker_container_util.cpp
+    src/keepalived_config.cpp
+    src/command_handler.cpp
 )
 
 # paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上

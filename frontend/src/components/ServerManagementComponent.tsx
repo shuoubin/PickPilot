@@ -10,19 +10,35 @@ import {
   Popconfirm,
   Progress,
   Select,
+  Space,
   Table,
   message,
 } from "antd";
 import type { TableColumnsType } from "antd";
+import { SettingOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { createServer, deleteServer, getServers } from "../api/serverAPI";
+import {
+  createServer,
+  deleteServer,
+  getServers,
+  sleepServer,
+  updateServerSettings,
+  wakeServer,
+} from "../api/serverAPI";
 import { getSites } from "../api/siteAPI";
 import { useAuth } from "../context/AuthContext";
 import { getLiveState, getVersion, subscribe } from "../mqtt/serverReportStore";
-import type { ServerInfo } from "../types/server";
-import { ConvertToServerStatus, ServerStatus } from "../types/server";
+import type { ServerInfo, VipConfig } from "../types/server";
+import { ConvertToServerStatus, ServerStatus, VipRole } from "../types/server";
 import { formatBytes, formatProgressPercent } from "../utils/format";
+import { normalizeVipConfigForForm } from "../utils/serverVip";
+import {
+  defaultVipConfigFormValues,
+  validateVipConfigs,
+} from "../utils/vipValidation";
+import ServerSettingsModal from "./ServerSettingsModal";
+import ServerVersionsModal from "./ServerVersionsModal";
 
 const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   const ipv4Pattern =
@@ -61,6 +77,9 @@ const ServerManagementComponent: React.FC = () => {
   const queryClient = useQueryClient();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [form] = Form.useForm();
+  const [versionsServer, setVersionsServer] = useState<ServerInfo | null>(null);
+  const [settingsServer, setSettingsServer] = useState<ServerInfo | null>(null);
+  const [settingsForm] = Form.useForm();
 
   // 订阅 store 版本号：MQTT 上报变化时触发重渲染
   useSyncExternalStore(subscribe, getVersion);
@@ -94,6 +113,73 @@ const ServerManagementComponent: React.FC = () => {
     },
     onError: (err: Error) => message.error(err.message),
   });
+
+  const sleepMutation = useMutation({
+    mutationFn: sleepServer,
+    onSuccess: (response) => {
+      message.success(response.message || "休眠成功");
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const wakeMutation = useMutation({
+    mutationFn: wakeServer,
+    onSuccess: (response) => {
+      message.success(response.message || "唤醒成功");
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const settingsMutation = useMutation({
+    mutationFn: updateServerSettings,
+    onSuccess: (response) => {
+      message.success(response.message || "设置已保存并应用");
+      setSettingsServer(null);
+      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+    },
+    onError: (err: Error) => message.error(err.message),
+  });
+
+  const openSettings = (record: ServerInfo) => {
+    const configs =
+      record.vip_configs && record.vip_configs.length > 0
+        ? record.vip_configs.map((config) =>
+            normalizeVipConfigForForm(config, record.name),
+          )
+        : [defaultVipConfigFormValues(record)];
+    settingsForm.setFieldsValue({ vip_configs: configs });
+    setSettingsServer(record);
+  };
+
+  const handleSettingsOk = async () => {
+    if (!settingsServer) {
+      return;
+    }
+    const values = (await settingsForm.validateFields()) as {
+      vip_configs: VipConfig[];
+    };
+    const filtered = values.vip_configs
+      .filter((config) => config.role !== VipRole.UNSPECIFIED)
+      .map((config) => ({ ...config, router_id: settingsServer.name }));
+    const validationError = validateVipConfigs(
+      filtered,
+      settingsServer,
+      data?.servers ?? [],
+    );
+    if (validationError) {
+      message.error(validationError);
+      return;
+    }
+    settingsMutation.mutate({ id: settingsServer.id, vip_configs: filtered });
+  };
+
+  // VIP 展示助手需要 status/vips，从 live store 合并
+  const settingsView: ServerInfo | null = settingsServer
+    ? (() => {
+        const live = getLiveState(settingsServer.id);
+        return { ...settingsServer, status: live?.status, vips: live?.vips };
+      })()
+    : null;
 
   const columns: TableColumnsType<ServerInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
@@ -173,16 +259,67 @@ const ServerManagementComponent: React.FC = () => {
           {
             title: "操作",
             key: "action",
-            render: (_: unknown, record: ServerInfo) => (
-              <Popconfirm
-                title="确认删除该服务器？"
-                onConfirm={() => deleteMutation.mutate({ id: record.id })}
-              >
-                <Button size="small" danger loading={deleteMutation.isPending}>
-                  删除
-                </Button>
-              </Popconfirm>
-            ),
+            render: (_: unknown, record: ServerInfo) => {
+              const status =
+                getLiveState(record.id)?.status ?? ServerStatus.OFFLINE;
+              const sleepDisabled =
+                status !== ServerStatus.ONLINE || sleepMutation.isPending;
+              const wakeDisabled =
+                status !== ServerStatus.SLEEPING || wakeMutation.isPending;
+              return (
+                <Space wrap>
+                  <Button
+                    size="small"
+                    onClick={() => setVersionsServer(record)}
+                  >
+                    版本
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<SettingOutlined />}
+                    disabled={status === ServerStatus.OFFLINE}
+                    onClick={() => openSettings(record)}
+                  >
+                    设置
+                  </Button>
+                  <Popconfirm
+                    title="确认休眠"
+                    description="将停止所有necessi工位容器并关闭keepalived，VIP可能漂移到备机。"
+                    okText="休眠"
+                    onConfirm={() => sleepMutation.mutate({ id: record.id })}
+                    disabled={sleepDisabled}
+                  >
+                    <Button
+                      size="small"
+                      disabled={sleepDisabled}
+                      loading={sleepMutation.isPending}
+                    >
+                      休眠
+                    </Button>
+                  </Popconfirm>
+                  <Button
+                    size="small"
+                    disabled={wakeDisabled}
+                    loading={wakeMutation.isPending}
+                    onClick={() => wakeMutation.mutate({ id: record.id })}
+                  >
+                    唤醒
+                  </Button>
+                  <Popconfirm
+                    title="确认删除该服务器？"
+                    onConfirm={() => deleteMutation.mutate({ id: record.id })}
+                  >
+                    <Button
+                      size="small"
+                      danger
+                      loading={deleteMutation.isPending}
+                    >
+                      删除
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              );
+            },
           },
         ]
       : []),
@@ -277,6 +414,22 @@ const ServerManagementComponent: React.FC = () => {
           </Button>
         </Form>
       </Drawer>
+
+      <ServerVersionsModal
+        serverId={versionsServer?.id ?? null}
+        serverName={versionsServer?.name ?? ""}
+        open={versionsServer != null}
+        onClose={() => setVersionsServer(null)}
+      />
+
+      <ServerSettingsModal
+        open={settingsServer != null}
+        confirmLoading={settingsMutation.isPending}
+        currentServer={settingsView}
+        form={settingsForm}
+        onOk={() => void handleSettingsOk()}
+        onCancel={() => setSettingsServer(null)}
+      />
     </>
   );
 };
