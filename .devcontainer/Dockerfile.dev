@@ -2,6 +2,7 @@
 # trunk-ignore-all(trivy/DS-0026)
 # trunk-ignore-all(checkov/CKV_DOCKER_2)
 # trunk-ignore-all(checkov/CKV_DOCKER_3)
+FROM registry.jihulab.com/yincheng/greenseer/base:absl-dev AS absl-dev
 FROM registry.jihulab.com/yincheng/greenseer/base:mongocxx-dev AS mongocxx-dev
 FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04 AS dev
 
@@ -9,10 +10,11 @@ FROM mcr.microsoft.com/devcontainers/cpp:ubuntu-22.04 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
 
 # 从已有的镜像中拷贝编译好的文件
+COPY --from=absl-dev /usr/local/absl/ /usr/local/absl/
 COPY --from=mongocxx-dev /usr/local/mongocxx/ /usr/local/mongocxx/
 
 # 设置环境变量
-ENV CMAKE_PREFIX_PATH=/usr/local/mongocxx:$CMAKE_PREFIX_PATH
+ENV CMAKE_PREFIX_PATH=/usr/local/absl:/usr/local/mongocxx:$CMAKE_PREFIX_PATH
 ENV LD_LIBRARY_PATH=/usr/local/mongocxx/lib:$LD_LIBRARY_PATH
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

@@ -1,0 +1,11 @@
+services:
+  absl:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/base:absl-dev
+    build:
+      context: ./third_party/absl
+      dockerfile: absl-dev.Dockerfile
+  mongocxx:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/base:mongocxx-dev
+    build:
+      context: ./third_party/mongocxx
+      dockerfile: mongocxx-dev.Dockerfile
