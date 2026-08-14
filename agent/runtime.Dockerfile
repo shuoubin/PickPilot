@@ -11,7 +11,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # 安装 libcurl4、paho-mqtt 运行时依赖
 # trunk-ignore(hadolint/DL3008)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     libcurl4 \
     libpaho-mqttpp3-1=1.2.0-2 \

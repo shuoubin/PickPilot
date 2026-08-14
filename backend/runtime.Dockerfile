@@ -11,7 +11,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # 安装运行期依赖：OpenSSL、libcurl、paho-mqtt（RobotManager 链接 CURL 与 paho，见 backend/CMakeLists.txt）
 # trunk-ignore(hadolint/DL3008)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
     tzdata \
     ca-certificates \
     libssl3 \
