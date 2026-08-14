@@ -7,7 +7,7 @@ SiteApi::SiteApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
     : app_(app), responder_(responder), site_dao_(site_dao) {}
 
 crow::status SiteApi::ListSiteHandler(const AuthContext &auth,
-                                      GetSiteHttpResponse &res) {
+                                      ListSiteHttpResponse &res) {
   if (!site_dao_.List(res, SiteFilterFor(auth))) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -60,9 +60,9 @@ crow::status SiteApi::DeleteSiteHandler(const AuthContext & /*auth*/,
 void SiteApi::Register() {
   CROW_ROUTE((app_), "/api/sites")
   ([this](const crow::request &req) {
-    return AuthenticatedGetHandler<GetSiteHttpResponse>(
+    return AuthenticatedGetHandler<ListSiteHttpResponse>(
         responder_, req,
-        [this](const AuthContext &auth, GetSiteHttpResponse &response) {
+        [this](const AuthContext &auth, ListSiteHttpResponse &response) {
           return ListSiteHandler(auth, response);
         });
   });

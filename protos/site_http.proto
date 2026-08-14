@@ -13,7 +13,7 @@ message SiteInfo {
   optional string updated_at = 6;
 }
 
-message GetSiteHttpResponse {
+message ListSiteHttpResponse {
   repeated SiteInfo sites = 1;
 }
 

@@ -19,7 +19,7 @@ constexpr std::string_view kKeySiteUpdatedAt = "updated_at";
 
 SiteDao::SiteDao(mongocxx::pool &pool) : pool_(pool) {}
 
-bool SiteDao::List(GetSiteHttpResponse &response,
+bool SiteDao::List(ListSiteHttpResponse &response,
                    std::optional<std::string_view> site_id) {
   try {
     auto client = pool_.acquire();

@@ -7,7 +7,7 @@ class SiteDao {
  public:
   explicit SiteDao(mongocxx::pool &pool);
 
-  bool List(GetSiteHttpResponse &response,
+  bool List(ListSiteHttpResponse &response,
             std::optional<std::string_view> site_id = std::nullopt);
   bool Create(const CreateSiteHttpRequest &request,
               CreateSiteHttpResponse &response);

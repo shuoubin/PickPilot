@@ -16,7 +16,7 @@ class SiteApi {
 
  private:
   crow::status ListSiteHandler(const AuthContext &auth,
-                               GetSiteHttpResponse &res);
+                               ListSiteHttpResponse &res);
   crow::status CreateSiteHandler(const AuthContext &auth,
                                  const CreateSiteHttpRequest &req,
                                  CreateSiteHttpResponse &res);
