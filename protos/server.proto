@@ -47,7 +47,7 @@ message ServerDiskReport {
   uint64 used_bytes = 2;
 }
 
-message ServerResourceReport {
+message ServerReport {
   oneof payload {
     ServerStatusReport server_info = 1;
     ServerCPUReport cpu_report = 2;
