@@ -5,6 +5,12 @@ find_package(OpenSSL REQUIRED)
 
 add_executable(RobotManager
     src/main.cpp
+    src/server.cpp
+    src/helper/site_dao.cpp
+    src/helper/user_dao.cpp
+    src/helper/auth_helper.cpp
+    src/api/user_api.cpp
+    src/api/site_api.cpp
 )
 
 target_compile_definitions(RobotManager PRIVATE

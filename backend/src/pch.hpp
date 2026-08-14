@@ -53,3 +53,6 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+#include "site_http.pb.h"
+#include "user_http.pb.h"

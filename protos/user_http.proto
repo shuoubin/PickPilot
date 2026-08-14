@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package greenseer;
+
+// 前后端 HTTP schema：请求/响应消息以 HttpRequest/HttpResponse 结尾
+
+enum UserRole {
+  USER_ROLE_UNSPECIFIED = 0;
+  USER_ROLE_ADMIN = 1;
+  USER_ROLE_SITE = 2;
+}
+
+message UserInfo {
+  string id = 1;
+  string username = 2;
+  UserRole role = 3;
+  optional string site_id = 4;
+  optional string site_name = 5;
+  optional string created_at = 6;
+}
+
+message LoginHttpRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message LoginHttpResponse {
+  string token = 1;
+  UserInfo user = 2;
+  string message = 3;
+}
+
+message GetCurrentUserHttpResponse {
+  UserInfo user = 1;
+}
+
+message CreateUserHttpRequest {
+  string username = 1;
+  string password = 2;
+  UserRole role = 3;
+  optional string site_id = 4;
+}
+
+message CreateUserHttpResponse {
+  string id = 1;
+  string message = 2;
+}
+
+message ListUsersHttpResponse {
+  repeated UserInfo users = 1;
+}
+
+message UpdateUserHttpRequest {
+  string id = 1;
+  optional string password = 2;
+  optional UserRole role = 3;
+  optional string site_id = 4;
+}
+
+message UpdateUserHttpResponse {
+  string message = 1;
+}
+
+message DeleteUserHttpRequest {
+  string id = 1;
+}
+
+message DeleteUserHttpResponse {
+  string message = 1;
+}

@@ -1,0 +1,200 @@
+#include "site_dao.hpp"
+
+#include "mongodb_constants.hpp"
+#include "timestamp.hpp"
+
+using bsoncxx::builder::basic::kvp;
+using bsoncxx::builder::basic::make_document;
+
+namespace greenseer {
+
+namespace {
+
+constexpr std::string_view kKeySiteCustomerId = "customer_id";
+constexpr std::string_view kKeySiteCountry = "country";
+constexpr std::string_view kKeySiteRegion = "region";
+constexpr std::string_view kKeySiteUpdatedAt = "updated_at";
+
+}  // namespace
+
+SiteDao::SiteDao(mongocxx::pool &pool) : pool_(pool) {}
+
+bool SiteDao::List(GetSiteHttpResponse &response,
+                   std::optional<std::string_view> site_id) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_site_info = (*client)[kDbNecessi][kClSiteInfo];
+
+    bsoncxx::document::view_or_value filter = {};
+    bsoncxx::builder::basic::document site_filter{};
+    if (site_id.has_value() && !site_id->empty()) {
+      site_filter.append(kvp(kKeyId, bsoncxx::oid(std::string(*site_id))));
+      filter = site_filter.view();
+    }
+
+    auto cursor = cl_site_info.find(filter);
+    for (const auto &doc : cursor) {
+      auto *site = response.add_sites();
+      site->set_id(doc[kKeyId].get_oid().value.to_string());
+      auto iter = doc.find(kKeySiteCustomerId);
+      if (iter != doc.end()) {
+        site->set_customer_id(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteCountry);
+      if (iter != doc.end()) {
+        site->set_country(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteRegion);
+      if (iter != doc.end()) {
+        site->set_region(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteName);
+      if (iter != doc.end()) {
+        site->set_site_name(iter->get_string().value);
+      }
+      iter = doc.find(kKeySiteUpdatedAt);
+      if (iter != doc.end()) {
+        site->set_updated_at(iter->get_string().value);
+      }
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "ListSites failed: " << e.what();
+    return false;
+  }
+}
+
+bool SiteDao::Create(const CreateSiteHttpRequest &request,
+                     CreateSiteHttpResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_site_info = (*client)[kDbNecessi][kClSiteInfo];
+
+    const auto existing = cl_site_info.find_one(
+        make_document(kvp(kKeySiteName, request.site_name())));
+    if (existing) {
+      response.set_message("场地名称已存在");
+      return false;
+    }
+
+    bsoncxx::builder::basic::document to_insert{};
+    to_insert.append(kvp(kKeySiteName, request.site_name()));
+    to_insert.append(kvp(kKeySiteCustomerId, request.customer_id()));
+    to_insert.append(kvp(kKeySiteCountry, request.country()));
+    to_insert.append(kvp(kKeySiteRegion, request.region()));
+    to_insert.append(kvp(kKeySiteUpdatedAt, GetCurrentTimeString()));
+
+    auto result = cl_site_info.insert_one(to_insert.view());
+    if (!result || result->result().inserted_count() == 0) {
+      response.set_message("创建场地失败");
+      return false;
+    }
+    response.set_id(result->inserted_id().get_oid().value.to_string());
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "CreateSite failed: " << e.what();
+    response.set_message("创建场地失败");
+    return false;
+  }
+}
+
+bool SiteDao::Update(const UpdateSiteHttpRequest &request,
+                     UpdateSiteHttpResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_site_info = db_necessi[kClSiteInfo];
+
+    bsoncxx::builder::basic::document update_fields{};
+    if (request.has_site_name()) {
+      update_fields.append(kvp(kKeySiteName, request.site_name()));
+    }
+    if (request.has_customer_id()) {
+      update_fields.append(kvp(kKeySiteCustomerId, request.customer_id()));
+    }
+    if (request.has_country()) {
+      update_fields.append(kvp(kKeySiteCountry, request.country()));
+    }
+    if (request.has_region()) {
+      update_fields.append(kvp(kKeySiteRegion, request.region()));
+    }
+    if (update_fields.view().empty()) {
+      return true;
+    }
+    update_fields.append(kvp(kKeySiteUpdatedAt, GetCurrentTimeString()));
+
+    const auto filter = make_document(kvp(kKeyId, bsoncxx::oid(request.id())));
+    const auto update = make_document(kvp("$set", update_fields.extract()));
+    const auto result = cl_site_info.update_one(filter.view(), update.view());
+    if (!result || result->matched_count() == 0) {
+      response.set_message("场地不存在");
+      return false;
+    }
+
+    // 场地改名后同步 user_info 冗余的 site_name，保持展示一致
+    if (request.has_site_name()) {
+      auto cl_user_info = db_necessi[kClUserInfo];
+      cl_user_info.update_many(
+          make_document(kvp(kKeySiteId, request.id())),
+          make_document(kvp(
+              "$set", make_document(kvp(kKeySiteName, request.site_name())))));
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "UpdateSite failed: " << e.what();
+    response.set_message("更新场地失败");
+    return false;
+  }
+}
+
+bool SiteDao::Delete(const DeleteSiteHttpRequest &request,
+                     DeleteSiteHttpResponse &response) {
+  try {
+    auto client = pool_.acquire();
+    auto db_necessi = (*client)[kDbNecessi];
+    auto cl_user_info = db_necessi[kClUserInfo];
+
+    const int64_t bound_users = cl_user_info.count_documents(
+        make_document(kvp(kKeySiteId, request.id())));
+    if (bound_users > 0) {
+      response.set_message("该场地下存在用户，无法删除");
+      return false;
+    }
+
+    auto cl_site_info = db_necessi[kClSiteInfo];
+    const auto result = cl_site_info.delete_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(request.id()))));
+    if (!result || result->deleted_count() == 0) {
+      response.set_message("场地不存在");
+      return false;
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "DeleteSite failed: " << e.what();
+    response.set_message("删除场地失败");
+    return false;
+  }
+}
+
+bool SiteDao::GetName(const std::string &site_id, std::string &site_name) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_site_info = (*client)[kDbNecessi][kClSiteInfo];
+    const auto doc = cl_site_info.find_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(site_id))));
+    if (!doc) {
+      return false;
+    }
+    auto iter = doc->view().find(kKeySiteName);
+    if (iter == doc->view().end()) {
+      return false;
+    }
+    site_name = iter->get_string().value;
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetSiteName failed: " << e.what();
+    return false;
+  }
+}
+
+}  // namespace greenseer
