@@ -2,6 +2,11 @@ syntax = "proto3";
 
 package greenseer;
 
+/*
+PubTopic: /greenseer/v1/<site_id>/server/<server_id>/report
+Qos: 0
+*/
+
 enum ServerState {
   SERVER_STATE_UNSPECIFIED = 0;
   SERVER_STATE_ONLINE = 1;
