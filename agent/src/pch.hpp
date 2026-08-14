@@ -9,7 +9,6 @@
 #include <crow.h>
 #include <crow/common.h>
 #include <curl/curl.h>
-#include <google/protobuf/repeated_ptr_field.h>
 #include <google/protobuf/util/json_util.h>
 #include <pthread.h>
 #include <sys/statvfs.h>
