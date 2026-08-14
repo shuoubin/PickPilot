@@ -1,6 +1,6 @@
 #include "server.hpp"
 
-using google::protobuf::util::MessageToJsonString;
+#include "helper/auth_helper.hpp"
 
 namespace greenseer {
 
@@ -9,17 +9,10 @@ constexpr int kConcurrency = 10;
 Server::Server(const std::string &mongodb_uri, int port)
     : db_pool_(mongocxx::uri(mongodb_uri)),
       site_dao_(db_pool_),
-      user_dao_(db_pool_, site_dao_) {
+      user_dao_(db_pool_, site_dao_),
+      user_api_(*app_, responder_, user_dao_),
+      site_api_(*app_, responder_, site_dao_) {
   app_->port(port);
-
-  json_print_options_.always_print_enums_as_ints = true;
-  json_print_options_.preserve_proto_field_names = true;
-  json_print_options_.always_print_fields_with_no_presence = true;
-}
-
-void Server::RegisterRouter() {
-  RegisterUserAPI();
-  RegisterSiteAPI();
 }
 
 void Server::Start() {
@@ -28,7 +21,8 @@ void Server::Start() {
   }
 
   BootstrapAdminIfNeeded();
-  RegisterRouter();
+  user_api_.Register();
+  site_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }
@@ -42,17 +36,38 @@ void Server::Stop() {
 
 Server::~Server() { Stop(); }
 
-crow::response Server::ResponseMessage(const google::protobuf::Message &message,
-                                       int status_code) {
-  if (status_code == crow::NO_CONTENT || status_code == crow::NOT_MODIFIED) {
-    return crow::response(status_code);
+void Server::BootstrapAdminIfNeeded() {
+  int64_t user_count = 0;
+  if (!user_dao_.Count(user_count)) {
+    LOG(ERROR) << "Failed to count users";
+    return;
   }
-  crow::response response(status_code);
-  if (!MessageToJsonString(message, &response.body, json_print_options_).ok()) {
-    return crow::response(crow::status::INTERNAL_SERVER_ERROR);
+  if (user_count > 0) {
+    return;
   }
-  response.set_header("Content-Type", "application/json");
-  return response;
+
+  const char *username = std::getenv("BOOTSTRAP_ADMIN_USERNAME");
+  const char *password = std::getenv("BOOTSTRAP_ADMIN_PASSWORD");
+  if (username == nullptr || *username == '\0' || password == nullptr ||
+      *password == '\0') {
+    LOG(WARNING) << "User table is empty, set BOOTSTRAP_ADMIN_USERNAME and "
+                    "BOOTSTRAP_ADMIN_PASSWORD to create initial admin";
+    return;
+  }
+
+  CreateUserHttpRequest request;
+  request.set_username(username);
+  request.set_password(password);
+  request.set_role(USER_ROLE_ADMIN);
+
+  CreateUserHttpResponse response;
+  const std::string password_hash = AuthHelper::HashPassword(password);
+  if (password_hash.empty() ||
+      !user_dao_.Create(request, password_hash, response)) {
+    LOG(ERROR) << "Failed to create initial admin: " << response.message();
+    return;
+  }
+  LOG(INFO) << "Created initial admin user: " << username;
 }
 
 }  // namespace greenseer
