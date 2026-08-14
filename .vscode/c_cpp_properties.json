@@ -4,6 +4,7 @@
       "name": "Linux",
       "includePath": [
         "${workspaceFolder}/**",
+        "/usr/local/absl/include/**",
         "/usr/local/mongocxx/include/**"
       ],
       "defines": [],
