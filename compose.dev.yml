@@ -9,3 +9,8 @@ services:
     build:
       context: ./third_party/mongocxx
       dockerfile: mongocxx-dev.Dockerfile
+  protobuf:
+    image: ${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/base:protobuf-dev
+    build:
+      context: ./third_party/protobuf
+      dockerfile: protobuf-dev.Dockerfile

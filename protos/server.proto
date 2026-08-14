@@ -29,33 +29,33 @@ message VipConfig {
   bool nopreempt = 9;
 }
 
-message ServerHealthReport{
-    string ip = 1;
-    string agent_version = 2;
-    ServerState status = 3;
-    repeated VipConfig vip_configs = 10;
-    repeated string vips = 11;
+message ServerHealthReport {
+  string ip = 1;
+  string agent_version = 2;
+  ServerState status = 3;
+  repeated VipConfig vip_configs = 10;
+  repeated string vips = 11;
 }
 
-message ServerCPUReport{
-    double usage = 1;
+message ServerCPUReport {
+  double usage = 1;
 }
-message ServerMemoryReport{
-    uint64 total_bytes = 1;
-    uint64 used_bytes = 2;
+message ServerMemoryReport {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
 }
-message ServerDiskReport{
-    uint64 total_bytes = 1;
-    uint64 used_bytes = 2;
+message ServerDiskReport {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
 }
 
 // ServerReport is the report of the server's health and resource usage.
-message ServerReport{
-    Header header = 1;
-    oneof payload {
-        ServerHealthReport health_report = 2;
-        ServerCPUReport cpu_report = 3;
-        ServerMemoryReport memory_report = 4;
-        ServerDiskReport disk_report = 5;
-    }
+message ServerReport {
+  Header header = 1;
+  oneof payload {
+    ServerHealthReport health_report = 2;
+    ServerCPUReport cpu_report = 3;
+    ServerMemoryReport memory_report = 4;
+    ServerDiskReport disk_report = 5;
+  }
 }

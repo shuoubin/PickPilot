@@ -1,7 +1,9 @@
 syntax = "proto3";
 
-message Header{
-    uint64 request_id = 1;
-    uint64 timestamp = 2; // CST
-    uint64 client_id = 3;
+package greenseer;
+
+message Header {
+  uint64 request_id = 1;
+  uint64 timestamp = 2;  // CST
+  uint64 client_id = 3;
 }

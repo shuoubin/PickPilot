@@ -13,10 +13,13 @@ endif()
 find_package(Threads REQUIRED)
 
 # Find Protobuf installation
-# Ubuntu's apt libprotobuf-dev ships no CMake config files (only headers,
-# libs and pkg-config), so use CMake's built-in FindProtobuf module instead
-# of find_package(Protobuf CONFIG).
-find_package(Protobuf REQUIRED)
+# Looks for protobuf-config.cmake installed by our source-built protobuf
+# (third_party/protobuf/protobuf-dev.Dockerfile, /usr/local/protobuf).
+# MODULE_COMPATIBLE provides the protobuf_generate() function used in
+# protos/CMakeLists.txt, and the protobuf::libprotobuf target carries its
+# abseil dependencies for static linking.
+option(protobuf_MODULE_COMPATIBLE TRUE)
+find_package(Protobuf CONFIG REQUIRED)
 message(STATUS "Using protobuf ${Protobuf_VERSION}")
 
 # Find Abseil installation
