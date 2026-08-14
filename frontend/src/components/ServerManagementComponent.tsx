@@ -37,6 +37,7 @@ import {
   defaultVipConfigFormValues,
   validateVipConfigs,
 } from "../utils/vipValidation";
+import RuntimeVipCards from "./RuntimeVipCards";
 import ServerSettingsModal from "./ServerSettingsModal";
 import ServerVersionsModal from "./ServerVersionsModal";
 
@@ -185,6 +186,18 @@ const ServerManagementComponent: React.FC = () => {
     { title: "名称", dataIndex: "name", key: "name" },
     { title: "IP", dataIndex: "ip", key: "ip" },
     { title: "场地名称", dataIndex: "site_name", key: "site_name" },
+    {
+      title: "VIP",
+      key: "vip",
+      render: (_: unknown, record) => {
+        const live = getLiveState(record.id);
+        return (
+          <RuntimeVipCards
+            server={{ ...record, status: live?.status, vips: live?.vips }}
+          />
+        );
+      },
+    },
     {
       title: "状态",
       key: "status",
