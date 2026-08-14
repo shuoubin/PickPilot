@@ -2,61 +2,87 @@ syntax = "proto3";
 
 package greenseer;
 
+import 'google/protobuf/empty.proto';
+import 'server_util.proto';
+import 'header.proto';
+
 /*
-PubTopic: /greenseer/v1/<site_id>/server/<server_id>/report
-Qos: 0
+RequestTopic: /greenseer/v1/<site_id>/workstation/<server_id>/request
+ResponseTopic: /greenseer/v1/<site_id>/workstation/<server_id>/response
+Qos: 1
+Retain: true
 */
 
-enum ServerState {
-  SERVER_STATE_UNSPECIFIED = 0;
-  SERVER_STATE_ONLINE = 1;
-  SERVER_STATE_OFFLINE = 2;
-  SERVER_STATE_SLEEPING = 3;
+// 1. 获取本地necessi版本
+// message ListNecessiVersionMqttRequest {
+// }
+
+message ListNecessiVersionMqttResponse {
+  repeated string version = 1;
+  int32 code = 500; // http response code
+  string message = 501; // http response msg or self-define-msg
 }
 
-enum VipRole {
-  VIP_ROLE_UNSPECIFIED = 0;
-  VIP_ROLE_MASTER = 1;
-  VIP_ROLE_BACKUP = 2;
+// 2. 拉取指定版本的necessi
+message PullNecessiVersionMqttRequest {
+  string version = 1;
+  string auth_json = 3; // 极狐认证json的base64
+}
+message PullNecessiVersionMqttResponse {
+  int32 code = 500; // http response code
+  string message = 501; // http response msg or self-define-msg
 }
 
-message VipConfig {
-  VipRole role = 1;
-  string virtual_ip = 2;
-  uint32 prefix_len = 3;
-  string interface_name = 4;
-  uint32 virtual_router_id = 5;
-  uint32 priority = 6;
-  string auth_pass = 7;
-  string router_id = 8;
-  bool nopreempt = 9;
+// 3. 更新VIP配置
+
+message UpdateVipConfigMqttRequest {
+  repeated VipConfig vip_configs = 3;
 }
 
-message ServerStatusReport {
-  string ip = 1;
-  string agent_version = 2;
-  ServerState status = 3;
-  repeated VipConfig vip_configs = 10;
-  repeated string vips = 11;
+message UpdateVipConfigMqttResponse {
+  int32 code = 500; // http response code
+  string message = 501; // http response msg or self-define-msg
 }
 
-message ServerCPUReport {
-  double usage = 1;
+// 4. 休眠
+// message ServerSleepMqttRequest {
+// }
+
+message ServerSleepMqttResponse {
+  int32 code = 500; // http response code
+  string message = 501; // http response msg or self-define-msg
 }
-message ServerMemoryReport {
-  uint64 total_bytes = 1;
-  uint64 used_bytes = 2;
-}
-message ServerDiskReport {
-  uint64 total_bytes = 1;
-  uint64 used_bytes = 2;
+// 5. 唤醒
+// message ServerWakeMqttRequest {
+// }
+
+message ServerWakeMqttResponse {
+  int32 code = 500; // http response code
+  string message = 501; // http response msg or self-define-msg
 }
 
-message ServerReport {
+message ServerMqttRequest {
+  Header header = 1;
   oneof payload {
-    ServerStatusReport server_info = 1;
-    ServerCPUReport cpu_report = 2;
-    ServerMemoryReport memory_report = 3;
-    ServerDiskReport disk_report = 4;
+    google.protobuf.Empty list_necessi_version = 11;
+    PullNecessiVersionMqttRequest pull_necessi_version = 12;
+    
+    UpdateVipConfigMqttRequest update_vip_config = 21;
+
+    google.protobuf.Empty server_sleep = 41;
+    google.protobuf.Empty server_wake = 42;
+  }
+}
+
+message ServerMqttResponse {
+  Header header = 1;
+  oneof payload {
+    ListNecessiVersionMqttResponse list_necessi_version = 11;
+    PullNecessiVersionMqttResponse pull_necessi_version = 12;
+
+    UpdateVipConfigMqttResponse update_vip_config = 21;
+
+    ServerSleepMqttResponse server_sleep = 41;
+    ServerWakeMqttResponse server_wake = 42;
   }
 }

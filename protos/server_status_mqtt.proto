@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package greenseer;
+
+import 'server_util.proto';
+
+/*
+PubTopic: /greenseer/v1/<site_id>/server/<server_id>/report
+Qos: 0
+*/
+
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_ONLINE = 1;
+  SERVER_STATE_OFFLINE = 2;
+  SERVER_STATE_SLEEPING = 3;
+}
+
+message ServerStatusReport {
+  string ip = 1;
+  string agent_version = 2;
+  ServerState status = 3;
+  repeated VipConfig vip_configs = 10;
+  repeated string vips = 11;
+}
+
+message ServerCPUReport {
+  double usage = 1;
+}
+message ServerMemoryReport {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
+}
+message ServerDiskReport {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
+}
+
+message ServerReport {
+  oneof payload {
+    ServerStatusReport server_info = 1;
+    ServerCPUReport cpu_report = 2;
+    ServerMemoryReport memory_report = 3;
+    ServerDiskReport disk_report = 4;
+  }
+}
