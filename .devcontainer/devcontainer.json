@@ -34,6 +34,7 @@
     "CLAUDE_CODE_EFFORT_LEVEL": "max"
   },
   "mounts": [
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
     "source=${localEnv:HOME}/.ssh,target=/home/vscode/.ssh,type=bind",
     "source=${localEnv:HOME}/.cursor,target=/home/vscode/.cursor,type=bind",
     "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind",

@@ -23,7 +23,8 @@ ENV LD_LIBRARY_PATH=/usr/local/mongocxx/lib:$LD_LIBRARY_PATH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # 安装基础工具
-RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+RUN sed -i 's|archive.ubuntu.com|mirrors.ustc.edu.cn|g' /etc/apt/sources.list && \
+    curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get update && apt-get install -y --no-install-recommends \
     git-lfs=3.0.2-1ubuntu0.3 \
     # crowdsec 依赖
@@ -36,6 +37,40 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     # 清理缓存，减小镜像体积
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# 安装 Docker CLI（DooD：通过挂载的 /var/run/docker.sock 复用宿主机 Docker daemon，
+# 因此只安装客户端，不安装 docker-ce/containerd.io 守护进程）
+# 使用清华镜像源：download.docker.com 在国内网络不稳定，构建时 TLS 连接常被重置
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL --retry 3 --retry-all-errors https://mirrors.tuna.tsinghua.edu.cn/docker-ce/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+    && chmod a+r /etc/apt/keyrings/docker.asc \
+    && printf '%s\n' \
+        'Types: deb' \
+        'URIs: https://mirrors.tuna.tsinghua.edu.cn/docker-ce/linux/ubuntu' \
+        "Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")" \
+        'Components: stable' \
+        "Architectures: $(dpkg --print-architecture)" \
+        'Signed-By: /etc/apt/keyrings/docker.asc' \
+        > /etc/apt/sources.list.d/docker.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+    docker-ce-cli \
+    docker-buildx-plugin \
+    docker-compose-plugin \
+    # 清理缓存，减小镜像体积
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# DooD：容器内 docker 组 GID 与宿主机保持一致（构建参数由 docker-compose 从 .env 传入），
+# 使 vscode 用户可通过挂载的 docker.sock 访问宿主机 Docker
+ARG DOCKER_GID=999
+RUN if getent group "${DOCKER_GID}" >/dev/null; then \
+        DOCKER_GROUP="$(getent group "${DOCKER_GID}" | cut -d: -f1)"; \
+    else \
+        DOCKER_GROUP=docker; \
+        groupadd -g "${DOCKER_GID}" docker; \
+    fi \
+    && usermod -aG "${DOCKER_GROUP}" vscode
 
 # 设置工作目录
 WORKDIR /workspace
