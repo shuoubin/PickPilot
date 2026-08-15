@@ -7,6 +7,10 @@ ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
 ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
 ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
 ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
+ABSL_FLAG(std::string, bootstrap_admin_username, "",
+          "Initial admin user name, used when the user table is empty");
+ABSL_FLAG(std::string, bootstrap_admin_password, "",
+          "Initial admin password, used when the user table is empty");
 
 std::unique_ptr<greenseer::Server> server;
 

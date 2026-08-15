@@ -2,6 +2,9 @@
 
 #include "helper/auth_helper.hpp"
 
+ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
+ABSL_DECLARE_FLAG(std::string, bootstrap_admin_password);
+
 namespace greenseer {
 
 constexpr int kConcurrency = 10;
@@ -53,12 +56,11 @@ void Server::BootstrapAdminIfNeeded() {
     return;
   }
 
-  const char *username = std::getenv("BOOTSTRAP_ADMIN_USERNAME");
-  const char *password = std::getenv("BOOTSTRAP_ADMIN_PASSWORD");
-  if (username == nullptr || *username == '\0' || password == nullptr ||
-      *password == '\0') {
-    LOG(WARNING) << "User table is empty, set BOOTSTRAP_ADMIN_USERNAME and "
-                    "BOOTSTRAP_ADMIN_PASSWORD to create initial admin";
+  const std::string username = absl::GetFlag(FLAGS_bootstrap_admin_username);
+  const std::string password = absl::GetFlag(FLAGS_bootstrap_admin_password);
+  if (username.empty() || password.empty()) {
+    LOG(WARNING) << "User table is empty, set --bootstrap_admin_username and "
+                    "--bootstrap_admin_password to create initial admin";
     return;
   }
 

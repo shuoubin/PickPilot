@@ -29,8 +29,6 @@ services:
     environment:
       - JWT_SECRET=${JWT_SECRET:-}
       - JWT_EXPIRY_HOURS=${JWT_EXPIRY_HOURS:-24}
-      - BOOTSTRAP_ADMIN_USERNAME=${BOOTSTRAP_ADMIN_USERNAME:-admin}
-      - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-admin}
       - NECESSI_JIHU_USERNAME=${NECESSI_JIHU_USERNAME:-}
       - NECESSI_JIHU_PASSWORD=${NECESSI_JIHU_PASSWORD:-}
     entrypoint:
@@ -42,6 +40,8 @@ services:
       - --mqtt_broker_port=${MQTT_BROKER_PORT:-1883}
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME:-}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD:-}
+      - --bootstrap_admin_username=${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      - --bootstrap_admin_password=${BOOTSTRAP_ADMIN_PASSWORD:-admin}
     develop:
       watch:
         # sync static content
