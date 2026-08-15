@@ -138,10 +138,4 @@ double SystemUsageCollector::CollectCpuUsage() {
   return usage;
 }
 
-double ByteUsageStats::usage_ratio() const {
-  return std::clamp(
-      static_cast<double>(used_bytes) / static_cast<double>(total_bytes), 0.0,
-      1.0);
-}
-
 }  // namespace greenseer

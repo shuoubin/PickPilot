@@ -10,9 +10,6 @@ ABSL_FLAG(int, status_report_interval_seconds, 15,
           "Status report interval (s)");
 ABSL_FLAG(int, resource_report_interval_seconds, 3,
           "Resource report interval (s)");
-ABSL_FLAG(int, reconnect_initial_ms, 3000,
-          "MQTT reconnect initial backoff (ms)");
-ABSL_FLAG(int, reconnect_max_ms, 1200'000, "MQTT reconnect max backoff (ms)");
 ABSL_FLAG(std::string, agent_ip, "",
           "Agent node IP (must match a server_info record)");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
