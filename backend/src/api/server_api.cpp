@@ -1,25 +1,13 @@
 #include "server_api.hpp"
 
+#include "http/vip_validation.hpp"
 #include "mqtt/result_code.hpp"
-#include "necessi_util.hpp"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
-
-ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
-ABSL_DECLARE_FLAG(std::string, necessi_jihu_password);
 
 namespace greenseer {
 
 namespace {
-
-constexpr std::string_view kNecessiJihuRegistry = "registry.jihulab.com";
-constexpr std::string_view kUrlJihuAuth =
-    "https://jihulab.com/jwt/"
-    "auth?service=container_registry&scope=repository:yincheng/necessi/"
-    "release:pull";
-constexpr std::string_view kUrlJihuTagList =
-    "https://registry.jihulab.com/v2/yincheng/necessi/release/tags/list";
-constexpr int64_t kHttpTimeoutSeconds = 10;
 
 constexpr std::chrono::milliseconds kListVersionsTimeout =
     std::chrono::seconds(60);
@@ -29,192 +17,6 @@ constexpr std::chrono::milliseconds kDeployVipTimeout =
     std::chrono::seconds(60);
 constexpr std::chrono::milliseconds kSleepWakeTimeout =
     std::chrono::seconds(120);
-
-using UniquePtrCurl = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
-
-size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
-                                 void *userp) {
-  static_cast<std::string *>(userp)->append(static_cast<char *>(contents),
-                                            size * nmemb);
-  return size * nmemb;
-}
-
-// 从极狐仓库拉取远程版本列表；失败返回 false
-bool RequestRemoteVersions(std::vector<std::string> &versions) {
-  UniquePtrCurl const curl{curl_easy_init(), curl_easy_cleanup};
-  if (!curl) {
-    LOG(ERROR) << "curl_easy_init failed";
-    return false;
-  }
-
-  const auto username = absl::GetFlag(FLAGS_necessi_jihu_username);
-  const auto password = absl::GetFlag(FLAGS_necessi_jihu_password);
-  if (username.empty() || password.empty()) {
-    LOG(ERROR) << "JihuLab username and password are not set";
-    return false;
-  }
-
-  std::string response;
-
-  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuAuth.data());
-  curl_easy_setopt(curl.get(), CURLOPT_USERNAME, username.data());
-  curl_easy_setopt(curl.get(), CURLOPT_PASSWORD, password.data());
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
-                   ImageVersionWriteFunction);
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
-  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, kHttpTimeoutSeconds);
-
-  CURLcode ret = curl_easy_perform(curl.get());
-  if (ret != CURLE_OK) {
-    LOG(ERROR) << "Request failed: " << kUrlJihuAuth
-               << ", CURL error: " << curl_easy_strerror(ret);
-    return false;
-  }
-
-  std::string auth{"Authorization: Bearer "};
-  try {
-    const bsoncxx::document::value doc = bsoncxx::from_json(response);
-    auth.append(doc["token"].get_string().value);
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "Exception: " << e.what();
-    return false;
-  }
-
-  curl_easy_reset(curl.get());
-  response.clear();
-  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuTagList.data());
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
-                   ImageVersionWriteFunction);
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
-  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, kHttpTimeoutSeconds);
-  curl_slist *const headers = curl_slist_append(nullptr, auth.c_str());
-  curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
-  ret = curl_easy_perform(curl.get());
-  curl_slist_free_all(headers);
-  if (ret != CURLE_OK) {
-    LOG(ERROR) << "Request failed: " << kUrlJihuTagList
-               << ", CURL error: " << curl_easy_strerror(ret);
-    return false;
-  }
-
-  try {
-    const bsoncxx::document::value doc = bsoncxx::from_json(response);
-    for (const auto &tag : doc["tags"].get_array().value) {
-      const auto tag_str = tag.get_string().value;
-      if (IsStringMatchVersionPattern(tag_str)) {
-        versions.emplace_back(tag_str);
-      }
-    }
-  } catch (const std::exception &e) {
-    LOG(ERROR) << "Exception: " << e.what();
-    return false;
-  }
-  return true;
-}
-
-std::string MakeDockerAuthJson() {
-  using bsoncxx::builder::basic::kvp;
-  const auto doc = bsoncxx::builder::basic::make_document(
-      kvp("username", absl::GetFlag(FLAGS_necessi_jihu_username)),
-      kvp("password", absl::GetFlag(FLAGS_necessi_jihu_password)),
-      kvp("serveraddress", kNecessiJihuRegistry.data()));
-  return bsoncxx::to_json(doc);
-}
-
-// Rules mirrored in frontend/src/utils/vipValidation.ts
-bool ValidateVipLastOctet(const std::string &virtual_ip, std::string &message) {
-  const auto last_dot = virtual_ip.rfind('.');
-  if (last_dot == std::string::npos || last_dot + 1 >= virtual_ip.size()) {
-    message = "虚拟IP格式无效";
-    return false;
-  }
-  const std::string last_octet_str = virtual_ip.substr(last_dot + 1);
-  if (last_octet_str.empty() ||
-      !std::all_of(last_octet_str.begin(), last_octet_str.end(),
-                   [](unsigned char character) {
-                     return std::isdigit(character) != 0;
-                   })) {
-    message = "虚拟IP格式无效";
-    return false;
-  }
-  const int last_octet = std::stoi(last_octet_str);
-  if (last_octet != 10 && last_octet != 11) {
-    message = "虚拟IP末位仅允许 10 或 11";
-    return false;
-  }
-  return true;
-}
-
-bool ValidateVipConfig(const VipConfig &config, std::string &message) {
-  if (config.role() == VIP_ROLE_UNSPECIFIED) {
-    return true;
-  }
-  if (config.virtual_ip().empty()) {
-    message = "虚拟IP不能为空";
-    return false;
-  }
-  if (!ValidateVipLastOctet(config.virtual_ip(), message)) {
-    return false;
-  }
-  if (config.interface_name().empty()) {
-    message = "网卡名称不能为空";
-    return false;
-  }
-  if (config.virtual_router_id() == 0) {
-    message = "virtual_router_id不能为0";
-    return false;
-  }
-  if (config.priority() == 0) {
-    message = "priority不能为0";
-    return false;
-  }
-  if (config.auth_pass().empty()) {
-    message = "VRRP密码不能为空";
-    return false;
-  }
-  if (config.router_id().empty()) {
-    message = "router_id不能为空";
-    return false;
-  }
-  if (config.prefix_len() == 0) {
-    message = "prefix_len不能为0";
-    return false;
-  }
-  return true;
-}
-
-bool ValidateVipConfigs(
-    const google::protobuf::RepeatedPtrField<VipConfig> &configs,
-    std::string &message) {
-  int master_count = 0;
-  std::unordered_set<std::string> virtual_ips;
-  std::unordered_set<uint32_t> router_ids;
-  for (const auto &config : configs) {
-    if (config.role() == VIP_ROLE_UNSPECIFIED) {
-      continue;
-    }
-    if (!ValidateVipConfig(config, message)) {
-      return false;
-    }
-    if (config.role() == VIP_ROLE_MASTER) {
-      ++master_count;
-    }
-    if (!virtual_ips.insert(config.virtual_ip()).second) {
-      message = "虚拟IP重复: " + config.virtual_ip();
-      return false;
-    }
-    if (!router_ids.insert(config.virtual_router_id()).second) {
-      message = "virtual_router_id重复: " +
-                std::to_string(config.virtual_router_id());
-      return false;
-    }
-  }
-  if (master_count > 1) {
-    message = "每台服务器最多只能配置 1 个Master VIP";
-    return false;
-  }
-  return true;
-}
 
 struct ResolvedServer {
   ServerInfo info;
@@ -321,7 +123,7 @@ crow::status ServerApi::ListServerVersionsHandler(
   std::string remote_message;
   bool remote_failed = false;
   std::vector<std::string> remote_versions;
-  if (!RequestRemoteVersions(remote_versions)) {
+  if (!registry_client_.ListRemoteVersions(remote_versions)) {
     remote_failed = true;
     remote_message = "获取远程镜像列表失败";
   }
@@ -389,7 +191,7 @@ crow::status ServerApi::PullServerVersionHandler(
     return resolved.status;
   }
 
-  const std::string auth_json = MakeDockerAuthJson();
+  const std::string auth_json = registry_client_.MakeDockerAuthJson();
   const std::string auth_base64 =
       crow::utility::base64encode(auth_json, auth_json.size());
   ServerMqttRequest mqtt_request;

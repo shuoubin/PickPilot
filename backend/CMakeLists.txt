@@ -11,6 +11,8 @@ add_executable(RobotManager
     src/db/server_dao.cpp
     src/mqtt/mqtt_client.cpp
     src/auth/auth_helper.cpp
+    src/http/registry_client.cpp
+    src/http/vip_validation.cpp
     src/api/user_api.cpp
     src/api/site_api.cpp
     src/api/server_api.cpp

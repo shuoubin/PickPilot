@@ -3,6 +3,7 @@
 #include "auth/auth_context.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "http/proto_json.hpp"
+#include "http/registry_client.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 
@@ -47,6 +48,7 @@ class ServerApi {
   ServerDao &server_dao_;
   SiteDao &site_dao_;
   MqttClient &mqtt_client_;
+  RegistryClient registry_client_;
 };
 
 }  // namespace greenseer
