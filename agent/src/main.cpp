@@ -192,8 +192,7 @@ int main(int argc, char **argv) {
   resource_timer.Wake();
 
   // 命令处理（声明在 timers 之后，析构时先停命令线程再停 timers）
-  greenseer::CommandHandler command_handler(config, &publisher,
-                                            &status_timer);
+  greenseer::CommandHandler command_handler(config, &publisher, &status_timer);
   publisher.SetCommandHandler(
       [&command_handler](greenseer::ServerMqttRequest request) {
         command_handler.Enqueue(std::move(request));
