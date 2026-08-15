@@ -21,12 +21,9 @@ std::vector<std::string> CollectNecessiNames(
   return names;
 }
 
-bool StopContainerByName(const std::string &name,
-                         SimpleContainerResult *result_out = nullptr);
-bool StartContainerByName(const std::string &name,
-                          SimpleContainerResult *result_out = nullptr);
-bool RestartContainerByName(const std::string &name,
-                            SimpleContainerResult *result_out = nullptr);
+bool StopContainerByName(const std::string &name);
+bool StartContainerByName(const std::string &name);
+bool RestartContainerByName(const std::string &name);
 
 // 枚举指定前缀的 necessi 容器；docker 列表失败时返回 nullopt
 std::optional<std::vector<NecessiContainer>> ListNecessiContainers(

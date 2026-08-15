@@ -1,6 +1,6 @@
 #include "docker_client.hpp"
 
-#include "docker_name_util.hpp"
+#include "name_util.hpp"
 
 namespace greenseer {
 
@@ -143,7 +143,7 @@ int DockerClient::PerformRequest(const std::string &endpoint,
   if (docker_host_.rfind("unix://", 0) == 0) {
     const std::string socket_path = docker_host_.substr(7);
     curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, socket_path.c_str());
-    url = kDockerHostHttp + endpoint;
+    url = kDockerHttpBaseUrl + endpoint;
   } else {
     url = docker_host_ + endpoint;
   }

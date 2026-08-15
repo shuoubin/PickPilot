@@ -2,13 +2,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(AgentNode
     src/main.cpp
-    src/system_usage.cpp
-    src/vip_state.cpp
-    src/mqtt_publisher.cpp
-    src/docker_client.cpp
-    src/docker_container_util.cpp
-    src/keepalived_config.cpp
-    src/command_handler.cpp
+    src/system/system_usage.cpp
+    src/vip/vip_state.cpp
+    src/mqtt/mqtt_publisher.cpp
+    src/docker/docker_client.cpp
+    src/docker/container_util.cpp
+    src/command/keepalived_config.cpp
+    src/command/command_handler.cpp
 )
 
 # paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上
@@ -16,6 +16,7 @@ find_library(PAHO_MQTT_CPP_LIB paho-mqttpp3 REQUIRED)
 find_library(PAHO_MQTT_C_LIB paho-mqtt3as REQUIRED)
 
 target_include_directories(AgentNode PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/common
     ${CMAKE_SOURCE_DIR}/third_party/crow
     ${CMAKE_BINARY_DIR}

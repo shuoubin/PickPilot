@@ -3,7 +3,8 @@
 namespace greenseer {
 
 const std::string kDockerHost = "unix:///var/run/docker.sock";
-const std::string kDockerHostHttp = "http://localhost";
+// unix socket 请求的 HTTP URL 前缀（host 无实际意义）
+const std::string kDockerHttpBaseUrl = "http://localhost";
 
 const std::string kDockerEndpointList = "/containers/json?all=true";
 const std::string kDockerEndpointInspect = "/containers/{name}/json";

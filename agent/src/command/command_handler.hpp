@@ -1,8 +1,8 @@
 #pragma once
 
-#include "mqtt_publisher.hpp"
+#include "mqtt/mqtt_publisher.hpp"
 #include "threading/timer_thread.hpp"
-#include "vip_state.hpp"
+#include "vip/vip_state.hpp"
 
 namespace greenseer {
 

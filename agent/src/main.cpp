@@ -1,8 +1,8 @@
-#include "command_handler.hpp"
-#include "mqtt_publisher.hpp"
-#include "system_usage.hpp"
+#include "command/command_handler.hpp"
+#include "mqtt/mqtt_publisher.hpp"
+#include "system/system_usage.hpp"
 #include "threading/timer_thread.hpp"
-#include "vip_state.hpp"
+#include "vip/vip_state.hpp"
 
 ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
 ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");

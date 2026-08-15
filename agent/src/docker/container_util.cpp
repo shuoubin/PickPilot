@@ -1,6 +1,6 @@
-#include "docker_container_util.hpp"
+#include "container_util.hpp"
 
-#include "docker_name_util.hpp"
+#include "name_util.hpp"
 
 namespace greenseer {
 
@@ -14,32 +14,23 @@ bool IsStoppedLike(ContainerState state) {
          state == CONTAINER_STATE_UNSPECIFIED;
 }
 
-bool StopContainerByName(const std::string &name,
-                         SimpleContainerResult *result_out) {
-  SimpleContainerResult local_result;
-  SimpleContainerResult &result =
-      result_out != nullptr ? *result_out : local_result;
+bool StopContainerByName(const std::string &name) {
+  SimpleContainerResult result;
   DockerClient::GetInstance().StopContainer(name, result);
   return result.code == crow::status::NO_CONTENT ||
          result.code == crow::status::NOT_MODIFIED ||
          result.code == crow::status::NOT_FOUND;
 }
 
-bool StartContainerByName(const std::string &name,
-                          SimpleContainerResult *result_out) {
-  SimpleContainerResult local_result;
-  SimpleContainerResult &result =
-      result_out != nullptr ? *result_out : local_result;
+bool StartContainerByName(const std::string &name) {
+  SimpleContainerResult result;
   DockerClient::GetInstance().StartContainer(name, result);
   return result.code == crow::status::NO_CONTENT ||
          result.code == crow::status::NOT_MODIFIED;
 }
 
-bool RestartContainerByName(const std::string &name,
-                            SimpleContainerResult *result_out) {
-  SimpleContainerResult local_result;
-  SimpleContainerResult &result =
-      result_out != nullptr ? *result_out : local_result;
+bool RestartContainerByName(const std::string &name) {
+  SimpleContainerResult result;
   DockerClient::GetInstance().RestartContainer(name, result);
   return result.code == crow::status::NO_CONTENT ||
          result.code == crow::status::NOT_MODIFIED;
