@@ -1,4 +1,3 @@
-"use client";
 import { Alert, Button, Modal, Space, Table, Tag, message } from "antd";
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";

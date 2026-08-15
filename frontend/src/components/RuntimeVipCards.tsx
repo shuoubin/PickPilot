@@ -1,4 +1,3 @@
-"use client";
 import React from "react";
 import { Badge, Typography } from "antd";
 import type { ServerInfo } from "../types/server";

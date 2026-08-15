@@ -1,4 +1,3 @@
-"use client";
 import { Divider, Form, Modal, Typography } from "antd";
 import type { FormInstance } from "antd";
 import type { ServerInfo } from "../types/server";

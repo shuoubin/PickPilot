@@ -1,4 +1,3 @@
-"use client";
 import React from "react";
 import { Alert, Button, Card, Form, Input, Typography } from "antd";
 import { useAuth } from "../context/AuthContext";

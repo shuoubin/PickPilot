@@ -1,4 +1,3 @@
-"use client";
 import { Button, Checkbox, Form, Input, InputNumber, Select } from "antd";
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import type { ServerInfo } from "../types/server";

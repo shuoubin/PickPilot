@@ -1,4 +1,3 @@
-"use client";
 import React, { useMemo, useState } from "react";
 import {
   CloudServerOutlined,
@@ -16,14 +15,13 @@ import {
   Typography,
   type MenuProps,
 } from "antd";
-import { Footer } from "antd/es/layout/layout";
 import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
 import ServerManagementPage from "../pages/ServerManagementPage";
 import SiteManagementPage from "../pages/SiteManagementPage";
 import UserManagementPage from "../pages/UserManagementPage";
 
-const { Header, Sider, Content } = Layout;
+const { Header, Sider, Content, Footer } = Layout;
 
 const AppLayout: React.FC = () => {
   const { user, isAdmin, logout } = useAuth();
