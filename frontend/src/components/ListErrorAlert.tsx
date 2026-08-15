@@ -8,5 +8,7 @@ export default function ListErrorAlert({
   prefix: string;
   error: Error;
 }) {
-  return <Alert type="error" showIcon message={`${prefix}: ${error.message}`} />;
+  return (
+    <Alert type="error" showIcon message={`${prefix}: ${error.message}`} />
+  );
 }
