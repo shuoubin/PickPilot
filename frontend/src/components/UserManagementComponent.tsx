@@ -1,7 +1,6 @@
 "use client";
 import React, { useState } from "react";
 import {
-  Alert,
   Button,
   Form,
   Input,
@@ -18,6 +17,7 @@ import { createUser, deleteUser, listUsers, updateUser } from "../api/authApi";
 import { queryKeys } from "../api/queryKeys";
 import type { UserInfo } from "../types/user";
 import { UserRole, roleLabel } from "../types/user";
+import ListErrorAlert from "./ListErrorAlert";
 import SiteSelect from "./SiteSelect";
 
 const UserManagementComponent: React.FC = () => {
@@ -105,13 +105,7 @@ const UserManagementComponent: React.FC = () => {
   ];
 
   if (error) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message={"加载用户列表失败: " + error.message}
-      />
-    );
+    return <ListErrorAlert prefix="加载用户列表失败" error={error} />;
   }
 
   return (

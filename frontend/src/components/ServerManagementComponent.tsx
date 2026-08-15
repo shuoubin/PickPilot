@@ -1,7 +1,6 @@
 "use client";
 import React, { useState } from "react";
 import {
-  Alert,
   Badge,
   Button,
   Drawer,
@@ -27,19 +26,26 @@ import {
 } from "../api/serverApi";
 import { queryKeys } from "../api/queryKeys";
 import { useAuth } from "../context/AuthContext";
-import { getLiveState, getVersion, subscribe } from "../mqtt/serverReportStore";
+import {
+  getLiveState,
+  getVersion,
+  mergeLiveServer,
+  subscribe,
+} from "../mqtt/serverReportStore";
 import type { ServerInfo, VipConfig } from "../types/server";
-import { ConvertToServerStatus, ServerStatus, VipRole } from "../types/server";
-import { formatBytes, formatProgressPercent } from "../utils/format";
+import { ConvertToServerStatus, ServerStatus } from "../types/server";
+import { formatProgressPercent } from "../utils/format";
 import { normalizeVipConfigForForm } from "../utils/serverVip";
 import {
   defaultVipConfigFormValues,
   validateVipConfigs,
 } from "../utils/vipValidation";
+import ListErrorAlert from "./ListErrorAlert";
 import RuntimeVipCards from "./RuntimeVipCards";
 import ServerSettingsModal from "./ServerSettingsModal";
 import ServerVersionsModal from "./ServerVersionsModal";
 import SiteSelect from "./SiteSelect";
+import UsageProgress from "./UsageProgress";
 
 const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   const ipv4Pattern =
@@ -48,29 +54,6 @@ const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
     return Promise.resolve();
   }
   return Promise.reject(new Error("请输入有效的IPv4地址"));
-};
-
-// 进度条一行、字节数单独一行，避免文字挤占进度条宽度
-const UsageProgress: React.FC<{ used?: number; total?: number }> = ({
-  used,
-  total,
-}) => {
-  if (total == null) {
-    return "-";
-  }
-  const percent = formatProgressPercent((used ?? 0) / total);
-  return (
-    <div style={{ width: 120 }}>
-      <Progress
-        percent={percent}
-        status={percent >= 90 ? "exception" : "normal"}
-        size="small"
-      />
-      <div style={{ fontSize: 12, color: "rgba(0, 0, 0, 0.45)" }}>
-        {formatBytes(used)} / {formatBytes(total)}
-      </div>
-    </div>
-  );
 };
 
 const ServerManagementComponent: React.FC = () => {
@@ -154,9 +137,10 @@ const ServerManagementComponent: React.FC = () => {
     const values = (await settingsForm.validateFields()) as {
       vip_configs: VipConfig[];
     };
-    const filtered = values.vip_configs
-      .filter((config) => config.role !== VipRole.UNSPECIFIED)
-      .map((config) => ({ ...config, router_id: settingsServer.name }));
+    const filtered = values.vip_configs.map((config) => ({
+      ...config,
+      router_id: settingsServer.name,
+    }));
     const validationError = validateVipConfigs(
       filtered,
       settingsServer,
@@ -171,10 +155,7 @@ const ServerManagementComponent: React.FC = () => {
 
   // VIP 展示助手需要 status/vips，从 live store 合并
   const settingsView: ServerInfo | null = settingsServer
-    ? (() => {
-        const live = getLiveState(settingsServer.id);
-        return { ...settingsServer, status: live?.status, vips: live?.vips };
-      })()
+    ? mergeLiveServer(settingsServer)
     : null;
 
   const columns: TableColumnsType<ServerInfo> = [
@@ -184,14 +165,9 @@ const ServerManagementComponent: React.FC = () => {
     {
       title: "VIP",
       key: "vip",
-      render: (_: unknown, record) => {
-        const live = getLiveState(record.id);
-        return (
-          <RuntimeVipCards
-            server={{ ...record, status: live?.status, vips: live?.vips }}
-          />
-        );
-      },
+      render: (_: unknown, record) => (
+        <RuntimeVipCards server={mergeLiveServer(record)} />
+      ),
     },
     {
       title: "状态",
@@ -334,13 +310,7 @@ const ServerManagementComponent: React.FC = () => {
   ];
 
   if (error) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message={"加载服务器列表失败: " + error.message}
-      />
-    );
+    return <ListErrorAlert prefix="加载服务器列表失败" error={error} />;
   }
 
   return (

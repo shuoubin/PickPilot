@@ -1,7 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import {
-  Alert,
   Button,
   Form,
   Input,
@@ -14,6 +13,7 @@ import {
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
+import ListErrorAlert from "./ListErrorAlert";
 import { createSite, deleteSite, getSites, updateSite } from "../api/siteApi";
 import { useAuth } from "../context/AuthContext";
 import type { SiteInfo } from "../types/site";
@@ -132,13 +132,7 @@ const SiteManagementComponent: React.FC = () => {
   ];
 
   if (error) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message={"加载场地列表失败: " + error.message}
-      />
-    );
+    return <ListErrorAlert prefix="加载场地列表失败" error={error} />;
   }
 
   return (

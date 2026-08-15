@@ -1,5 +1,5 @@
 import { greenseer } from "../proto/greenseer.js";
-import type { LiveServerState } from "../types/server";
+import type { LiveServerState, ServerInfo } from "../types/server";
 
 // 模块级 store（useSyncExternalStore 兼容）：
 // MQTT 上报按 topic 解析 server_id，合并进 Map<serverId, LiveServerState>，
@@ -45,6 +45,15 @@ export function getVersion(): number {
 
 export function getLiveState(serverId: string): LiveServerState | undefined {
   return liveStates.get(serverId);
+}
+
+// 将 MQTT live 状态合并进 HTTP 服务器行；无 live 状态时原样返回
+export function mergeLiveServer(server: ServerInfo): ServerInfo {
+  const live = liveStates.get(server.id);
+  if (!live) {
+    return server;
+  }
+  return { ...server, status: live.status, vips: live.vips };
 }
 
 export function applyMessage(topic: string, payload: Uint8Array): void {
