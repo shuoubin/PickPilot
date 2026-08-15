@@ -1,6 +1,6 @@
-// trunk-ignore-all(clang-tidy/cppcoreguidelines-pro-type-reinterpret-cast):
-// OpenSSL HMAC API requires byte buffers
 #include "auth_helper.hpp"
+
+#include <jwt-cpp/traits/kazuho-picojson/defaults.h>
 
 ABSL_DECLARE_FLAG(std::string, jwt_secret);
 ABSL_DECLARE_FLAG(int, jwt_expiry_hours);
@@ -44,104 +44,6 @@ bool HexToBytes(const std::string &hex, std::vector<unsigned char> &out) {
     out[i] = static_cast<unsigned char>(value);
   }
   return true;
-}
-
-std::string Base64UrlEncode(const std::string &input) {
-  std::string encoded = crow::utility::base64encode(input, input.size());
-  for (auto &character : encoded) {
-    if (character == '+') {
-      character = '-';
-    } else if (character == '/') {
-      character = '_';
-    }
-  }
-  while (!encoded.empty() && encoded.back() == '=') {
-    encoded.pop_back();
-  }
-  return encoded;
-}
-
-std::string Base64UrlDecode(const std::string &input) {
-  std::string padded = input;
-  while (padded.size() % 4 != 0) {
-    padded.push_back('=');
-  }
-  for (auto &character : padded) {
-    if (character == '-') {
-      character = '+';
-    } else if (character == '_') {
-      character = '/';
-    }
-  }
-  return crow::utility::base64decode(padded, padded.size());
-}
-
-std::string HmacSha256(const std::string &message, const std::string &secret) {
-  std::vector<unsigned char> digest(EVP_MAX_MD_SIZE);
-  unsigned int digest_len = 0;
-  if (HMAC(EVP_sha256(), secret.data(), static_cast<int>(secret.size()),
-           reinterpret_cast<const unsigned char *>(message.data()),
-           message.size(), digest.data(), &digest_len) == nullptr) {
-    return {};
-  }
-  return std::string(reinterpret_cast<char *>(digest.data()),
-                     static_cast<size_t>(digest_len));
-}
-
-std::vector<std::string> SplitJwt(const std::string &token) {
-  std::vector<std::string> parts;
-  size_t start = 0;
-  while (start < token.size()) {
-    const size_t dot = token.find('.', start);
-    if (dot == std::string::npos) {
-      parts.push_back(token.substr(start));
-      break;
-    }
-    parts.push_back(token.substr(start, dot - start));
-    start = dot + 1;
-  }
-  return parts;
-}
-
-std::string ExtractJsonStringField(const std::string &json,
-                                   std::string_view field) {
-  const std::string key = std::string("\"") + std::string(field) + "\"";
-  const auto key_pos = json.find(key);
-  if (key_pos == std::string::npos) {
-    return {};
-  }
-  const auto colon = json.find(':', key_pos + key.size());
-  if (colon == std::string::npos) {
-    return {};
-  }
-  const auto quote_start = json.find('"', colon + 1);
-  if (quote_start == std::string::npos) {
-    return {};
-  }
-  const auto quote_end = json.find('"', quote_start + 1);
-  if (quote_end == std::string::npos) {
-    return {};
-  }
-  return json.substr(quote_start + 1, quote_end - quote_start - 1);
-}
-
-int64_t ExtractJsonNumberField(const std::string &json,
-                               std::string_view field) {
-  const std::string key = std::string("\"") + std::string(field) + "\"";
-  const auto key_pos = json.find(key);
-  if (key_pos == std::string::npos) {
-    return 0;
-  }
-  const auto colon = json.find(':', key_pos + key.size());
-  if (colon == std::string::npos) {
-    return 0;
-  }
-  size_t pos = colon + 1;
-  while (pos < json.size() &&
-         std::isspace(static_cast<unsigned char>(json.at(pos))) != 0) {
-    ++pos;
-  }
-  return std::strtoll(json.substr(pos).c_str(), nullptr, 10);
 }
 
 }  // namespace
@@ -215,70 +117,53 @@ bool AuthHelper::VerifyPassword(std::string_view password,
 
 std::string AuthHelper::CreateToken(const AuthContext &ctx) {
   const auto now = std::chrono::system_clock::now();
-  const auto iat =
-      std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch())
-          .count();
-  const auto exp = iat + static_cast<int64_t>(GetJwtExpiryHours()) * 3600;
-
-  const std::string header = R"({"alg":"HS256","typ":"JWT"})";
-  std::ostringstream payload;
-  payload << R"({"sub":")" << ctx.user_id << R"(","username":")" << ctx.username
-          << R"(","role":)" << static_cast<int>(ctx.role) << R"(,"iat":)" << iat
-          << R"(,"exp":)" << exp;
+  auto builder = jwt::create()
+                     .set_subject(ctx.user_id)
+                     .set_issued_at(now)
+                     .set_expires_at(now + std::chrono::hours(GetJwtExpiryHours()))
+                     .set_payload_claim("username", jwt::claim(ctx.username))
+                     .set_payload_claim(
+                         "role",
+                         jwt::claim(picojson::value(
+                             static_cast<int64_t>(ctx.role))));
   if (ctx.site_id.has_value() && !ctx.site_id->empty()) {
-    payload << R"(,"site_id":")" << *ctx.site_id << '"';
+    builder = builder.set_payload_claim("site_id", jwt::claim(*ctx.site_id));
   }
-  payload << "}";
-
-  const std::string encoded_header = Base64UrlEncode(header);
-  const std::string encoded_payload = Base64UrlEncode(payload.str());
-  const std::string signing_input = encoded_header + "." + encoded_payload;
-  const std::string signature =
-      Base64UrlEncode(HmacSha256(signing_input, GetJwtSecret()));
-  return signing_input + "." + signature;
+  return builder.sign(jwt::algorithm::hs256{GetJwtSecret()});
 }
 
 std::optional<AuthContext> AuthHelper::VerifyToken(const std::string &token) {
-  const auto parts = SplitJwt(token);
-  if (parts.size() != 3) {
+  try {
+    const auto decoded = jwt::decode(token);
+    jwt::verify()
+        .allow_algorithm(jwt::algorithm::hs256{GetJwtSecret()})
+        .verify(decoded);
+
+    const auto payload = decoded.get_payload_json();
+    AuthContext ctx;
+    ctx.user_id = payload.at("sub").get<std::string>();
+    ctx.username = payload.at("username").get<std::string>();
+    // role 可能是 int64（PICOJSON_USE_INT64 解析的整数）或 double，都兼容
+    const auto &role_value = payload.at("role");
+    const int64_t role_number = role_value.is<int64_t>()
+                                    ? role_value.get<int64_t>()
+                                    : static_cast<int64_t>(role_value.get<double>());
+    ctx.role = static_cast<UserRole>(role_number);
+
+    const auto site_iter = payload.find("site_id");
+    if (site_iter != payload.end() && site_iter->second.is<std::string>()) {
+      ctx.site_id = site_iter->second.get<std::string>();
+    }
+
+    if (ctx.user_id.empty() || ctx.username.empty() ||
+        ctx.role == USER_ROLE_UNSPECIFIED) {
+      return std::nullopt;
+    }
+    return ctx;
+  } catch (const std::exception &e) {
+    LOG(WARNING) << "JWT verification failed: " << e.what();
     return std::nullopt;
   }
-
-  const std::string signing_input = parts[0] + "." + parts[1];
-  const std::string expected_signature =
-      Base64UrlEncode(HmacSha256(signing_input, GetJwtSecret()));
-  if (parts[2] != expected_signature) {
-    LOG(WARNING) << "JWT signature mismatch";
-    return std::nullopt;
-  }
-
-  const std::string payload_json = Base64UrlDecode(parts[1]);
-  const int64_t exp = ExtractJsonNumberField(payload_json, "exp");
-  const auto now = std::chrono::duration_cast<std::chrono::seconds>(
-                       std::chrono::system_clock::now().time_since_epoch())
-                       .count();
-  if (exp > 0 && now > exp) {
-    LOG(WARNING) << "JWT expired";
-    return std::nullopt;
-  }
-
-  AuthContext ctx;
-  ctx.user_id = ExtractJsonStringField(payload_json, "sub");
-  ctx.username = ExtractJsonStringField(payload_json, "username");
-  ctx.role =
-      static_cast<UserRole>(ExtractJsonNumberField(payload_json, "role"));
-
-  const std::string site_id = ExtractJsonStringField(payload_json, "site_id");
-  if (!site_id.empty()) {
-    ctx.site_id = site_id;
-  }
-
-  if (ctx.user_id.empty() || ctx.username.empty() ||
-      ctx.role == USER_ROLE_UNSPECIFIED) {
-    return std::nullopt;
-  }
-
-  return ctx;
 }
 
 std::optional<AuthContext> AuthHelper::ParseAuthHeader(
