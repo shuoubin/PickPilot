@@ -127,10 +127,27 @@ int main(int argc, char **argv) {
     std::this_thread::sleep_for(kIdentityRetryInterval);
   }
 
-  greenseer::MqttPublisher publisher(absl::GetFlag(FLAGS_mqtt_broker_host),
-                                     absl::GetFlag(FLAGS_mqtt_broker_port),
-                                     agent_ip, identity.site_id,
-                                     identity.server_id);
+  greenseer::AgentConfig config;
+  config.mqtt_broker_host = absl::GetFlag(FLAGS_mqtt_broker_host);
+  config.mqtt_broker_port = absl::GetFlag(FLAGS_mqtt_broker_port);
+  config.agent_ip = agent_ip;
+  config.site_id = identity.site_id;
+  config.server_id = identity.server_id;
+  config.mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
+  config.docker_host = absl::GetFlag(FLAGS_docker_host);
+  config.vip_state_dir = vip_state_dir;
+  config.keepalived_container_name =
+      absl::GetFlag(FLAGS_keepalived_container_name);
+  config.keepalived_config_path = absl::GetFlag(FLAGS_keepalived_config_path);
+  config.necessi_container_prefix =
+      absl::GetFlag(FLAGS_necessi_container_prefix);
+  config.host_sleeping_marker_path = sleeping_marker;
+  config.status_report_interval_seconds =
+      absl::GetFlag(FLAGS_status_report_interval_seconds);
+  config.resource_report_interval_seconds =
+      absl::GetFlag(FLAGS_resource_report_interval_seconds);
+
+  greenseer::MqttPublisher publisher(config);
   while (!publisher.Start()) {
     LOG(WARNING) << "MQTT connect failed, retrying in "
                  << kIdentityRetryInterval.count() << "s";
@@ -150,8 +167,7 @@ int main(int argc, char **argv) {
         report.set_status(IsHostSleeping(sleeping_marker)
                               ? greenseer::SERVER_STATE_SLEEPING
                               : greenseer::SERVER_STATE_ONLINE);
-        for (const auto &vip : greenseer::ReadActiveVipsFromStateDirCached(
-                 vip_state_dir, &vip_cache)) {
+        for (const auto &vip : vip_cache.ReadActiveVips(vip_state_dir)) {
           report.add_vips(vip);
         }
         publisher.PublishStatusReport(report);
@@ -177,19 +193,8 @@ int main(int argc, char **argv) {
   resource_timer.Wake();
 
   // 命令处理（声明在 timers 之后，析构时先停命令线程再停 timers）
-  greenseer::CommandOptions command_options;
-  command_options.docker_host = absl::GetFlag(FLAGS_docker_host);
-  command_options.vip_state_dir = vip_state_dir;
-  command_options.keepalived_container_name =
-      absl::GetFlag(FLAGS_keepalived_container_name);
-  command_options.keepalived_config_path =
-      absl::GetFlag(FLAGS_keepalived_config_path);
-  command_options.necessi_container_prefix =
-      absl::GetFlag(FLAGS_necessi_container_prefix);
-  command_options.host_sleeping_marker_path = sleeping_marker;
-
-  greenseer::CommandHandler command_handler(command_options, &publisher,
-                                            &vip_cache, &status_timer);
+  greenseer::CommandHandler command_handler(config, &publisher, &vip_cache,
+                                            &status_timer);
   publisher.SetCommandHandler(
       [&command_handler](greenseer::ServerMqttRequest request) {
         command_handler.Enqueue(std::move(request));

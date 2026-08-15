@@ -2,12 +2,18 @@
 
 #include "docker/container_util.hpp"
 #include "keepalived_config.hpp"
+#include "mqtt/result_code.hpp"
 #include "necessi_util.hpp"
 #include "validation/version_util.hpp"
 
 namespace greenseer {
 
 namespace {
+
+// UpdateVipConfig 的失败阶段码（backend 只区分可接受 {0,206} 与失败）
+constexpr int32_t kErrorRenderConf = 1;
+constexpr int32_t kErrorWriteConf = 2;
+constexpr int32_t kErrorRestartKeepalived = 3;
 
 bool HasActiveVipConfig(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs) {
@@ -62,12 +68,26 @@ bool RemoveSleepingMarker(const std::string &path) {
   return true;
 }
 
+// 休眠/唤醒的公共结果：有部分失败 → 206 + 错误明细；否则 0 + 成功文案
+void SetPartialResult(DefaultResponse *result,
+                      const std::string &error_message,
+                      const char *success_message) {
+  if (!error_message.empty()) {
+    result->set_status_code(net::mqtt::kCommandPartialSuccess);
+    result->set_message(error_message);
+  } else {
+    result->set_status_code(net::mqtt::kCommandOk);
+    result->set_message(success_message);
+  }
+}
+
 }  // namespace
 
-CommandHandler::CommandHandler(CommandOptions options, MqttPublisher *publisher,
+CommandHandler::CommandHandler(const AgentConfig &config,
+                               MqttPublisher *publisher,
                                CachedVipState *vip_cache,
                                TimerThread *status_timer)
-    : options_(std::move(options)),
+    : config_(config),
       publisher_(publisher),
       vip_cache_(vip_cache),
       status_timer_(status_timer) {
@@ -149,7 +169,7 @@ void CommandHandler::HandleListNecessiVersion(
     const ServerMqttRequest & /*request*/, ServerMqttResponse &response) {
   auto *result = response.mutable_list_necessi_version();
   ListImageResult list_result;
-  DockerClient::GetInstance(options_.docker_host)
+  DockerClient::GetInstance(config_.docker_host)
       .ListImage(std::string(kNecessiJihuPrefix), list_result);
   auto *http_response = result->mutable_http_response();
   if (list_result.code != crow::status::OK) {
@@ -172,7 +192,7 @@ void CommandHandler::HandlePullNecessiVersion(const ServerMqttRequest &request,
                                               ServerMqttResponse &response) {
   const auto &pull_request = request.pull_necessi_version();
   CreateImageResult create_result;
-  DockerClient::GetInstance(options_.docker_host)
+  DockerClient::GetInstance(config_.docker_host)
       .CreateImage(std::string(kNecessiJihuPrefix), pull_request.version(),
                    pull_request.auth_json(), create_result);
 
@@ -189,19 +209,19 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
   const auto &configs = request.update_vip_config().vip_configs();
 
   const auto finalize_deploy = [this] {
-    InvalidateVipStateCache(vip_cache_);
+    vip_cache_->Invalidate();
     status_timer_->Wake();
   };
 
   if (!HasActiveVipConfig(configs)) {
-    if (!ClearVipStateDir(options_.vip_state_dir)) {
+    if (!ClearVipStateDir(config_.vip_state_dir)) {
       LOG(WARNING)
           << "Failed to clear VIP state dir before stopping keepalived";
     }
-    if (!options_.keepalived_container_name.empty()) {
-      StopContainerByName(options_.keepalived_container_name);
+    if (!config_.keepalived_container_name.empty()) {
+      StopContainerByName(config_.keepalived_container_name);
     }
-    result->set_status_code(0);
+    result->set_status_code(net::mqtt::kCommandOk);
     result->set_message("VIP配置已清除，keepalived已停止");
     finalize_deploy();
     return;
@@ -209,35 +229,35 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
 
   const std::string conf = RenderKeepalivedConf(configs);
   if (conf.empty()) {
-    result->set_status_code(1);
+    result->set_status_code(kErrorRenderConf);
     result->set_message("生成keepalived.conf失败");
     return;
   }
-  if (!WriteKeepalivedConfig(options_.keepalived_config_path, conf)) {
-    result->set_status_code(2);
+  if (!WriteKeepalivedConfig(config_.keepalived_config_path, conf)) {
+    result->set_status_code(kErrorWriteConf);
     result->set_message("写入keepalived.conf失败");
     return;
   }
-  if (options_.keepalived_container_name.empty()) {
-    result->set_status_code(2);
+  if (config_.keepalived_container_name.empty()) {
+    result->set_status_code(kErrorWriteConf);
     result->set_message("未配置keepalived容器名称");
     return;
   }
 
-  if (!ClearVipStateDir(options_.vip_state_dir)) {
+  if (!ClearVipStateDir(config_.vip_state_dir)) {
     LOG(WARNING)
         << "Failed to clear VIP state dir before applying keepalived config";
   }
 
-  if (!RestartContainerByName(options_.keepalived_container_name)) {
-    if (!StartContainerByName(options_.keepalived_container_name)) {
-      result->set_status_code(3);
+  if (!RestartContainerByName(config_.keepalived_container_name)) {
+    if (!StartContainerByName(config_.keepalived_container_name)) {
+      result->set_status_code(kErrorRestartKeepalived);
       result->set_message("重启keepalived容器失败");
       return;
     }
   }
 
-  result->set_status_code(0);
+  result->set_status_code(net::mqtt::kCommandOk);
   result->set_message("VIP配置已应用，keepalived已重启");
   finalize_deploy();
 }
@@ -248,7 +268,7 @@ void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
   std::string error_message;
 
   const auto containers =
-      ListNecessiContainers(options_.necessi_container_prefix);
+      ListNecessiContainers(config_.necessi_container_prefix);
   if (!containers.has_value()) {
     result->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
     result->set_message("枚举容器失败");
@@ -261,24 +281,18 @@ void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
     }
   }
 
-  if (!options_.keepalived_container_name.empty()) {
-    if (!StopContainerByName(options_.keepalived_container_name)) {
+  if (!config_.keepalived_container_name.empty()) {
+    if (!StopContainerByName(config_.keepalived_container_name)) {
       error_message += "停止keepalived失败; ";
     }
   }
 
-  ClearVipStateDir(options_.vip_state_dir);
-  InvalidateVipStateCache(vip_cache_);
-  WriteSleepingMarker(options_.host_sleeping_marker_path);
+  ClearVipStateDir(config_.vip_state_dir);
+  vip_cache_->Invalidate();
+  WriteSleepingMarker(config_.host_sleeping_marker_path);
   status_timer_->Wake();
 
-  if (!error_message.empty()) {
-    result->set_status_code(crow::status::PARTIAL_CONTENT);
-    result->set_message(error_message);
-  } else {
-    result->set_status_code(0);
-    result->set_message("休眠成功");
-  }
+  SetPartialResult(result, error_message, "休眠成功");
 }
 
 void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
@@ -287,14 +301,14 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
   std::string error_message;
 
   // 先重启 keepalived，VIP 重新获取后再启动工位容器
-  if (!options_.keepalived_container_name.empty()) {
-    if (!RestartContainerByName(options_.keepalived_container_name)) {
+  if (!config_.keepalived_container_name.empty()) {
+    if (!RestartContainerByName(config_.keepalived_container_name)) {
       error_message += "重启keepalived失败; ";
     }
   }
 
   const auto containers =
-      ListNecessiContainers(options_.necessi_container_prefix);
+      ListNecessiContainers(config_.necessi_container_prefix);
   if (!containers.has_value()) {
     result->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
     result->set_message("枚举容器失败");
@@ -307,16 +321,10 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
     }
   }
 
-  RemoveSleepingMarker(options_.host_sleeping_marker_path);
+  RemoveSleepingMarker(config_.host_sleeping_marker_path);
   status_timer_->Wake();
 
-  if (!error_message.empty()) {
-    result->set_status_code(crow::status::PARTIAL_CONTENT);
-    result->set_message(error_message);
-  } else {
-    result->set_status_code(0);
-    result->set_message("唤醒成功");
-  }
+  SetPartialResult(result, error_message, "唤醒成功");
 }
 
 }  // namespace greenseer

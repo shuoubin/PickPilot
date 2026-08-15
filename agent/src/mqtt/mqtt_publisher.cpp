@@ -22,14 +22,12 @@ ServerReport MakeOfflineReport(const std::string &agent_ip) {
 
 }  // namespace
 
-MqttPublisher::MqttPublisher(std::string broker_host, int broker_port,
-                             std::string agent_ip, std::string site_id,
-                             std::string server_id)
-    : broker_host_(std::move(broker_host)),
-      broker_port_(broker_port),
-      agent_ip_(std::move(agent_ip)),
-      site_id_(std::move(site_id)),
-      server_id_(std::move(server_id)) {}
+MqttPublisher::MqttPublisher(const AgentConfig &config)
+    : broker_host_(config.mqtt_broker_host),
+      broker_port_(config.mqtt_broker_port),
+      agent_ip_(config.agent_ip),
+      site_id_(config.site_id),
+      server_id_(config.server_id) {}
 
 std::string MqttPublisher::ReportTopic(std::string_view kind) const {
   return net::mqtt::ServerReportTopic(site_id_, server_id_, kind);
@@ -45,6 +43,12 @@ std::string MqttPublisher::ResponseTopic() const {
 
 void MqttPublisher::Publish(const std::string &topic,
                             const google::protobuf::Message &payload) {
+  Publish(topic, payload, kQos0, kRetain);
+}
+
+void MqttPublisher::Publish(const std::string &topic,
+                            const google::protobuf::Message &payload, int qos,
+                            bool retain) {
   std::string bytes;
   if (!payload.SerializeToString(&bytes)) {
     LOG(ERROR) << "SerializeToString failed for topic: " << topic;
@@ -52,7 +56,7 @@ void MqttPublisher::Publish(const std::string &topic,
   }
   try {
     auto message =
-        mqtt::make_message(topic, bytes.data(), bytes.size(), kQos0, kRetain);
+        mqtt::make_message(topic, bytes.data(), bytes.size(), qos, retain);
     client_->publish(message);
   } catch (const mqtt::exception &e) {
     LOG(ERROR) << "MQTT publish failed: " << e.what();
@@ -181,18 +185,8 @@ void MqttPublisher::SetCommandHandler(
 }
 
 void MqttPublisher::PublishCommandResponse(const ServerMqttResponse &response) {
-  std::string bytes;
-  if (!response.SerializeToString(&bytes)) {
-    LOG(ERROR) << "SerializeToString failed for command response";
-    return;
-  }
-  try {
-    auto message = mqtt::make_message(ResponseTopic(), bytes.data(),
-                                      bytes.size(), 1, false);
-    client_->publish(message);
-  } catch (const mqtt::exception &e) {
-    LOG(ERROR) << "MQTT command response publish failed: " << e.what();
-  }
+  // 命令响应 QoS1、不保留（backend 的 pending 按 request_id 关联）
+  Publish(ResponseTopic(), response, 1, false);
 }
 
 }  // namespace greenseer

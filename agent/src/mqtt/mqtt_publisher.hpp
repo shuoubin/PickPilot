@@ -2,6 +2,8 @@
 
 #include <mqtt/async_client.h>
 
+#include "agent_config.hpp"
+
 namespace greenseer {
 
 // MQTT 连接生命周期与上报/命令收发（paho-mqtt-cpp async_client）。
@@ -9,8 +11,7 @@ namespace greenseer {
 // 由 async_client 的 automatic_reconnect 自动重连（重连后重新订阅命令主题）。
 class MqttPublisher {
  public:
-  MqttPublisher(std::string broker_host, int broker_port, std::string agent_ip,
-                std::string site_id, std::string server_id);
+  explicit MqttPublisher(const AgentConfig &config);
 
   bool Start();
   void Stop();
@@ -30,6 +31,8 @@ class MqttPublisher {
   std::string ResponseTopic() const;
   void Publish(const std::string &topic,
                const google::protobuf::Message &payload);
+  void Publish(const std::string &topic,
+               const google::protobuf::Message &payload, int qos, bool retain);
 
   std::string broker_host_;
   int broker_port_;
