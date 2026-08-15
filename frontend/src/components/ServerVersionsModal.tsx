@@ -2,6 +2,7 @@
 import { Alert, Button, Modal, Space, Table, Tag, message } from "antd";
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryKeys } from "../api/queryKeys";
 import { getServerVersions, pullServerVersion } from "../api/serverApi";
 import type { NecessiVersion } from "../types/server";
 import { compareDotVersions } from "../utils/compareDotVersions";
@@ -20,7 +21,7 @@ export default function ServerVersionsModal({
   open,
   onClose,
 }: ServerVersionsModalProps) {
-  const queryKey = ["serverVersions", serverId];
+  const queryKey = queryKeys.serverVersions(serverId);
 
   const { data, isPending, error, refetch } = useQuery({
     queryKey,

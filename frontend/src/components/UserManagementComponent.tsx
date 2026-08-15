@@ -15,9 +15,10 @@ import {
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createUser, deleteUser, listUsers, updateUser } from "../api/authApi";
-import { getSites } from "../api/siteApi";
+import { queryKeys } from "../api/queryKeys";
 import type { UserInfo } from "../types/user";
 import { UserRole, roleLabel } from "../types/user";
+import SiteSelect from "./SiteSelect";
 
 const UserManagementComponent: React.FC = () => {
   const queryClient = useQueryClient();
@@ -27,13 +28,8 @@ const UserManagementComponent: React.FC = () => {
   const [resetForm] = Form.useForm();
 
   const { data, isPending, error } = useQuery({
-    queryKey: ["users"],
+    queryKey: queryKeys.users,
     queryFn: listUsers,
-  });
-
-  const { data: siteData } = useQuery({
-    queryKey: ["sites"],
-    queryFn: getSites,
   });
 
   const createRole = Form.useWatch("role", createForm);
@@ -44,7 +40,7 @@ const UserManagementComponent: React.FC = () => {
       message.success("用户创建成功");
       setCreateOpen(false);
       createForm.resetFields();
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -63,7 +59,7 @@ const UserManagementComponent: React.FC = () => {
     mutationFn: deleteUser,
     onSuccess: () => {
       message.success("用户已删除");
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -188,14 +184,7 @@ const UserManagementComponent: React.FC = () => {
               name="site_id"
               rules={[{ required: true, message: "请选择场地" }]}
             >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                options={(siteData?.sites ?? []).map((site) => ({
-                  value: site.id,
-                  label: site.site_name,
-                }))}
-              />
+              <SiteSelect />
             </Form.Item>
           ) : null}
         </Form>

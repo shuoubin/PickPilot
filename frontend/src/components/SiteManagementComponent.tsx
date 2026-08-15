@@ -13,6 +13,7 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../api/queryKeys";
 import { createSite, deleteSite, getSites, updateSite } from "../api/siteApi";
 import { useAuth } from "../context/AuthContext";
 import type { SiteInfo } from "../types/site";
@@ -47,7 +48,7 @@ const SiteManagementComponent: React.FC = () => {
   const [editForm] = Form.useForm();
 
   const { data, isPending, error } = useQuery({
-    queryKey: ["sites"],
+    queryKey: queryKeys.sites,
     queryFn: getSites,
   });
 
@@ -63,8 +64,8 @@ const SiteManagementComponent: React.FC = () => {
       message.success("场地创建成功");
       setCreateOpen(false);
       createForm.resetFields();
-      void queryClient.invalidateQueries({ queryKey: ["sites"] });
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -74,8 +75,8 @@ const SiteManagementComponent: React.FC = () => {
     onSuccess: () => {
       message.success("场地已更新");
       setEditingSite(null);
-      void queryClient.invalidateQueries({ queryKey: ["sites"] });
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -84,7 +85,7 @@ const SiteManagementComponent: React.FC = () => {
     mutationFn: deleteSite,
     onSuccess: () => {
       message.success("场地已删除");
-      void queryClient.invalidateQueries({ queryKey: ["sites"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
     },
     onError: (err: Error) => message.error(err.message),
   });

@@ -9,7 +9,6 @@ import {
   Input,
   Popconfirm,
   Progress,
-  Select,
   Space,
   Table,
   message,
@@ -26,7 +25,7 @@ import {
   updateServerSettings,
   wakeServer,
 } from "../api/serverApi";
-import { getSites } from "../api/siteApi";
+import { queryKeys } from "../api/queryKeys";
 import { useAuth } from "../context/AuthContext";
 import { getLiveState, getVersion, subscribe } from "../mqtt/serverReportStore";
 import type { ServerInfo, VipConfig } from "../types/server";
@@ -40,6 +39,7 @@ import {
 import RuntimeVipCards from "./RuntimeVipCards";
 import ServerSettingsModal from "./ServerSettingsModal";
 import ServerVersionsModal from "./ServerVersionsModal";
+import SiteSelect from "./SiteSelect";
 
 const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   const ipv4Pattern =
@@ -86,13 +86,8 @@ const ServerManagementComponent: React.FC = () => {
   useSyncExternalStore(subscribe, getVersion);
 
   const { data, isPending, error } = useQuery({
-    queryKey: ["servers"],
+    queryKey: queryKeys.servers,
     queryFn: getServers,
-  });
-
-  const { data: siteData } = useQuery({
-    queryKey: ["sites"],
-    queryFn: getSites,
   });
 
   const createMutation = useMutation({
@@ -101,7 +96,7 @@ const ServerManagementComponent: React.FC = () => {
       message.success("服务器创建成功");
       setDrawerOpen(false);
       form.resetFields();
-      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -110,7 +105,7 @@ const ServerManagementComponent: React.FC = () => {
     mutationFn: deleteServer,
     onSuccess: () => {
       message.success("服务器已删除");
-      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -136,7 +131,7 @@ const ServerManagementComponent: React.FC = () => {
     onSuccess: (response) => {
       message.success(response.message || "设置已保存并应用");
       setSettingsServer(null);
-      void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers });
     },
     onError: (err: Error) => message.error(err.message),
   });
@@ -406,14 +401,7 @@ const ServerManagementComponent: React.FC = () => {
             name="site_id"
             rules={[{ required: true, message: "请选择场地" }]}
           >
-            <Select
-              showSearch
-              optionFilterProp="label"
-              options={(siteData?.sites ?? []).map((site) => ({
-                value: site.id,
-                label: `${site.site_name} (${site.region || site.country || site.customer_id})`,
-              }))}
-            />
+            <SiteSelect withRegionDetail />
           </Form.Item>
           <Form.Item label="描述" name="description">
             <Input.TextArea rows={2} />
