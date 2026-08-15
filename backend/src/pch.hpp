@@ -13,6 +13,7 @@
 #include <curl/curl.h>
 #include <fcntl.h>
 #include <google/protobuf/util/json_util.h>
+#include <jwt-cpp/traits/kazuho-picojson/defaults.h>
 #include <mqtt/async_client.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>

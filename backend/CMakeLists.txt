@@ -29,6 +29,7 @@ target_include_directories(RobotManager PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/common
     ${CMAKE_SOURCE_DIR}/third_party/crow
+    ${CMAKE_SOURCE_DIR}/third_party/jwt-cpp/include
     ${CMAKE_BINARY_DIR}
     ${Protobuf_INCLUDE_DIRS}
     ${LIBMONGOCXX_INCLUDE_DIRS}
