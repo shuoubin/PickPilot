@@ -3,7 +3,6 @@
 #include "agent_config.hpp"
 #include "mqtt/mqtt_publisher.hpp"
 #include "threading/timer_thread.hpp"
-#include "vip/vip_state.hpp"
 
 namespace greenseer {
 
@@ -12,7 +11,7 @@ namespace greenseer {
 class CommandHandler {
  public:
   CommandHandler(const AgentConfig &config, MqttPublisher *publisher,
-                 CachedVipState *vip_cache, TimerThread *status_timer);
+                 TimerThread *status_timer);
   ~CommandHandler();
 
   void Enqueue(ServerMqttRequest request);
@@ -35,7 +34,6 @@ class CommandHandler {
 
   AgentConfig config_;
   MqttPublisher *publisher_;
-  CachedVipState *vip_cache_;
   TimerThread *status_timer_;
 
   std::mutex queue_mutex_;

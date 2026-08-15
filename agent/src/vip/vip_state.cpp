@@ -93,33 +93,6 @@ std::vector<std::string> ReadActiveVipsFromStateDir(const std::string &dir) {
   return ReadActiveVipsFromActiveDir(dir);
 }
 
-std::vector<std::string> CachedVipState::ReadActiveVips(
-    const std::string &dir) {
-  std::error_code error;
-  const auto manifest_path = VipsManifestFile(dir);
-  auto manifest_mtime = std::filesystem::last_write_time(manifest_path, error);
-  if (error) {
-    manifest_mtime = std::filesystem::file_time_type::min();
-  }
-
-  std::lock_guard lock(mutex_);
-  if (valid_ && manifest_mtime_ == manifest_mtime) {
-    return vips_;
-  }
-
-  auto vips = ReadActiveVipsFromStateDir(dir);
-  manifest_mtime_ = manifest_mtime;
-  vips_ = std::move(vips);
-  valid_ = true;
-  return vips_;
-}
-
-void CachedVipState::Invalidate() {
-  std::lock_guard lock(mutex_);
-  valid_ = false;
-  vips_.clear();
-}
-
 bool ClearVipStateDir(const std::string &dir) {
   const auto active_dir = ActiveVipDir(dir);
   std::error_code error;

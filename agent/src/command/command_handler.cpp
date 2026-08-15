@@ -5,6 +5,7 @@
 #include "mqtt/result_code.hpp"
 #include "necessi_util.hpp"
 #include "validation/version_util.hpp"
+#include "vip/vip_state.hpp"
 
 namespace greenseer {
 
@@ -84,12 +85,8 @@ void SetPartialResult(DefaultResponse *result, const std::string &error_message,
 
 CommandHandler::CommandHandler(const AgentConfig &config,
                                MqttPublisher *publisher,
-                               CachedVipState *vip_cache,
                                TimerThread *status_timer)
-    : config_(config),
-      publisher_(publisher),
-      vip_cache_(vip_cache),
-      status_timer_(status_timer) {
+    : config_(config), publisher_(publisher), status_timer_(status_timer) {
   worker_ = std::thread([this] { WorkerLoop(); });
 }
 
@@ -207,11 +204,6 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
   auto *result = response.mutable_update_vip_config();
   const auto &configs = request.update_vip_config().vip_configs();
 
-  const auto finalize_deploy = [this] {
-    vip_cache_->Invalidate();
-    status_timer_->Wake();
-  };
-
   if (!HasActiveVipConfig(configs)) {
     if (!ClearVipStateDir(config_.vip_state_dir)) {
       LOG(WARNING)
@@ -222,7 +214,7 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
     }
     result->set_status_code(net::mqtt::kCommandOk);
     result->set_message("VIP配置已清除，keepalived已停止");
-    finalize_deploy();
+    status_timer_->Wake();
     return;
   }
 
@@ -258,7 +250,7 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
 
   result->set_status_code(net::mqtt::kCommandOk);
   result->set_message("VIP配置已应用，keepalived已重启");
-  finalize_deploy();
+  status_timer_->Wake();
 }
 
 void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
@@ -287,7 +279,6 @@ void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
   }
 
   ClearVipStateDir(config_.vip_state_dir);
-  vip_cache_->Invalidate();
   WriteSleepingMarker(config_.host_sleeping_marker_path);
   status_timer_->Wake();
 

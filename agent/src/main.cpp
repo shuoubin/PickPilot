@@ -157,8 +157,6 @@ int main(int argc, char **argv) {
   // 预热 CPU 采样，保证第一次 resource 上报就有有效值
   greenseer::SystemUsageCollector::CollectCpuUsage();
 
-  greenseer::CachedVipState vip_cache;
-
   greenseer::TimerThread status_timer(
       [&] {
         greenseer::ServerStatusReport report;
@@ -167,7 +165,8 @@ int main(int argc, char **argv) {
         report.set_status(IsHostSleeping(sleeping_marker)
                               ? greenseer::SERVER_STATE_SLEEPING
                               : greenseer::SERVER_STATE_ONLINE);
-        for (const auto &vip : vip_cache.ReadActiveVips(vip_state_dir)) {
+        for (const auto &vip :
+             greenseer::ReadActiveVipsFromStateDir(vip_state_dir)) {
           report.add_vips(vip);
         }
         publisher.PublishStatusReport(report);
@@ -193,7 +192,7 @@ int main(int argc, char **argv) {
   resource_timer.Wake();
 
   // 命令处理（声明在 timers 之后，析构时先停命令线程再停 timers）
-  greenseer::CommandHandler command_handler(config, &publisher, &vip_cache,
+  greenseer::CommandHandler command_handler(config, &publisher,
                                             &status_timer);
   publisher.SetCommandHandler(
       [&command_handler](greenseer::ServerMqttRequest request) {
