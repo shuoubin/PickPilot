@@ -13,7 +13,7 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createSite, deleteSite, getSites, updateSite } from "../api/siteAPI";
+import { createSite, deleteSite, getSites, updateSite } from "../api/siteApi";
 import { useAuth } from "../context/AuthContext";
 import type { SiteInfo } from "../types/site";
 

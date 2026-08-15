@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Spin } from "antd";
-import { getCurrentUser, login as loginApi } from "../api/authAPI";
+import { getCurrentUser, login as loginApi } from "../api/authApi";
 import {
   clearAuthToken,
   getAuthToken,
   setAuthToken,
   setUnauthorizedHandler,
-} from "../api/authStorage";
+} from "../api/client";
 import type { LoginRequest } from "../types/user";
 import { UserRole } from "../types/user";
 import { AuthContext, type AuthContextValue } from "./AuthContext";

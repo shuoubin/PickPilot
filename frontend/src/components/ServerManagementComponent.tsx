@@ -25,8 +25,8 @@ import {
   sleepServer,
   updateServerSettings,
   wakeServer,
-} from "../api/serverAPI";
-import { getSites } from "../api/siteAPI";
+} from "../api/serverApi";
+import { getSites } from "../api/siteApi";
 import { useAuth } from "../context/AuthContext";
 import { getLiveState, getVersion, subscribe } from "../mqtt/serverReportStore";
 import type { ServerInfo, VipConfig } from "../types/server";

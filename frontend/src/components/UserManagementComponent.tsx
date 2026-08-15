@@ -14,8 +14,8 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createUser, deleteUser, listUsers, updateUser } from "../api/authAPI";
-import { getSites } from "../api/siteAPI";
+import { createUser, deleteUser, listUsers, updateUser } from "../api/authApi";
+import { getSites } from "../api/siteApi";
 import type { UserInfo } from "../types/user";
 import { UserRole, roleLabel } from "../types/user";
 
