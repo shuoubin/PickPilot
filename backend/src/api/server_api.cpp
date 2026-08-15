@@ -585,7 +585,7 @@ void ServerApi::Register() {
       .methods("POST"_method)([this](const crow::request &req) {
         return AuthenticatedPostHandler<ListServerVersionsHttpRequest,
                                         ListServerVersionsHttpResponse>(
-            responder_, req, false,
+            responder_, req,
             [this](const AuthContext &auth,
                    const ListServerVersionsHttpRequest &request,
                    ListServerVersionsHttpResponse &response) {

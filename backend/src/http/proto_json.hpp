@@ -1,6 +1,6 @@
 #pragma once
 
-#include "auth/auth_utils.hpp"
+#include "auth/auth_helper.hpp"
 
 // HTTP 通用设施：protobuf <-> JSON 响应 + 各认证级别的请求处理模板。
 // 所有 API 模块（api/*）复用这一套，不依赖 Server 类。
@@ -73,18 +73,15 @@ crow::response AuthenticatedGetHandler(
   return responder.Response(response, status_code);
 }
 
-// 认证 POST，require_write 时要求写权限
+// 登录即可 POST
 template <typename Request, typename Response>
 crow::response AuthenticatedPostHandler(
-    ProtoJsonResponder &responder, const crow::request &req, bool require_write,
+    ProtoJsonResponder &responder, const crow::request &req,
     const std::function<crow::status(const AuthContext &, const Request &,
                                      Response &)> &handler) {
   const auto auth = ParseAuthContext(req);
   if (!auth.has_value()) {
     return crow::response(crow::status::UNAUTHORIZED);
-  }
-  if (require_write && !EnsureWriteAccess(*auth)) {
-    return crow::response(crow::status::FORBIDDEN);
   }
 
   using google::protobuf::util::JsonStringToMessage;
@@ -95,6 +92,24 @@ crow::response AuthenticatedPostHandler(
   }
 
   const crow::status status_code = handler(*auth, request, response);
+  return responder.Response(response, status_code);
+}
+
+// admin 专属 GET
+template <typename Response>
+crow::response AuthenticatedAdminGetHandler(
+    ProtoJsonResponder &responder, const crow::request &req,
+    const std::function<crow::status(const AuthContext &, Response &)>
+        &handler) {
+  const auto auth = ParseAuthContext(req);
+  if (!auth.has_value()) {
+    return crow::response(crow::status::UNAUTHORIZED);
+  }
+  if (!auth->IsAdmin()) {
+    return crow::response(crow::status::FORBIDDEN);
+  }
+  Response response;
+  const crow::status status_code = handler(*auth, response);
   return responder.Response(response, status_code);
 }
 

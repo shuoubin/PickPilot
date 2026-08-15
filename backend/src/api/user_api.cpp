@@ -164,16 +164,10 @@ void UserApi::Register() {
 
   CROW_ROUTE((app_), "/api/users")
   ([this](const crow::request &req) {
-    const auto auth = ParseAuthContext(req);
-    if (!auth.has_value()) {
-      return crow::response(crow::status::UNAUTHORIZED);
-    }
-    if (!auth->IsAdmin()) {
-      return crow::response(crow::status::FORBIDDEN);
-    }
-    return GetHandler<ListUsersHttpResponse>(
-        responder_, [this](ListUsersHttpResponse &response) {
-          return ListUsersHandler(AuthContext{}, response);
+    return AuthenticatedAdminGetHandler<ListUsersHttpResponse>(
+        responder_, req,
+        [this](const AuthContext &auth, ListUsersHttpResponse &response) {
+          return ListUsersHandler(auth, response);
         });
   });
 

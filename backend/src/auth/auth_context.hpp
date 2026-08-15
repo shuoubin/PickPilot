@@ -9,8 +9,6 @@ struct AuthContext {
   std::optional<std::string> site_id;
 
   bool IsAdmin() const { return role == USER_ROLE_ADMIN; }
-
-  bool CanWrite() const { return IsAdmin(); }
 };
 
 }  // namespace greenseer
