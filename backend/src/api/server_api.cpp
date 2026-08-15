@@ -1,6 +1,7 @@
 #include "server_api.hpp"
 
 #include "ascii_validation.hpp"
+#include "common.hpp"
 
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_password);
@@ -36,24 +37,6 @@ size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
   static_cast<std::string *>(userp)->append(static_cast<char *>(contents),
                                             size * nmemb);
   return size * nmemb;
-}
-
-bool IsStringMatchVersionPattern(std::string_view ver) {
-  if (ver.empty()) {
-    return false;
-  }
-  char last{};
-  for (const auto chr : ver) {
-    if (chr == '.') {
-      if (last == '.') {
-        return false;
-      }
-    } else if (chr < '0' || chr > '9') {
-      return false;
-    }
-    last = chr;
-  }
-  return ver.front() != '.' && ver.back() != '.';
 }
 
 // 从极狐仓库拉取远程版本列表；失败返回 false

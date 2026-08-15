@@ -1,5 +1,6 @@
 #include "command_handler.hpp"
 
+#include "common.hpp"
 #include "docker_container_util.hpp"
 #include "keepalived_config.hpp"
 
@@ -9,24 +10,6 @@ namespace {
 
 constexpr std::string_view kNecessiJihuPrefix =
     "registry.jihulab.com/yincheng/necessi/release";
-
-bool IsStringMatchVersionPattern(std::string_view ver) {
-  if (ver.empty()) {
-    return false;
-  }
-  char last{};
-  for (const auto chr : ver) {
-    if (chr == '.') {
-      if (last == '.') {
-        return false;
-      }
-    } else if (chr < '0' || chr > '9') {
-      return false;
-    }
-    last = chr;
-  }
-  return ver.front() != '.' && ver.back() != '.';
-}
 
 bool HasActiveVipConfig(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs) {
