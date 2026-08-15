@@ -6,11 +6,11 @@ find_package(OpenSSL REQUIRED)
 add_executable(RobotManager
     src/main.cpp
     src/server.cpp
-    src/helper/site_dao.cpp
-    src/helper/user_dao.cpp
-    src/helper/server_dao.cpp
-    src/helper/mqtt_client.cpp
-    src/helper/auth_helper.cpp
+    src/db/site_dao.cpp
+    src/db/user_dao.cpp
+    src/db/server_dao.cpp
+    src/mqtt/mqtt_client.cpp
+    src/auth/auth_helper.cpp
     src/api/user_api.cpp
     src/api/site_api.cpp
     src/api/server_api.cpp

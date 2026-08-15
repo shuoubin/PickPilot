@@ -1,6 +1,6 @@
 #include "server.hpp"
 
-#include "helper/auth_helper.hpp"
+#include "auth/auth_helper.hpp"
 
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_password);

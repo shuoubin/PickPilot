@@ -1,6 +1,6 @@
 #pragma once
 
-#include "auth_utils.hpp"
+#include "auth/auth_utils.hpp"
 
 // HTTP 通用设施：protobuf <-> JSON 响应 + 各认证级别的请求处理模板。
 // 所有 API 模块（api/*）复用这一套，不依赖 Server 类。

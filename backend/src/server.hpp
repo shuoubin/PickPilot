@@ -2,11 +2,11 @@
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
-#include "helper/mqtt_client.hpp"
-#include "helper/proto_json.hpp"
-#include "helper/server_dao.hpp"
-#include "helper/site_dao.hpp"
-#include "helper/user_dao.hpp"
+#include "mqtt/mqtt_client.hpp"
+#include "http/proto_json.hpp"
+#include "db/server_dao.hpp"
+#include "db/site_dao.hpp"
+#include "db/user_dao.hpp"
 
 namespace greenseer {
 

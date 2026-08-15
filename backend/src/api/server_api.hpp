@@ -1,10 +1,10 @@
 #pragma once
 
-#include "helper/auth_context.hpp"
-#include "helper/mqtt_client.hpp"
-#include "helper/proto_json.hpp"
-#include "helper/server_dao.hpp"
-#include "helper/site_dao.hpp"
+#include "auth/auth_context.hpp"
+#include "mqtt/mqtt_client.hpp"
+#include "http/proto_json.hpp"
+#include "db/server_dao.hpp"
+#include "db/site_dao.hpp"
 
 namespace greenseer {
 
