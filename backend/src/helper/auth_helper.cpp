@@ -2,6 +2,9 @@
 // OpenSSL HMAC API requires byte buffers
 #include "auth_helper.hpp"
 
+ABSL_DECLARE_FLAG(std::string, jwt_secret);
+ABSL_DECLARE_FLAG(int, jwt_expiry_hours);
+
 namespace greenseer {
 
 namespace {
@@ -9,28 +12,11 @@ namespace {
 constexpr int kPbkdf2Iterations = 100000;
 constexpr int kSaltBytes = 16;
 constexpr int kHashBytes = 32;
-constexpr int kDefaultJwtExpiryHours = 24;
 constexpr std::string_view kHexDigits = "0123456789abcdef";
 
-bool IsNonEmptyEnv(const char *value) {
-  return value != nullptr && *value != '\0';
-}
+std::string GetJwtSecret() { return absl::GetFlag(FLAGS_jwt_secret); }
 
-std::string GetJwtSecret() {
-  const char *secret = std::getenv("JWT_SECRET");
-  if (IsNonEmptyEnv(secret)) {
-    return secret;
-  }
-  return "greenseer-dev-secret-change-me";
-}
-
-int GetJwtExpiryHours() {
-  const char *hours = std::getenv("JWT_EXPIRY_HOURS");
-  if (!IsNonEmptyEnv(hours)) {
-    return kDefaultJwtExpiryHours;
-  }
-  return std::atoi(hours);
-}
+int GetJwtExpiryHours() { return absl::GetFlag(FLAGS_jwt_expiry_hours); }
 
 template <size_t N>
 std::string BytesToHex(const std::array<unsigned char, N> &data) {
