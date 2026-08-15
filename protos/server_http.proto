@@ -11,11 +11,11 @@ import 'server_util.proto';
 message ServerInfo {
   string id = 1;
   string name = 2;
-  optional string description = 4;
   string ip = 13;
   string site_id = 14;
   string site_name = 15;
   repeated VipConfig vip_configs = 16;
+  optional string description = 200;
 }
 
 message ListServersHttpResponse {
@@ -24,10 +24,9 @@ message ListServersHttpResponse {
 
 message CreateServerHttpRequest {
   string name = 1;
-  reserved 2;  // develop 时代已删除的字段，保留编号以对齐历史 proto
-  optional string description = 3;
   string ip = 4;
   string site_id = 5;
+  optional string description = 200;
 }
 
 message CreateServerHttpResponse {
