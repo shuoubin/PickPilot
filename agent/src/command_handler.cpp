@@ -170,9 +170,10 @@ void CommandHandler::HandleListNecessiVersion(
   ListImageResult list_result;
   DockerClient::GetInstance(options_.docker_host)
       .ListImage(std::string(kNecessiJihuPrefix), list_result);
+  auto *http_response = result->mutable_http_response();
   if (list_result.code != crow::status::OK) {
-    result->set_code(list_result.code);
-    result->set_message("获取镜像列表失败");
+    http_response->set_status_code(list_result.code);
+    http_response->set_message("获取镜像列表失败");
     return;
   }
   for (const auto &tag : list_result.tags) {
@@ -183,7 +184,7 @@ void CommandHandler::HandleListNecessiVersion(
       result->add_version(std::move(version));
     }
   }
-  result->set_code(crow::status::OK);
+  http_response->set_status_code(crow::status::OK);
 }
 
 void CommandHandler::HandlePullNecessiVersion(const ServerMqttRequest &request,
@@ -195,7 +196,7 @@ void CommandHandler::HandlePullNecessiVersion(const ServerMqttRequest &request,
                    pull_request.auth_json(), create_result);
 
   auto *result = response.mutable_pull_necessi_version();
-  result->set_code(create_result.code);
+  result->set_status_code(create_result.code);
   if (create_result.code != crow::status::OK) {
     result->set_message("拉取镜像失败");
   }
@@ -219,7 +220,7 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
     if (!options_.keepalived_container_name.empty()) {
       StopContainerByName(options_.keepalived_container_name);
     }
-    result->set_code(0);
+    result->set_status_code(0);
     result->set_message("VIP配置已清除，keepalived已停止");
     finalize_deploy();
     return;
@@ -227,17 +228,17 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
 
   const std::string conf = RenderKeepalivedConf(configs);
   if (conf.empty()) {
-    result->set_code(1);
+    result->set_status_code(1);
     result->set_message("生成keepalived.conf失败");
     return;
   }
   if (!WriteKeepalivedConfig(options_.keepalived_config_path, conf)) {
-    result->set_code(2);
+    result->set_status_code(2);
     result->set_message("写入keepalived.conf失败");
     return;
   }
   if (options_.keepalived_container_name.empty()) {
-    result->set_code(2);
+    result->set_status_code(2);
     result->set_message("未配置keepalived容器名称");
     return;
   }
@@ -249,13 +250,13 @@ void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,
 
   if (!RestartContainerByName(options_.keepalived_container_name)) {
     if (!StartContainerByName(options_.keepalived_container_name)) {
-      result->set_code(3);
+      result->set_status_code(3);
       result->set_message("重启keepalived容器失败");
       return;
     }
   }
 
-  result->set_code(0);
+  result->set_status_code(0);
   result->set_message("VIP配置已应用，keepalived已重启");
   finalize_deploy();
 }
@@ -268,7 +269,7 @@ void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
   const auto containers =
       ListNecessiContainers(options_.necessi_container_prefix);
   if (!containers.has_value()) {
-    result->set_code(crow::status::INTERNAL_SERVER_ERROR);
+    result->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
     result->set_message("枚举容器失败");
     return;
   }
@@ -291,10 +292,10 @@ void CommandHandler::HandleServerSleep(const ServerMqttRequest & /*request*/,
   status_timer_->Wake();
 
   if (!error_message.empty()) {
-    result->set_code(crow::status::PARTIAL_CONTENT);
+    result->set_status_code(crow::status::PARTIAL_CONTENT);
     result->set_message(error_message);
   } else {
-    result->set_code(0);
+    result->set_status_code(0);
     result->set_message("休眠成功");
   }
 }
@@ -314,7 +315,7 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
   const auto containers =
       ListNecessiContainers(options_.necessi_container_prefix);
   if (!containers.has_value()) {
-    result->set_code(crow::status::INTERNAL_SERVER_ERROR);
+    result->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
     result->set_message("枚举容器失败");
     return;
   }
@@ -329,10 +330,10 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
   status_timer_->Wake();
 
   if (!error_message.empty()) {
-    result->set_code(crow::status::PARTIAL_CONTENT);
+    result->set_status_code(crow::status::PARTIAL_CONTENT);
     result->set_message(error_message);
   } else {
-    result->set_code(0);
+    result->set_status_code(0);
     result->set_message("唤醒成功");
   }
 }

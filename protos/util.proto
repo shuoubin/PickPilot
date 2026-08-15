@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package greenseer;
+
+message Header {
+  uint64 request_id = 1;
+  uint64 timestamp = 2;  // CST
+  uint64 client_id = 3;
+}
+
+message DefaultResponse {
+  uint32 status_code = 1;  // response code
+  string message = 2;      // http response msg or self-define-msg
+}

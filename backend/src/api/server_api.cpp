@@ -368,10 +368,12 @@ crow::status ServerApi::ListServerVersionsHandler(
     local_message = "agent响应异常";
   } else {
     const auto &local = reply->list_necessi_version();
-    if (local.code() != 0 && local.code() != 200) {
+    if (local.http_response().status_code() != 0 &&
+        local.http_response().status_code() != 200) {
       local_failed = true;
-      local_message =
-          local.message().empty() ? "获取本地镜像列表失败" : local.message();
+      local_message = local.http_response().message().empty()
+                          ? "获取本地镜像列表失败"
+                          : local.http_response().message();
     } else {
       for (const auto &version : local.version()) {
         versions[version] = true;
@@ -428,7 +430,7 @@ crow::status ServerApi::PullServerVersionHandler(
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->pull_necessi_version();
-  if (result.code() != 200) {
+  if (result.status_code() != 200) {
     res.set_message(result.message().empty() ? "拉取镜像失败"
                                              : result.message());
     return crow::status::BAD_GATEWAY;
@@ -496,7 +498,7 @@ crow::status ServerApi::UpdateServerSettingsHandler(
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->update_vip_config();
-  if (!IsAgentResultAcceptable(result.code())) {
+  if (!IsAgentResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -527,7 +529,7 @@ crow::status ServerApi::ServerSleepHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_sleep();
-  if (!IsAgentResultAcceptable(result.code())) {
+  if (!IsAgentResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -558,7 +560,7 @@ crow::status ServerApi::ServerWakeHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_wake();
-  if (!IsAgentResultAcceptable(result.code())) {
+  if (!IsAgentResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }

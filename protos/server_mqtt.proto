@@ -4,7 +4,7 @@ package greenseer;
 
 import 'google/protobuf/empty.proto';
 import 'server_util.proto';
-import 'header.proto';
+import 'util.proto';
 
 /*
 RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
@@ -14,13 +14,11 @@ Retain: false  (防止 agent 重连后重放上一条命令)
 */
 
 // 1. 获取本地necessi版本
-// message ListNecessiVersionMqttRequest {
-// }
+// message ListNecessiVersionMqttRequest = google.protobuf.Empty
 
 message ListNecessiVersionMqttResponse {
   repeated string version = 1;
-  int32 code = 500;      // http response code
-  string message = 501;  // http response msg or self-define-msg
+  DefaultResponse http_response = 100;
 }
 
 // 2. 拉取指定版本的necessi
@@ -28,10 +26,7 @@ message PullNecessiVersionMqttRequest {
   string version = 1;
   string auth_json = 3;  // 极狐认证json的base64
 }
-message PullNecessiVersionMqttResponse {
-  int32 code = 500;      // http response code
-  string message = 501;  // http response msg or self-define-msg
-}
+// message PullNecessiVersionMqttResponse = DefaultResponse
 
 // 3. 更新VIP配置
 
@@ -39,27 +34,17 @@ message UpdateVipConfigMqttRequest {
   repeated VipConfig vip_configs = 3;
 }
 
-message UpdateVipConfigMqttResponse {
-  int32 code = 500;      // http response code
-  string message = 501;  // http response msg or self-define-msg
-}
+// message UpdateVipConfigMqttResponse = DefaultResponse
 
 // 4. 休眠
-// message ServerSleepMqttRequest {
-// }
+// message ServerSleepMqttRequest = google.protobuf.Empty
 
-message ServerSleepMqttResponse {
-  int32 code = 500;      // http response code
-  string message = 501;  // http response msg or self-define-msg
-}
+// message ServerSleepMqttResponse = DefaultResponse
+
 // 5. 唤醒
-// message ServerWakeMqttRequest {
-// }
+// message ServerWakeMqttRequest = google.protobuf.Empty
 
-message ServerWakeMqttResponse {
-  int32 code = 500;      // http response code
-  string message = 501;  // http response msg or self-define-msg
-}
+// message ServerWakeMqttResponse = DefaultResponse
 
 message ServerMqttRequest {
   Header header = 1;
@@ -78,11 +63,11 @@ message ServerMqttResponse {
   Header header = 1;
   oneof payload {
     ListNecessiVersionMqttResponse list_necessi_version = 11;
-    PullNecessiVersionMqttResponse pull_necessi_version = 12;
+    DefaultResponse pull_necessi_version = 12;
 
-    UpdateVipConfigMqttResponse update_vip_config = 21;
+    DefaultResponse update_vip_config = 21;
 
-    ServerSleepMqttResponse server_sleep = 41;
-    ServerWakeMqttResponse server_wake = 42;
+    DefaultResponse server_sleep = 41;
+    DefaultResponse server_wake = 42;
   }
 }
