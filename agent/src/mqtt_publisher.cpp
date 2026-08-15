@@ -2,6 +2,9 @@
 
 #include <unistd.h>
 
+#include "mqtt/mqtt_util.hpp"
+#include "mqtt/topic_util.hpp"
+
 namespace greenseer {
 
 namespace {
@@ -29,18 +32,15 @@ MqttPublisher::MqttPublisher(std::string broker_host, int broker_port,
       server_id_(std::move(server_id)) {}
 
 std::string MqttPublisher::ReportTopic(std::string_view kind) const {
-  return absl::StrFormat("/greenseer/v1/%s/server/%s/report/%s", site_id_,
-                         server_id_, kind);
+  return net::mqtt::ServerReportTopic(site_id_, server_id_, kind);
 }
 
 std::string MqttPublisher::RequestTopic() const {
-  return absl::StrFormat("/greenseer/v1/%s/server/%s/request", site_id_,
-                         server_id_);
+  return net::mqtt::ServerRequestTopic(site_id_, server_id_);
 }
 
 std::string MqttPublisher::ResponseTopic() const {
-  return absl::StrFormat("/greenseer/v1/%s/server/%s/response", site_id_,
-                         server_id_);
+  return net::mqtt::ServerResponseTopic(site_id_, server_id_);
 }
 
 void MqttPublisher::Publish(const std::string &topic,
@@ -60,8 +60,7 @@ void MqttPublisher::Publish(const std::string &topic,
 }
 
 bool MqttPublisher::Start() {
-  const std::string server_uri =
-      absl::StrFormat("tcp://%s:%d", broker_host_, broker_port_);
+  const std::string server_uri = net::mqtt::BrokerUri(broker_host_, broker_port_);
   const std::string client_id =
       absl::StrFormat("agent-%s-%d", agent_ip_, static_cast<int>(::getpid()));
 
@@ -78,7 +77,7 @@ bool MqttPublisher::Start() {
 
   mqtt::connect_options_builder builder;
   builder.clean_session(true).will(will).automatic_reconnect(
-      std::chrono::milliseconds(3000), std::chrono::seconds(1200));
+      net::mqtt::kReconnectInitialDelay, net::mqtt::kReconnectMaxDelay);
   const auto options = builder.finalize();
 
   client_->set_connected_handler([this](const std::string & /*cause*/) {

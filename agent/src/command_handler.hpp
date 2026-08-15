@@ -1,7 +1,7 @@
 #pragma once
 
 #include "mqtt_publisher.hpp"
-#include "timer_thread.hpp"
+#include "threading/timer_thread.hpp"
 #include "vip_state.hpp"
 
 namespace greenseer {

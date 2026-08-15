@@ -1,15 +1,13 @@
 #include "command_handler.hpp"
 
-#include "common.hpp"
 #include "docker_container_util.hpp"
 #include "keepalived_config.hpp"
+#include "necessi_util.hpp"
+#include "validation/version_util.hpp"
 
 namespace greenseer {
 
 namespace {
-
-constexpr std::string_view kNecessiJihuPrefix =
-    "registry.jihulab.com/yincheng/necessi/release";
 
 bool HasActiveVipConfig(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs) {

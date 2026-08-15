@@ -2,13 +2,14 @@
 
 #include <unistd.h>
 
+#include "mqtt/mqtt_util.hpp"
+#include "mqtt/topic_util.hpp"
+
 namespace greenseer {
 
 namespace {
 
 constexpr int kQos1 = 1;
-constexpr std::string_view kResponseTopicFilter =
-    "/greenseer/v1/+/server/+/response";
 
 }  // namespace
 
@@ -32,8 +33,7 @@ void MqttClient::Start() {
     return;
   }
   connect_thread_ = std::thread([this] {
-    const std::string server_uri =
-        absl::StrFormat("tcp://%s:%d", broker_host_, broker_port_);
+    const std::string server_uri = net::mqtt::BrokerUri(broker_host_, broker_port_);
     const std::string client_id =
         absl::StrFormat("robot-manager-%d", static_cast<int>(::getpid()));
 
@@ -41,13 +41,14 @@ void MqttClient::Start() {
 
     mqtt::connect_options_builder builder;
     builder.clean_session(true).automatic_reconnect(
-        std::chrono::milliseconds(3000), std::chrono::seconds(1200));
+        net::mqtt::kReconnectInitialDelay, net::mqtt::kReconnectMaxDelay);
     const auto options = builder.finalize();
 
     // 重连后（clean_session）订阅会丢失，必须重新订阅
     client_->set_connected_handler([this](const std::string & /*cause*/) {
       try {
-        client_->subscribe(std::string(kResponseTopicFilter), kQos1);
+        client_->subscribe(std::string(net::mqtt::kServerResponseTopicFilter),
+                           kQos1);
       } catch (const mqtt::exception &e) {
         LOG(ERROR) << "MQTT subscribe failed: " << e.what();
       }
@@ -111,8 +112,7 @@ std::optional<ServerMqttResponse> MqttClient::Request(
           std::chrono::system_clock::now().time_since_epoch())
           .count()));
 
-  const std::string topic =
-      absl::StrFormat("/greenseer/v1/%s/server/%s/request", site_id, server_id);
+  const std::string topic = net::mqtt::ServerRequestTopic(site_id, server_id);
 
   auto future = pending_.AsyncWaitForReply(header->request_id());
   auto guard = pending_.MakeCancelGuard(header->request_id());

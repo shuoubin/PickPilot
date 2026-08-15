@@ -1,7 +1,9 @@
 #include "server_api.hpp"
 
-#include "ascii_validation.hpp"
-#include "common.hpp"
+#include "mqtt/result_code.hpp"
+#include "necessi_util.hpp"
+#include "validation/ascii_validation.hpp"
+#include "validation/version_util.hpp"
 
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_password);
@@ -10,8 +12,6 @@ namespace greenseer {
 
 namespace {
 
-constexpr std::string_view kNecessiJihuPrefix =
-    "registry.jihulab.com/yincheng/necessi/release";
 constexpr std::string_view kNecessiJihuRegistry = "registry.jihulab.com";
 constexpr std::string_view kUrlJihuAuth =
     "https://jihulab.com/jwt/"
@@ -119,11 +119,6 @@ std::string MakeDockerAuthJson() {
       kvp("password", absl::GetFlag(FLAGS_necessi_jihu_password)),
       kvp("serveraddress", kNecessiJihuRegistry.data()));
   return bsoncxx::to_json(doc);
-}
-
-bool IsAgentResultAcceptable(int32_t code) {
-  return code == 0 ||
-         code == static_cast<int32_t>(crow::status::PARTIAL_CONTENT);
 }
 
 // Rules mirrored in frontend/src/utils/vipValidation.ts
@@ -481,7 +476,7 @@ crow::status ServerApi::UpdateServerSettingsHandler(
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->update_vip_config();
-  if (!IsAgentResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -512,7 +507,7 @@ crow::status ServerApi::ServerSleepHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_sleep();
-  if (!IsAgentResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -543,7 +538,7 @@ crow::status ServerApi::ServerWakeHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_wake();
-  if (!IsAgentResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }

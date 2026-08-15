@@ -2,7 +2,7 @@
 
 #include <mqtt/async_client.h>
 
-#include "pending_manager.hpp"
+#include "threading/pending_manager.hpp"
 
 namespace greenseer {
 

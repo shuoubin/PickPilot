@@ -1,7 +1,7 @@
 #include "user_dao.hpp"
 
 #include "mongodb_constants.hpp"
-#include "timestamp.hpp"
+#include "time/timestamp.hpp"
 
 using bsoncxx::builder::basic::kvp;
 using bsoncxx::builder::basic::make_document;

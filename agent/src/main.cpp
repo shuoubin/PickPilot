@@ -1,7 +1,7 @@
 #include "command_handler.hpp"
 #include "mqtt_publisher.hpp"
 #include "system_usage.hpp"
-#include "timer_thread.hpp"
+#include "threading/timer_thread.hpp"
 #include "vip_state.hpp"
 
 ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
