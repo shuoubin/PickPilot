@@ -4,7 +4,9 @@ import type { ServerInfo } from "../types/server";
 import { VipRole } from "../types/server";
 import {
   defaultVipConfigFormValues,
+  getIpv4LastOctet,
   isAllowedVipLastOctet,
+  VIP_FORMAT_INVALID_MESSAGE,
   VIP_LAST_OCTET_RULE_MESSAGE,
 } from "../utils/vipValidation";
 
@@ -65,10 +67,15 @@ export default function VipConfigListFields({
                   { required: true, message: "请输入虚拟IP" },
                   {
                     validator: async (_, value: string) => {
-                      if (!value || isAllowedVipLastOctet(value)) {
+                      if (!value) {
                         return;
                       }
-                      throw new Error(VIP_LAST_OCTET_RULE_MESSAGE);
+                      if (getIpv4LastOctet(value) === null) {
+                        throw new Error(VIP_FORMAT_INVALID_MESSAGE);
+                      }
+                      if (!isAllowedVipLastOctet(value)) {
+                        throw new Error(VIP_LAST_OCTET_RULE_MESSAGE);
+                      }
                     },
                   },
                 ]}
