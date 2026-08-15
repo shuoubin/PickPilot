@@ -64,7 +64,8 @@ void MqttPublisher::Publish(const std::string &topic,
 }
 
 bool MqttPublisher::Start() {
-  const std::string server_uri = net::mqtt::BrokerUri(broker_host_, broker_port_);
+  const std::string server_uri =
+      net::mqtt::BrokerUri(broker_host_, broker_port_);
   const std::string client_id =
       absl::StrFormat("agent-%s-%d", agent_ip_, static_cast<int>(::getpid()));
 

@@ -69,8 +69,7 @@ bool RemoveSleepingMarker(const std::string &path) {
 }
 
 // 休眠/唤醒的公共结果：有部分失败 → 206 + 错误明细；否则 0 + 成功文案
-void SetPartialResult(DefaultResponse *result,
-                      const std::string &error_message,
+void SetPartialResult(DefaultResponse *result, const std::string &error_message,
                       const char *success_message) {
   if (!error_message.empty()) {
     result->set_status_code(net::mqtt::kCommandPartialSuccess);

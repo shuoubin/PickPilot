@@ -33,7 +33,8 @@ void MqttClient::Start() {
     return;
   }
   connect_thread_ = std::thread([this] {
-    const std::string server_uri = net::mqtt::BrokerUri(broker_host_, broker_port_);
+    const std::string server_uri =
+        net::mqtt::BrokerUri(broker_host_, broker_port_);
     const std::string client_id =
         absl::StrFormat("robot-manager-%d", static_cast<int>(::getpid()));
 

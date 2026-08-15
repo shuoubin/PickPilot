@@ -117,15 +117,15 @@ bool AuthHelper::VerifyPassword(std::string_view password,
 
 std::string AuthHelper::CreateToken(const AuthContext &ctx) {
   const auto now = std::chrono::system_clock::now();
-  auto builder = jwt::create()
-                     .set_subject(ctx.user_id)
-                     .set_issued_at(now)
-                     .set_expires_at(now + std::chrono::hours(GetJwtExpiryHours()))
-                     .set_payload_claim("username", jwt::claim(ctx.username))
-                     .set_payload_claim(
-                         "role",
-                         jwt::claim(picojson::value(
-                             static_cast<int64_t>(ctx.role))));
+  auto builder =
+      jwt::create()
+          .set_subject(ctx.user_id)
+          .set_issued_at(now)
+          .set_expires_at(now + std::chrono::hours(GetJwtExpiryHours()))
+          .set_payload_claim("username", jwt::claim(ctx.username))
+          .set_payload_claim(
+              "role",
+              jwt::claim(picojson::value(static_cast<int64_t>(ctx.role))));
   if (ctx.site_id.has_value() && !ctx.site_id->empty()) {
     builder = builder.set_payload_claim("site_id", jwt::claim(*ctx.site_id));
   }
@@ -145,9 +145,10 @@ std::optional<AuthContext> AuthHelper::VerifyToken(const std::string &token) {
     ctx.username = payload.at("username").get<std::string>();
     // role 可能是 int64（PICOJSON_USE_INT64 解析的整数）或 double，都兼容
     const auto &role_value = payload.at("role");
-    const int64_t role_number = role_value.is<int64_t>()
-                                    ? role_value.get<int64_t>()
-                                    : static_cast<int64_t>(role_value.get<double>());
+    const int64_t role_number =
+        role_value.is<int64_t>()
+            ? role_value.get<int64_t>()
+            : static_cast<int64_t>(role_value.get<double>());
     ctx.role = static_cast<UserRole>(role_number);
 
     const auto site_iter = payload.find("site_id");

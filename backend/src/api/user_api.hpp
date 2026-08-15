@@ -1,8 +1,8 @@
 #pragma once
 
 #include "auth/auth_context.hpp"
-#include "http/proto_json.hpp"
 #include "db/user_dao.hpp"
+#include "http/proto_json.hpp"
 
 namespace greenseer {
 
