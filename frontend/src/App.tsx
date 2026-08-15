@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import LayoutComponent from "./components/LayoutComponent";
-import LoginPage from "./components/LoginPage";
+import AppLayout from "./components/AppLayout";
+import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./context/AuthContext";
 import { AuthProvider } from "./context/AuthProvider";
 import { MqttProvider } from "./mqtt/MqttProvider";
@@ -14,7 +14,7 @@ const AppContent = () => {
     return <LoginPage />;
   }
 
-  return <LayoutComponent />;
+  return <AppLayout />;
 };
 
 function App() {

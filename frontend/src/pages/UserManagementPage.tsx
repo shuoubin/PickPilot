@@ -17,10 +17,10 @@ import { createUser, deleteUser, listUsers, updateUser } from "../api/authApi";
 import { queryKeys } from "../api/queryKeys";
 import type { UserInfo } from "../types/user";
 import { UserRole, roleLabel } from "../types/user";
-import ListErrorAlert from "./ListErrorAlert";
-import SiteSelect from "./SiteSelect";
+import ListErrorAlert from "../components/ListErrorAlert";
+import SiteSelect from "../components/SiteSelect";
 
-const UserManagementComponent: React.FC = () => {
+const UserManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [resetUser, setResetUser] = useState<UserInfo | null>(null);
@@ -218,4 +218,4 @@ const UserManagementComponent: React.FC = () => {
   );
 };
 
-export default UserManagementComponent;
+export default UserManagementPage;

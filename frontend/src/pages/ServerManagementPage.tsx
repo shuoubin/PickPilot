@@ -40,12 +40,12 @@ import {
   defaultVipConfigFormValues,
   validateVipConfigs,
 } from "../utils/vipValidation";
-import ListErrorAlert from "./ListErrorAlert";
-import RuntimeVipCards from "./RuntimeVipCards";
-import ServerSettingsModal from "./ServerSettingsModal";
-import ServerVersionsModal from "./ServerVersionsModal";
-import SiteSelect from "./SiteSelect";
-import UsageProgress from "./UsageProgress";
+import ListErrorAlert from "../components/ListErrorAlert";
+import RuntimeVipCards from "../components/RuntimeVipCards";
+import ServerSettingsModal from "../components/ServerSettingsModal";
+import ServerVersionsModal from "../components/ServerVersionsModal";
+import SiteSelect from "../components/SiteSelect";
+import UsageProgress from "../components/UsageProgress";
 
 const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   const ipv4Pattern =
@@ -56,7 +56,7 @@ const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   return Promise.reject(new Error("请输入有效的IPv4地址"));
 };
 
-const ServerManagementComponent: React.FC = () => {
+const ServerManagementPage: React.FC = () => {
   const { isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -405,4 +405,4 @@ const ServerManagementComponent: React.FC = () => {
   );
 };
 
-export default ServerManagementComponent;
+export default ServerManagementPage;

@@ -13,7 +13,7 @@ import {
 import type { TableColumnsType } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
-import ListErrorAlert from "./ListErrorAlert";
+import ListErrorAlert from "../components/ListErrorAlert";
 import { createSite, deleteSite, getSites, updateSite } from "../api/siteApi";
 import { useAuth } from "../context/AuthContext";
 import type { SiteInfo } from "../types/site";
@@ -39,7 +39,7 @@ const SiteFormFields: React.FC = () => (
   </>
 );
 
-const SiteManagementComponent: React.FC = () => {
+const SiteManagementPage: React.FC = () => {
   const { isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
@@ -211,4 +211,4 @@ const SiteManagementComponent: React.FC = () => {
   );
 };
 
-export default SiteManagementComponent;
+export default SiteManagementPage;

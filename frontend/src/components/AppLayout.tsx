@@ -19,13 +19,13 @@ import {
 import { Footer } from "antd/es/layout/layout";
 import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
-import ServerManagementComponent from "./ServerManagementComponent";
-import SiteManagementComponent from "./SiteManagementComponent";
-import UserManagementComponent from "./UserManagementComponent";
+import ServerManagementPage from "../pages/ServerManagementPage";
+import SiteManagementPage from "../pages/SiteManagementPage";
+import UserManagementPage from "../pages/UserManagementPage";
 
 const { Header, Sider, Content } = Layout;
 
-const LayoutComponent: React.FC = () => {
+const AppLayout: React.FC = () => {
   const { user, isAdmin, logout } = useAuth();
   const [current, setCurrent] = useState("sites");
   const [collapsed, setCollapsed] = useState(false);
@@ -121,11 +121,11 @@ const LayoutComponent: React.FC = () => {
           }}
         >
           {current === "users" && isAdmin ? (
-            <UserManagementComponent />
+            <UserManagementPage />
           ) : current === "servers" ? (
-            <ServerManagementComponent />
+            <ServerManagementPage />
           ) : (
-            <SiteManagementComponent />
+            <SiteManagementPage />
           )}
         </Content>
         <Footer style={{ textAlign: "center" }}>
@@ -136,4 +136,4 @@ const LayoutComponent: React.FC = () => {
   );
 };
 
-export default LayoutComponent;
+export default AppLayout;
