@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package greenseer;
+
+import 'container_mqtt.proto';
+
+// ====================================================
+// 容器命令 HTTP 接口契约：
+// 按 site_id + vip 经 MQTT VIP 主题路由（
+// /greenseer/v1/<site_id>/server/<vip>/request），由 keepalived 实际持有该
+// VIP（MASTER）的 agent 执行；无人订阅时后端 60s 超时返回 502。
+// 业务字段与 CreateContainerMqttRequest 逐字段对齐，HTTP→MQTT 逐字段拷贝；
+// 路由字段（site_id/vip）沿用 80/81 惯例。
+// ====================================================
+message CreateContainerHttpRequest {
+  string name = 1;
+  string image = 2;
+  repeated string cmd = 3;
+  repeated string env = 4;
+  repeated string volumes = 5;
+  repeated string cpus = 6;
+  int32 memory = 7;  // MB, 0 = 无限制
+  string workstation_id = 8;
+  NetworkMode network = 9;
+  string gpus = 10;
+  string restart = 11;  // RestartPolicy.Name
+  int32 shm_size = 12;  // MB，0 = 默认64MB
+
+  string site_id = 80;
+  string vip = 81;
+}
+
+message CreateContainerHttpResponse {
+  string container_id = 1;
+  string message = 501;  // http response msg or self-define-msg
+}
+
+// start/stop/restart/remove 共用
+message DefaultContainerHttpRequest {
+  string container_id = 1;
+
+  string site_id = 80;
+  string vip = 81;
+}
+
+message DefaultContainerHttpResponse {
+  string message = 501;  // http response msg or self-define-msg
+}

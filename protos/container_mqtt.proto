@@ -26,7 +26,12 @@ message CreateContainerMqttRequest {
   string restart = 11;  // RestartPolicy.Name
   int32 shm_size = 12;  // MB，0 = 默认64MB
 }
-// message CreateContainerMqttResponse = DefaultResponse
+
+// 返回结构化 container_id，后续 start/stop/restart/remove 依赖它定位容器
+message CreateContainerMqttResponse {
+  string container_id = 1;
+  DefaultResponse http_response = 2;
+}
 
 // ===========================================================
 

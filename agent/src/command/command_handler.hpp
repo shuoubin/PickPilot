@@ -8,19 +8,26 @@
 namespace greenseer {
 
 // 命令执行：paho 回调线程只入队，单工作线程串行执行（主机级操作不并发），
-// 执行完成后发布 ServerMqttResponse（回显请求 header）。
+// 执行完成后发布 ServerMqttResponse（回显请求 header）。队列元素携带响应
+// 主题：server_id 命令回 server_id 响应主题，VIP 命令回 VIP 响应主题。
 class CommandHandler {
  public:
   CommandHandler(const AgentConfig &config, MqttPublisher *publisher,
                  TimerThread *status_timer, mongocxx::pool &db_pool);
   ~CommandHandler();
 
-  void Enqueue(ServerMqttRequest request);
+  void Enqueue(ServerMqttRequest request, std::string response_topic);
 
  private:
+  struct CommandTask {
+    ServerMqttRequest request;
+    std::string response_topic;
+  };
+
   void WorkerLoop();
-  void Handle(const ServerMqttRequest &request);
-  void Reply(const ServerMqttRequest &request, ServerMqttResponse &response);
+  void Handle(const CommandTask &task);
+  void Reply(const ServerMqttRequest &request,
+             const std::string &response_topic, ServerMqttResponse &response);
 
   void HandleListNecessiVersion(const ServerMqttRequest &request,
                                 ServerMqttResponse &response);
@@ -54,7 +61,7 @@ class CommandHandler {
 
   std::mutex queue_mutex_;
   std::condition_variable cv_;
-  std::queue<ServerMqttRequest> queue_;
+  std::queue<CommandTask> queue_;
   std::thread worker_;
   bool exit_ = false;
 };

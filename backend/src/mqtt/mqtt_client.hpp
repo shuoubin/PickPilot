@@ -15,8 +15,11 @@ struct MqttPendingResponse {
 };
 
 // 后端 MQTT 命令通路：发布请求到
-//   /greenseer/v1/<site_id>/server/<server_id>/request
-// 订阅所有 agent 的响应 /greenseer/v1/+/server/+/response，按 request_id 关联。
+//   /greenseer/v1/<site_id>/server/<target>/request
+// target 有两种语义：server_id（主机级命令，发往指定服务器）与 vip（工位/
+// 容器命令，按主题路由、不做 DB 定位，由 keepalived 实际持有该 VIP 的 agent
+// 订阅执行）。订阅所有 agent 的响应 /greenseer/v1/+/server/+/response，
+// 按 request_id 关联；无人订阅时 60s 超时返回 nullopt（HTTP 侧 502）。
 // Start() 后台重试连接（broker 未就绪不影响 HTTP 服务），断线自动重连并重订阅。
 class MqttClient {
  public:
@@ -27,7 +30,7 @@ class MqttClient {
 
   // 发送命令并等待响应；超时/未连接/无响应返回 nullopt
   std::optional<ServerMqttResponse> Request(const std::string &site_id,
-                                            const std::string &server_id,
+                                            const std::string &target,
                                             ServerMqttRequest &request,
                                             std::chrono::milliseconds timeout);
 

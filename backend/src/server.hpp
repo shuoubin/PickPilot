@@ -1,4 +1,5 @@
 #pragma once
+#include "api/container_api.hpp"
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
@@ -34,6 +35,7 @@ class Server {
   SiteApi site_api_;
   ServerApi server_api_;
   WorkstationApi workstation_api_;
+  ContainerApi container_api_;
 };
 
 }  // namespace greenseer

@@ -11,6 +11,15 @@ import 'workstation_mqtt.proto';
 /*
 RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
 ResponseTopic: /greenseer/v1/<site_id>/server/<server_id>/response
+  （<server_id> 承载主机级命令：list/pull_necessi_version、
+  update_vip_config、server_sleep、server_wake）
+
+VipRequestTopic: /greenseer/v1/<site_id>/server/<vip>/request
+VipResponseTopic: /greenseer/v1/<site_id>/server/<vip>/response
+  （<vip> 承载工位/容器命令：create/delete_workstation_mqtt、
+  create/start/stop/restart/remove_container_mqtt；由 keepalived 实际持有
+  该 VIP（MASTER）的 agent 订阅执行）
+
 Qos: 1
 Retain: false  (防止 agent 重连后重放上一条命令)
 */
@@ -48,9 +57,8 @@ message UpdateVipConfigMqttRequest {
 
 // message ServerWakeMqttResponse = DefaultResponse
 
-// 6. 容器命令（定义见 container_mqtt.proto）
-// message CreateContainerMqttResponse = DefaultResponse
-// message Start/Stop/Restart/RemoveContainerMqttResponse = DefaultResponse
+// 6. 容器命令（定义见 container_mqtt.proto；create 返回结构化 container_id，
+//    其余返回 DefaultResponse）
 
 message ServerMqttRequest {
   Header header = 1;
@@ -85,7 +93,7 @@ message ServerMqttResponse {
     DefaultResponse server_sleep = 41;
     DefaultResponse server_wake = 42;
 
-    DefaultResponse create_container_mqtt = 51;
+    CreateContainerMqttResponse create_container_mqtt = 51;
     DefaultResponse start_container_mqtt = 52;
     DefaultResponse stop_container_mqtt = 53;
     DefaultResponse restart_container_mqtt = 54;

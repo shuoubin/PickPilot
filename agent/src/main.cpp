@@ -159,14 +159,18 @@ int main(int argc, char **argv) {
 
   greenseer::TimerThread status_timer(
       [&] {
+        // 每周期读一次活跃 VIP：先对账命令订阅集（server_id 主题 + 活跃 VIP
+        // 主题），再复用同一结果填状态上报
+        const auto active_vips =
+            greenseer::ReadActiveVipsFromStateDir(vip_state_dir);
+        publisher.SyncSubscriptions(active_vips);
         greenseer::ServerStatusReport report;
         report.set_ip(agent_ip);
         report.set_agent_version(GREENSSER_VERSION);
         report.set_status(IsHostSleeping(sleeping_marker)
                               ? greenseer::SERVER_STATE_SLEEPING
                               : greenseer::SERVER_STATE_ONLINE);
-        for (const auto &vip :
-             greenseer::ReadActiveVipsFromStateDir(vip_state_dir)) {
+        for (const auto &vip : active_vips) {
           report.add_vips(vip);
         }
         publisher.PublishStatusReport(report);
@@ -195,8 +199,9 @@ int main(int argc, char **argv) {
   greenseer::CommandHandler command_handler(config, &publisher, &status_timer,
                                             pool);
   publisher.SetCommandHandler(
-      [&command_handler](greenseer::ServerMqttRequest request) {
-        command_handler.Enqueue(std::move(request));
+      [&command_handler](greenseer::ServerMqttRequest request,
+                         std::string response_topic) {
+        command_handler.Enqueue(std::move(request), std::move(response_topic));
       });
 
   sigset_t wait_mask;

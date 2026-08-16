@@ -1,5 +1,6 @@
 #include "workstation_api.hpp"
 
+#include "api/site_access.hpp"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
 
@@ -10,23 +11,13 @@ namespace {
 constexpr std::chrono::milliseconds kWorkstationTimeout =
     std::chrono::seconds(60);
 
-// 非 admin 只能操作自己场地的工位（对齐 server_api 的 CanAccessServer）
-bool CanAccessSite(const AuthContext &auth, const std::string &site_id) {
-  if (auth.IsAdmin()) {
-    return true;
-  }
-  return auth.site_id.has_value() && *auth.site_id == site_id;
-}
-
 }  // namespace
 
 WorkstationApi::WorkstationApi(crow::SimpleApp &app,
-                               ProtoJsonResponder &responder,
-                               ServerDao &server_dao, SiteDao &site_dao,
+                               ProtoJsonResponder &responder, SiteDao &site_dao,
                                MqttClient &mqtt_client)
     : app_(app),
       responder_(responder),
-      server_dao_(server_dao),
       site_dao_(site_dao),
       mqtt_client_(mqtt_client) {}
 
@@ -50,14 +41,8 @@ crow::status WorkstationApi::CreateWorkstationHandler(
     return crow::status::FORBIDDEN;
   }
 
-  // 定位托管该 VIP 的服务器，经其 agent 下发（数据库操作在 agent 本地库执行）
-  ServerInfo master;
-  if (!server_dao_.FindMasterServerForVipInSite(req.site_id(), req.vip(), "",
-                                                master)) {
-    res.set_message("未找到托管该VIP的服务器");
-    return crow::status::NOT_FOUND;
-  }
-
+  // 按 VIP 主题路由，由当前持有该 VIP 的 agent 执行（数据库操作在 agent
+  // 本地库执行）；不做服务器定位，无人订阅时 60s 超时返回 502
   CreateWorkstationMqttRequest mqtt_req;
   mqtt_req.set_name(req.name());
   mqtt_req.set_vip(req.vip());
@@ -88,7 +73,7 @@ crow::status WorkstationApi::CreateWorkstationHandler(
 
   ServerMqttRequest mqtt_request;
   *mqtt_request.mutable_create_workstation_mqtt() = std::move(mqtt_req);
-  auto reply = mqtt_client_.Request(req.site_id(), master.id(), mqtt_request,
+  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
                                     kWorkstationTimeout);
   if (!reply) {
     res.set_message("下发工位创建命令超时");
@@ -130,17 +115,10 @@ crow::status WorkstationApi::DeleteWorkstationHandler(
     return crow::status::FORBIDDEN;
   }
 
-  ServerInfo master;
-  if (!server_dao_.FindMasterServerForVipInSite(req.site_id(), req.vip(), "",
-                                                master)) {
-    res.set_message("未找到托管该VIP的服务器");
-    return crow::status::NOT_FOUND;
-  }
-
   ServerMqttRequest mqtt_request;
   mqtt_request.mutable_delete_workstation_mqtt()->set_workstation_id(
       req.workstation_id());
-  auto reply = mqtt_client_.Request(req.site_id(), master.id(), mqtt_request,
+  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
                                     kWorkstationTimeout);
   if (!reply) {
     res.set_message("下发工位删除命令超时");

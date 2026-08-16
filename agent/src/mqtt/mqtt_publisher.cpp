@@ -4,6 +4,7 @@
 
 #include "mqtt/mqtt_util.hpp"
 #include "mqtt/topic_util.hpp"
+#include "vip/vip_state.hpp"
 
 namespace greenseer {
 
@@ -20,6 +21,23 @@ ServerReport MakeOfflineReport(const std::string &agent_ip) {
   return report;
 }
 
+// 工位/容器命令（51-55、61-62）按 VIP 主题路由，主机级命令按 server_id 主题
+// 路由；跨路由的命令直接丢弃，防止契约违规静默误执行。
+bool IsVipRoutedCommand(ServerMqttRequest::PayloadCase payload_case) {
+  switch (payload_case) {
+    case ServerMqttRequest::kCreateContainerMqtt:
+    case ServerMqttRequest::kStartContainerMqtt:
+    case ServerMqttRequest::kStopContainerMqtt:
+    case ServerMqttRequest::kRestartContainerMqtt:
+    case ServerMqttRequest::kRemoveContainerMqtt:
+    case ServerMqttRequest::kCreateWorkstationMqtt:
+    case ServerMqttRequest::kDeleteWorkstationMqtt:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 MqttPublisher::MqttPublisher(const AgentConfig &config)
@@ -27,7 +45,8 @@ MqttPublisher::MqttPublisher(const AgentConfig &config)
       broker_port_(config.mqtt_broker_port),
       agent_ip_(config.agent_ip),
       site_id_(config.site_id),
-      server_id_(config.server_id) {}
+      server_id_(config.server_id),
+      vip_state_dir_(config.vip_state_dir) {}
 
 std::string MqttPublisher::ReportTopic(std::string_view kind) const {
   return net::mqtt::ServerReportTopic(site_id_, server_id_, kind);
@@ -92,25 +111,62 @@ bool MqttPublisher::Start() {
         Publish(ReportTopic("status"), last_status_);
       }
     }
-    // clean_session 重连后订阅丢失，必须重新订阅命令主题
+    // clean_session 重连后订阅全丢：重读当前活跃 VIP（断线期间 keepalived
+    // notify 可能已变更 VIP，不缓存），全量重订阅命令主题
+    const auto active_vips = ReadActiveVipsFromStateDir(vip_state_dir_);
     try {
+      std::lock_guard lock(subscription_mutex_);
+      subscribed_topics_.clear();
       client_->subscribe(RequestTopic(), 1);
+      subscribed_topics_.insert(RequestTopic());
+      for (const auto &vip : active_vips) {
+        const std::string topic = net::mqtt::ServerRequestTopic(site_id_, vip);
+        client_->subscribe(topic, 1);
+        subscribed_topics_.insert(topic);
+      }
     } catch (const mqtt::exception &e) {
       LOG(ERROR) << "MQTT subscribe failed: " << e.what();
     }
   });
 
   client_->set_message_callback([this](mqtt::const_message_ptr message) {
-    if (message->get_topic() != RequestTopic()) {
-      return;
+    const std::string &topic = message->get_topic();
+    std::string response_topic;
+    bool from_vip_topic = false;
+    if (topic == RequestTopic()) {
+      response_topic = ResponseTopic();
+    } else {
+      const auto target = net::mqtt::ServerRequestTopicTarget(topic);
+      {
+        std::lock_guard lock(subscription_mutex_);
+        // 未订阅/已退订主题的在途消息（订阅对账竞态）直接丢弃
+        if (!target || subscribed_topics_.count(topic) == 0) {
+          LOG(WARNING) << "Dropping MQTT command from unknown/unsubscribed "
+                          "topic: "
+                       << topic;
+          return;
+        }
+      }
+      response_topic = net::mqtt::ServerResponseTopic(site_id_, *target);
+      from_vip_topic = true;
     }
+
     ServerMqttRequest request;
     if (!request.ParseFromString(message->to_string())) {
       LOG(WARNING) << "Failed to parse MQTT command";
       return;
     }
+
+    // 防御性校验：VIP 主题只接受工位/容器命令，server_id 主题只接受主机级
+    // 命令（如旧 backend 未升级时把工位命令发到 server_id 主题，此处丢弃）
+    if (IsVipRoutedCommand(request.payload_case()) != from_vip_topic) {
+      LOG(WARNING) << "Dropping MQTT command with mismatched route: topic="
+                   << topic << ", payload_case=" << request.payload_case();
+      return;
+    }
+
     if (command_handler_) {
-      command_handler_(std::move(request));
+      command_handler_(std::move(request), std::move(response_topic));
     }
   });
 
@@ -143,6 +199,60 @@ void MqttPublisher::Stop() {
     client_->disconnect()->wait_for(std::chrono::seconds(5));
   } catch (const mqtt::exception &e) {
     LOG(WARNING) << "MQTT disconnect failed: " << e.what();
+  }
+}
+
+void MqttPublisher::SyncSubscriptions(
+    const std::vector<std::string> &active_vips) {
+  if (!client_) {
+    return;
+  }
+  std::unordered_set<std::string> expected;
+  expected.insert(RequestTopic());
+  for (const auto &vip : active_vips) {
+    expected.insert(net::mqtt::ServerRequestTopic(site_id_, vip));
+  }
+
+  std::vector<std::string> to_add;
+  std::vector<std::string> to_remove;
+  {
+    std::lock_guard lock(subscription_mutex_);
+    for (const auto &topic : expected) {
+      if (subscribed_topics_.count(topic) == 0) {
+        to_add.push_back(topic);
+      }
+    }
+    for (const auto &topic : subscribed_topics_) {
+      if (expected.count(topic) == 0) {
+        to_remove.push_back(topic);
+      }
+    }
+  }
+
+  // 集合只在 subscribe/unsubscribe 成功后更新：失败由下周期对账重试，
+  // 避免集合与实际订阅状态不一致导致永不复试
+  for (const auto &topic : to_add) {
+    try {
+      client_->subscribe(topic, 1);
+      std::lock_guard lock(subscription_mutex_);
+      subscribed_topics_.insert(topic);
+    } catch (const mqtt::exception &e) {
+      LOG(ERROR) << "MQTT subscribe failed: " << topic << ": " << e.what();
+    }
+  }
+  for (const auto &topic : to_remove) {
+    try {
+      client_->unsubscribe(topic);
+      std::lock_guard lock(subscription_mutex_);
+      subscribed_topics_.erase(topic);
+    } catch (const mqtt::exception &e) {
+      LOG(ERROR) << "MQTT unsubscribe failed: " << topic << ": " << e.what();
+    }
+  }
+
+  if (!to_add.empty() || !to_remove.empty()) {
+    LOG(INFO) << "Command subscriptions reconciled: +" << to_add.size() << " -"
+              << to_remove.size();
   }
 }
 
@@ -181,13 +291,15 @@ void MqttPublisher::PublishDiskReport(uint64_t total_bytes,
 }
 
 void MqttPublisher::SetCommandHandler(
-    std::function<void(ServerMqttRequest)> handler) {
+    std::function<void(ServerMqttRequest, std::string response_topic)>
+        handler) {
   command_handler_ = std::move(handler);
 }
 
-void MqttPublisher::PublishCommandResponse(const ServerMqttResponse &response) {
+void MqttPublisher::PublishCommandResponse(const std::string &topic,
+                                           const ServerMqttResponse &response) {
   // 命令响应 QoS1、不保留（backend 的 pending 按 request_id 关联）
-  Publish(ResponseTopic(), response, 1, false);
+  Publish(topic, response, 1, false);
 }
 
 }  // namespace greenseer

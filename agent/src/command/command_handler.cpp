@@ -119,13 +119,14 @@ CommandHandler::~CommandHandler() {
   }
 }
 
-void CommandHandler::Enqueue(ServerMqttRequest request) {
+void CommandHandler::Enqueue(ServerMqttRequest request,
+                             std::string response_topic) {
   {
     std::lock_guard lock(queue_mutex_);
     if (exit_) {
       return;
     }
-    queue_.push(std::move(request));
+    queue_.push(CommandTask{std::move(request), std::move(response_topic)});
   }
   cv_.notify_one();
 }
@@ -137,23 +138,25 @@ void CommandHandler::WorkerLoop() {
     if (exit_) {
       return;
     }
-    auto request = std::move(queue_.front());
+    auto task = std::move(queue_.front());
     queue_.pop();
     lock.unlock();
 
-    Handle(request);
+    Handle(task);
 
     lock.lock();
   }
 }
 
 void CommandHandler::Reply(const ServerMqttRequest &request,
+                           const std::string &response_topic,
                            ServerMqttResponse &response) {
   *response.mutable_header() = request.header();
-  publisher_->PublishCommandResponse(response);
+  publisher_->PublishCommandResponse(response_topic, response);
 }
 
-void CommandHandler::Handle(const ServerMqttRequest &request) {
+void CommandHandler::Handle(const CommandTask &task) {
+  const ServerMqttRequest &request = task.request;
   ServerMqttResponse response;
   switch (request.payload_case()) {
     case ServerMqttRequest::kListNecessiVersion:
@@ -197,7 +200,7 @@ void CommandHandler::Handle(const ServerMqttRequest &request) {
                    << request.payload_case();
       return;
   }
-  Reply(request, response);
+  Reply(request, task.response_topic, response);
 }
 
 void CommandHandler::HandleListNecessiVersion(
@@ -359,10 +362,11 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
 void CommandHandler::HandleCreateContainer(const ServerMqttRequest &request,
                                            ServerMqttResponse &response) {
   auto *result = response.mutable_create_container_mqtt();
+  auto *http_response = result->mutable_http_response();
   const auto &create_request = request.create_container_mqtt();
   if (create_request.image().empty()) {
-    result->set_status_code(crow::status::BAD_REQUEST);
-    result->set_message("创建容器失败：镜像为空");
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("创建容器失败：镜像为空");
     return;
   }
 
@@ -371,13 +375,14 @@ void CommandHandler::HandleCreateContainer(const ServerMqttRequest &request,
   DockerClient::GetInstance(config_.docker_host)
       .CreateContainer(create_request.name(), config_json, create_result);
 
-  result->set_status_code(create_result.code);
+  http_response->set_status_code(create_result.code);
   if (create_result.code == crow::status::CREATED) {
-    result->set_message("创建容器成功：" + create_result.container_id);
+    result->set_container_id(create_result.container_id);
+    http_response->set_message("创建容器成功：" + create_result.container_id);
   } else {
-    result->set_message(create_result.message.empty()
-                            ? "创建容器失败"
-                            : "创建容器失败：" + create_result.message);
+    http_response->set_message(create_result.message.empty()
+                                   ? "创建容器失败"
+                                   : "创建容器失败：" + create_result.message);
   }
 }
 

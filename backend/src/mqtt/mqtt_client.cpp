@@ -98,11 +98,11 @@ void MqttClient::Stop() {
 }
 
 std::optional<ServerMqttResponse> MqttClient::Request(
-    const std::string &site_id, const std::string &server_id,
+    const std::string &site_id, const std::string &target,
     ServerMqttRequest &request, std::chrono::milliseconds timeout) {
   if (!client_ || !client_->is_connected()) {
-    LOG(WARNING) << "MQTT client not connected, reject request to server "
-                 << server_id;
+    LOG(WARNING) << "MQTT client not connected, reject request to target "
+                 << target;
     return std::nullopt;
   }
 
@@ -113,7 +113,7 @@ std::optional<ServerMqttResponse> MqttClient::Request(
           std::chrono::system_clock::now().time_since_epoch())
           .count()));
 
-  const std::string topic = net::mqtt::ServerRequestTopic(site_id, server_id);
+  const std::string topic = net::mqtt::ServerRequestTopic(site_id, target);
 
   auto future = pending_.AsyncWaitForReply(header->request_id());
   auto guard = pending_.MakeCancelGuard(header->request_id());

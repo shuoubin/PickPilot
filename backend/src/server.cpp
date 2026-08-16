@@ -19,8 +19,8 @@ Server::Server(const std::string &mongodb_uri, int port,
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_),
-      workstation_api_(*app_, responder_, server_dao_, site_dao_,
-                       mqtt_client_) {
+      workstation_api_(*app_, responder_, site_dao_, mqtt_client_),
+      container_api_(*app_, responder_, mqtt_client_) {
   app_->port(port);
 }
 
@@ -35,6 +35,7 @@ void Server::Start() {
   site_api_.Register();
   server_api_.Register();
   workstation_api_.Register();
+  container_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }
