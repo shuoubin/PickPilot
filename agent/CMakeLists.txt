@@ -7,6 +7,7 @@ add_executable(AgentNode
     src/mqtt/mqtt_publisher.cpp
     src/docker/docker_client.cpp
     src/docker/container_util.cpp
+    src/docker/container_request_builder.cpp
     src/command/keepalived_config.cpp
     src/command/command_handler.cpp
 )

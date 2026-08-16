@@ -162,6 +162,8 @@ int DockerClient::PerformRequest(const std::string &endpoint,
     } else {
       curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
     }
+  } else if (method == "DELETE") {
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
   }
 
   struct curl_slist *headers = nullptr;
@@ -294,6 +296,40 @@ void DockerClient::RestartContainer(const std::string &name,
 
   std::string response;
   const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
+  result.code = http_status_code;
+  if (http_status_code != crow::status::NO_CONTENT) {
+    const crow::json::rvalue data = crow::json::load(response);
+    result.message = data["message"].s();
+  }
+}
+
+void DockerClient::CreateContainer(const std::string &name,
+                                   const std::string &config_json,
+                                   CreateContainerResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointContainerCreate, {{"name", name}});
+
+  std::string response;
+  const int http_status_code =
+      PerformRequest(endpoint, "POST", config_json, &response);
+  result.code = http_status_code;
+  if (http_status_code == crow::status::CREATED) {
+    const crow::json::rvalue data = crow::json::load(response);
+    result.container_id = data["Id"].s();
+  } else {
+    const crow::json::rvalue data = crow::json::load(response);
+    result.message = data["message"].s();
+  }
+}
+
+void DockerClient::RemoveContainer(const std::string &name,
+                                   SimpleContainerResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointContainerRemove, {{"id", name}});
+
+  std::string response;
+  const int http_status_code =
+      PerformRequest(endpoint, "DELETE", "", &response);
   result.code = http_status_code;
   if (http_status_code != crow::status::NO_CONTENT) {
     const crow::json::rvalue data = crow::json::load(response);

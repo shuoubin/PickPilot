@@ -12,6 +12,9 @@ const std::string kDockerEndpointStart = "/containers/{id}/start";
 const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
 const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
 
+const std::string kDockerEndpointContainerCreate = "/containers/create?name={name}";
+const std::string kDockerEndpointContainerRemove = "/containers/{id}";
+
 const std::string kDockerEndpointImageList = "/images/json";
 const std::string kDockerEndpointImageCreate =
     "/images/create?fromImage={fromImage}&tag={tag}";
@@ -60,6 +63,12 @@ struct CreateImageResult {
   std::string message;
 };
 
+struct CreateContainerResult {
+  int code = 500;
+  std::string message;
+  std::string container_id;
+};
+
 inline bool IsHttpSucceeded(int code) { return code / 100 == 2; }
 
 // 线程本地 CURL 句柄（连接复用）
@@ -92,6 +101,10 @@ class DockerClient {
   void StartContainer(const std::string &name, SimpleContainerResult &result);
   void StopContainer(const std::string &name, SimpleContainerResult &result);
   void RestartContainer(const std::string &name, SimpleContainerResult &result);
+  // config_json 为 docker create 请求体（见 container_request_builder）
+  void CreateContainer(const std::string &name, const std::string &config_json,
+                       CreateContainerResult &result);
+  void RemoveContainer(const std::string &name, SimpleContainerResult &result);
 
   void ListImage(const std::string &prefix_filter, ListImageResult &result);
   // auth_base64 已是 base64 后的 docker 认证 json，直接放入 X-Registry-Auth

@@ -54,6 +54,7 @@
 #include <utility>
 #include <vector>
 
+#include "container_mqtt.pb.h"
 #include "server_mqtt.pb.h"
 #include "server_status_mqtt.pb.h"
 #include "server_util.pb.h"

@@ -31,6 +31,16 @@ class CommandHandler {
                          ServerMqttResponse &response);
   void HandleServerWake(const ServerMqttRequest &request,
                         ServerMqttResponse &response);
+  void HandleCreateContainer(const ServerMqttRequest &request,
+                             ServerMqttResponse &response);
+  void HandleStartContainer(const ServerMqttRequest &request,
+                            ServerMqttResponse &response);
+  void HandleStopContainer(const ServerMqttRequest &request,
+                           ServerMqttResponse &response);
+  void HandleRestartContainer(const ServerMqttRequest &request,
+                              ServerMqttResponse &response);
+  void HandleRemoveContainer(const ServerMqttRequest &request,
+                             ServerMqttResponse &response);
 
   AgentConfig config_;
   MqttPublisher *publisher_;

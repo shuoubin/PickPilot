@@ -3,6 +3,7 @@ syntax = "proto3";
 package greenseer;
 
 import 'google/protobuf/empty.proto';
+import 'container_mqtt.proto';
 import 'server_util.proto';
 import 'util.proto';
 
@@ -46,6 +47,10 @@ message UpdateVipConfigMqttRequest {
 
 // message ServerWakeMqttResponse = DefaultResponse
 
+// 6. 容器命令（定义见 container_mqtt.proto）
+// message CreateContainerMqttResponse = DefaultResponse
+// message Start/Stop/Restart/RemoveContainerMqttResponse = DefaultResponse
+
 message ServerMqttRequest {
   Header header = 1;
   oneof payload {
@@ -56,6 +61,12 @@ message ServerMqttRequest {
 
     google.protobuf.Empty server_sleep = 41;
     google.protobuf.Empty server_wake = 42;
+
+    CreateContainerMqttRequest create_container_mqtt = 51;
+    DefaultContainerMqttRequest start_container_mqtt = 52;
+    DefaultContainerMqttRequest stop_container_mqtt = 53;
+    DefaultContainerMqttRequest restart_container_mqtt = 54;
+    DefaultContainerMqttRequest remove_container_mqtt = 55;
   }
 }
 
@@ -69,5 +80,11 @@ message ServerMqttResponse {
 
     DefaultResponse server_sleep = 41;
     DefaultResponse server_wake = 42;
+
+    DefaultResponse create_container_mqtt = 51;
+    DefaultResponse start_container_mqtt = 52;
+    DefaultResponse stop_container_mqtt = 53;
+    DefaultResponse restart_container_mqtt = 54;
+    DefaultResponse remove_container_mqtt = 55;
   }
 }

@@ -1,5 +1,6 @@
 #include "command_handler.hpp"
 
+#include "docker/container_request_builder.hpp"
 #include "docker/container_util.hpp"
 #include "keepalived_config.hpp"
 #include "mqtt/result_code.hpp"
@@ -81,6 +82,17 @@ void SetPartialResult(DefaultResponse *result, const std::string &error_message,
   }
 }
 
+// 校验容器命令的 container_id；非法时填充 400 并返回 false
+bool ValidateContainerId(const std::string &container_id, DefaultResponse *result,
+                         const char *fail_prefix) {
+  if (container_id.empty()) {
+    result->set_status_code(crow::status::BAD_REQUEST);
+    result->set_message(std::string(fail_prefix) + "：容器ID为空");
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 CommandHandler::CommandHandler(const AgentConfig &config,
@@ -152,6 +164,21 @@ void CommandHandler::Handle(const ServerMqttRequest &request) {
       break;
     case ServerMqttRequest::kServerWake:
       HandleServerWake(request, response);
+      break;
+    case ServerMqttRequest::kCreateContainerMqtt:
+      HandleCreateContainer(request, response);
+      break;
+    case ServerMqttRequest::kStartContainerMqtt:
+      HandleStartContainer(request, response);
+      break;
+    case ServerMqttRequest::kStopContainerMqtt:
+      HandleStopContainer(request, response);
+      break;
+    case ServerMqttRequest::kRestartContainerMqtt:
+      HandleRestartContainer(request, response);
+      break;
+    case ServerMqttRequest::kRemoveContainerMqtt:
+      HandleRemoveContainer(request, response);
       break;
     default:
       LOG(WARNING) << "Unknown command payload_case: "
@@ -315,6 +342,125 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
   status_timer_->Wake();
 
   SetPartialResult(result, error_message, "唤醒成功");
+}
+
+void CommandHandler::HandleCreateContainer(const ServerMqttRequest &request,
+                                           ServerMqttResponse &response) {
+  auto *result = response.mutable_create_container_mqtt();
+  const auto &create_request = request.create_container_mqtt();
+  if (create_request.image().empty()) {
+    result->set_status_code(crow::status::BAD_REQUEST);
+    result->set_message("创建容器失败：镜像为空");
+    return;
+  }
+
+  const std::string config_json = BuildCreateContainerConfig(create_request);
+  CreateContainerResult create_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .CreateContainer(create_request.name(), config_json, create_result);
+
+  result->set_status_code(create_result.code);
+  if (create_result.code == crow::status::CREATED) {
+    result->set_message("创建容器成功：" + create_result.container_id);
+  } else {
+    result->set_message(create_result.message.empty()
+                            ? "创建容器失败"
+                            : "创建容器失败：" + create_result.message);
+  }
+}
+
+void CommandHandler::HandleStartContainer(const ServerMqttRequest &request,
+                                          ServerMqttResponse &response) {
+  auto *result = response.mutable_start_container_mqtt();
+  const auto &container_request = request.start_container_mqtt();
+  if (!ValidateContainerId(container_request.container_id(), result,
+                           "启动容器失败")) {
+    return;
+  }
+
+  SimpleContainerResult docker_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .StartContainer(container_request.container_id(), docker_result);
+
+  result->set_status_code(docker_result.code);
+  if (docker_result.code == crow::status::NO_CONTENT ||
+      docker_result.code == crow::status::NOT_MODIFIED) {  // 304 = 已在运行
+    result->set_message("容器启动成功");
+  } else {
+    result->set_message(docker_result.message.empty()
+                            ? "启动容器失败"
+                            : "启动容器失败：" + docker_result.message);
+  }
+}
+
+void CommandHandler::HandleStopContainer(const ServerMqttRequest &request,
+                                         ServerMqttResponse &response) {
+  auto *result = response.mutable_stop_container_mqtt();
+  const auto &container_request = request.stop_container_mqtt();
+  if (!ValidateContainerId(container_request.container_id(), result,
+                           "停止容器失败")) {
+    return;
+  }
+
+  SimpleContainerResult docker_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .StopContainer(container_request.container_id(), docker_result);
+
+  result->set_status_code(docker_result.code);
+  if (docker_result.code == crow::status::NO_CONTENT ||
+      docker_result.code == crow::status::NOT_MODIFIED) {  // 304 = 已停止
+    result->set_message("容器停止成功");
+  } else {
+    result->set_message(docker_result.message.empty()
+                            ? "停止容器失败"
+                            : "停止容器失败：" + docker_result.message);
+  }
+}
+
+void CommandHandler::HandleRestartContainer(const ServerMqttRequest &request,
+                                            ServerMqttResponse &response) {
+  auto *result = response.mutable_restart_container_mqtt();
+  const auto &container_request = request.restart_container_mqtt();
+  if (!ValidateContainerId(container_request.container_id(), result,
+                           "重启容器失败")) {
+    return;
+  }
+
+  SimpleContainerResult docker_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .RestartContainer(container_request.container_id(), docker_result);
+
+  result->set_status_code(docker_result.code);
+  if (docker_result.code == crow::status::NO_CONTENT) {
+    result->set_message("容器重启成功");
+  } else {
+    result->set_message(docker_result.message.empty()
+                            ? "重启容器失败"
+                            : "重启容器失败：" + docker_result.message);
+  }
+}
+
+void CommandHandler::HandleRemoveContainer(const ServerMqttRequest &request,
+                                           ServerMqttResponse &response) {
+  auto *result = response.mutable_remove_container_mqtt();
+  const auto &container_request = request.remove_container_mqtt();
+  if (!ValidateContainerId(container_request.container_id(), result,
+                           "删除容器失败")) {
+    return;
+  }
+
+  SimpleContainerResult docker_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .RemoveContainer(container_request.container_id(), docker_result);
+
+  result->set_status_code(docker_result.code);
+  if (docker_result.code == crow::status::NO_CONTENT) {
+    result->set_message("容器删除成功");
+  } else {
+    result->set_message(docker_result.message.empty()
+                            ? "删除容器失败"
+                            : "删除容器失败：" + docker_result.message);
+  }
 }
 
 }  // namespace greenseer
