@@ -19,7 +19,7 @@ workflow:
       when: never
 
 variables:
-  RUNTIME_VERSION: 1.2.1
+  RUNTIME_VERSION: 2.0.0
 
 stages:
   - build-and-check
