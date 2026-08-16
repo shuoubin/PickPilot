@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package greenseer;
+
+import 'util.proto';
+
+enum NetworkMode {
+  NETWORK_MODE_UNSPECIFIED = 0;
+  NETWORK_MODE_BRIDGE = 1;
+  NETWORK_MODE_HOST = 2;
+  NETWORK_MODE_NONE = 3;
+}
+
+// ===================== CreateContainer =====================
+message CreateContainerMqttRequest {
+  string name = 1;
+  string image = 2;
+  repeated string cmd = 3;
+  repeated string env = 4;
+  repeated string volumes = 5;
+  repeated string cpus = 6;
+  int32 memory = 7;  // MB, 0 = 无限制
+  string workstation_id = 8;
+  NetworkMode network = 9;
+  string gpus = 10;
+  string restart = 11;  // RestartPolicy.Name
+  int32 shm_size = 12;  // MB，0 = 默认64MB
+}
+// message CreateContainerMqttResponse = DefaultResponse
+
+// ===========================================================
+
+// ===================== StartContainer ======================
+// ===================== StopContainer =======================
+// ===================== RestartContainer ====================
+// ===================== RemoveContainer =====================
+
+message DefaultContainerMqttRequest {
+  string container_id = 1;
+}
+// message DefaultContainerMqttResponse = DefaultResponse

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package greenseer;
+
+import 'util.proto';
+
+message UpdateNecessiMqttRequest {
+  string version = 2;
+}
+
+message UpdateNecessiMqttResponse {
+  string container_id = 1;
+  DefaultResponse http_response = 2;
+}
+
+message WorkstationMqttRequest {
+  Header header = 1;
+  oneof payload {
+    UpdateNecessiMqttRequest update_necessi = 2;
+  }
+}
+
+message WorkstationMqttResponse {
+  Header header = 1;
+  oneof payload {
+    UpdateNecessiMqttResponse update_necessi = 2;
+  }
+}

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package greenseer;
+
+import "util.proto";
+
+// ====================================================
+message Param {
+  string node_name = 1;
+  string key = 2;
+  string value = 3;
+  int32 type = 4;
+}
+
+message CreateWorkstationHttpRequest {
+  string name = 1;
+  string vip = 2;
+  string production_code = 3;
+  int32 workstation_number = 4;
+
+  repeated string envs = 20;
+  repeated Param params = 21;
+
+  optional string description = 41;
+  optional string config_json = 42;
+
+  string site_id = 80;
+  string site_name = 81;
+}
+
+message CreateWorkstationHttpResponse {
+  string workstation_id = 1;
+  string message = 501;  // http response msg or self-define-msg
+}
+// ====================================================
+
+// ====================================================
+message DeleteWorkstationHttpRequest {
+  string workstation_id = 1;
+}
+
+message DeleteWorkstationHttpResponse {
+  string workstation_id = 1;
+  string message = 501;  // http response msg or self-define-msg
+}
+// ====================================================
+
+// ====================================================
+message UpdateNecessiHttpRequest {
+  string workstation_id = 1;
+  string version = 2;
+}
+
+message UpdateNecessiHttpResponse {
+  string container_id = 1;
+  string message = 501;  // http response msg or self-define-msg
+}
+// ====================================================
