@@ -136,7 +136,8 @@ bool WorkstationDao::Delete(const std::string &workstation_id) {
 bool WorkstationDao::DeleteParameters(const std::string &workstation_id) {
   try {
     auto client = pool_.acquire();
-    auto cl_workstation_parameter = (*client)[kDbNecessi][kClWorkstationParameter];
+    auto cl_workstation_parameter =
+        (*client)[kDbNecessi][kClWorkstationParameter];
     cl_workstation_parameter.delete_many(
         make_document(kvp(kKeyWorkstationId, workstation_id)).view());
     return true;
@@ -151,7 +152,8 @@ bool WorkstationDao::UpsertParameters(
     const std::vector<WorkstationParameter> &parameters) {
   try {
     auto client = pool_.acquire();
-    auto cl_workstation_parameter = (*client)[kDbNecessi][kClWorkstationParameter];
+    auto cl_workstation_parameter =
+        (*client)[kDbNecessi][kClWorkstationParameter];
 
     const std::string last_update_str = GetCurrentTimeString();
 

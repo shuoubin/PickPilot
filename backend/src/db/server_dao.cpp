@@ -268,19 +268,18 @@ bool ServerDao::FindMasterServerForVipInSite(
     auto collection = (*client)[kDbNecessi][kClServerInfo];
     bsoncxx::builder::basic::document filter{};
     filter.append(kvp(kKeySiteId, site_id));
-    // exclude_server_id 为空表示不排除（bsoncxx::oid("") 会抛异常，不可构造 $ne）
+    // exclude_server_id 为空表示不排除（bsoncxx::oid("") 会抛异常，不可构造
+    // $ne）
     if (!exclude_server_id.empty()) {
-      filter.append(
-          kvp(kKeyId,
-              make_document(kvp("$ne", bsoncxx::oid(exclude_server_id)))));
+      filter.append(kvp(
+          kKeyId, make_document(kvp("$ne", bsoncxx::oid(exclude_server_id)))));
     }
-    filter.append(
-        kvp(kKeyServerVipConfigs,
-            make_document(
-                kvp("$elemMatch",
-                    make_document(
-                        kvp(kKeyVipRole, static_cast<int32_t>(VIP_ROLE_MASTER)),
-                        kvp(kKeyVipVirtualIp, virtual_ip))))));
+    filter.append(kvp(
+        kKeyServerVipConfigs,
+        make_document(kvp("$elemMatch",
+                          make_document(kvp(kKeyVipRole, static_cast<int32_t>(
+                                                             VIP_ROLE_MASTER)),
+                                        kvp(kKeyVipVirtualIp, virtual_ip))))));
     const auto doc = collection.find_one(filter.view());
     if (!doc) {
       return false;

@@ -28,8 +28,9 @@ message WorkstationMqttResponse {
 }
 
 // ====================================================
-// 工位创建/删除(数据库操作由 agent 在站点本地库执行,agent-mongodb-sync 同步上云)
-// 注意:本文件不得 import *_http.proto(前端 proto:gen 会排除该模式文件)
+// 工位创建/删除(数据库操作由 agent 在站点本地库执行,agent-mongodb-sync
+// 同步上云) 注意:本文件不得 import *_http.proto(前端 proto:gen
+// 会排除该模式文件)
 message WorkstationMqttParam {
   string node_name = 1;
   string key = 2;

@@ -85,8 +85,8 @@ void SetPartialResult(DefaultResponse *result, const std::string &error_message,
 }
 
 // 校验容器命令的 container_id；非法时填充 400 并返回 false
-bool ValidateContainerId(const std::string &container_id, DefaultResponse *result,
-                         const char *fail_prefix) {
+bool ValidateContainerId(const std::string &container_id,
+                         DefaultResponse *result, const char *fail_prefix) {
   if (container_id.empty()) {
     result->set_status_code(crow::status::BAD_REQUEST);
     result->set_message(std::string(fail_prefix) + "：容器ID为空");
@@ -475,8 +475,8 @@ void CommandHandler::HandleRemoveContainer(const ServerMqttRequest &request,
   }
 }
 
-void CommandHandler::HandleCreateWorkstation(
-    const ServerMqttRequest &request, ServerMqttResponse &response) {
+void CommandHandler::HandleCreateWorkstation(const ServerMqttRequest &request,
+                                             ServerMqttResponse &response) {
   auto *result = response.mutable_create_workstation_mqtt();
   auto *http_response = result->mutable_http_response();
   const auto &create_request = request.create_workstation_mqtt();
@@ -516,8 +516,8 @@ void CommandHandler::HandleCreateWorkstation(
   http_response->set_message("创建工位成功");
 }
 
-void CommandHandler::HandleDeleteWorkstation(
-    const ServerMqttRequest &request, ServerMqttResponse &response) {
+void CommandHandler::HandleDeleteWorkstation(const ServerMqttRequest &request,
+                                             ServerMqttResponse &response) {
   auto *result = response.mutable_delete_workstation_mqtt();
   const auto &delete_request = request.delete_workstation_mqtt();
   const std::string &workstation_id = delete_request.workstation_id();
@@ -551,8 +551,7 @@ void CommandHandler::HandleDeleteWorkstation(
     return;
   }
   if (!workstation_dao_.DeleteParameters(workstation_id)) {
-    LOG(ERROR) << "Failed to delete workstation parameters: "
-               << workstation_id;
+    LOG(ERROR) << "Failed to delete workstation parameters: " << workstation_id;
   }
   result->set_status_code(crow::status::NO_CONTENT);
   result->set_message("删除工位成功");

@@ -9,8 +9,9 @@
 
 namespace greenseer {
 
-// /api/workstation* 路由注册：工位数据库操作在 agent 侧执行（agent 写站点本地库，
-// agent-mongodb-sync 同步上云），后端仅校验 + 定位托管服务器 + MQTT 命令转发
+// /api/workstation* 路由注册：工位数据库操作在 agent 侧执行（agent
+// 写站点本地库， agent-mongodb-sync 同步上云），后端仅校验 + 定位托管服务器 +
+// MQTT 命令转发
 class WorkstationApi {
  public:
   WorkstationApi(crow::SimpleApp &app, ProtoJsonResponder &responder,

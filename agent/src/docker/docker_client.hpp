@@ -12,7 +12,8 @@ const std::string kDockerEndpointStart = "/containers/{id}/start";
 const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
 const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
 
-const std::string kDockerEndpointContainerCreate = "/containers/create?name={name}";
+const std::string kDockerEndpointContainerCreate =
+    "/containers/create?name={name}";
 const std::string kDockerEndpointContainerRemove = "/containers/{id}";
 
 const std::string kDockerEndpointImageList = "/images/json";

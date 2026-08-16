@@ -8,8 +8,10 @@
 
 namespace greenseer {
 
-// 解析工位参数 JSON（config_json 或 configs/*.json 文件），"params" 数组元素键为
-// node_name/param_key/param_type/param_value/can_modify/description；失败返回 false
+// 解析工位参数 JSON（config_json 或 configs/*.json 文件），"params"
+// 数组元素键为
+// node_name/param_key/param_type/param_value/can_modify/description；失败返回
+// false
 bool ParseWorkstationParametersFromJson(const std::string &json,
                                         std::vector<WorkstationParameter> &out);
 // 读取单个参数 JSON 文件（best-effort，文件不存在或解析失败返回 false）
