@@ -10,6 +10,8 @@ add_executable(AgentNode
     src/docker/container_request_builder.cpp
     src/command/keepalived_config.cpp
     src/command/command_handler.cpp
+    src/command/workstation_param_util.cpp
+    src/db/workstation_dao.cpp
 )
 
 # paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上

@@ -18,7 +18,9 @@ Server::Server(const std::string &mongodb_uri, int port,
       mqtt_client_(mqtt_broker_host, mqtt_broker_port),
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
-      server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_) {
+      server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_),
+      workstation_api_(*app_, responder_, server_dao_, site_dao_,
+                       mqtt_client_) {
   app_->port(port);
 }
 
@@ -32,6 +34,7 @@ void Server::Start() {
   user_api_.Register();
   site_api_.Register();
   server_api_.Register();
+  workstation_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }

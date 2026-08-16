@@ -6,6 +6,7 @@ import 'google/protobuf/empty.proto';
 import 'container_mqtt.proto';
 import 'server_util.proto';
 import 'util.proto';
+import 'workstation_mqtt.proto';
 
 /*
 RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
@@ -67,6 +68,9 @@ message ServerMqttRequest {
     DefaultContainerMqttRequest stop_container_mqtt = 53;
     DefaultContainerMqttRequest restart_container_mqtt = 54;
     DefaultContainerMqttRequest remove_container_mqtt = 55;
+
+    CreateWorkstationMqttRequest create_workstation_mqtt = 61;
+    DeleteWorkstationMqttRequest delete_workstation_mqtt = 62;
   }
 }
 
@@ -86,5 +90,8 @@ message ServerMqttResponse {
     DefaultResponse stop_container_mqtt = 53;
     DefaultResponse restart_container_mqtt = 54;
     DefaultResponse remove_container_mqtt = 55;
+
+    CreateWorkstationMqttResponse create_workstation_mqtt = 61;
+    DefaultResponse delete_workstation_mqtt = 62;
   }
 }

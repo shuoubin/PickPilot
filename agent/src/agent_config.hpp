@@ -12,7 +12,7 @@ struct AgentConfig {
   std::string agent_ip;
   std::string site_id;
   std::string server_id;
-  // MongoDB（仅 main 用于身份解析）
+  // MongoDB（身份解析 + 工位数据库操作）
   std::string mongodb_uri;
   // 命令执行（command/command_handler）
   std::string docker_host;

@@ -2,6 +2,7 @@
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
+#include "api/workstation_api.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "db/user_dao.hpp"
@@ -32,6 +33,7 @@ class Server {
   UserApi user_api_;
   SiteApi site_api_;
   ServerApi server_api_;
+  WorkstationApi workstation_api_;
 };
 
 }  // namespace greenseer

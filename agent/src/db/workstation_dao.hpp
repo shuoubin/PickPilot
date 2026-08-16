@@ -1,0 +1,45 @@
+#pragma once
+
+#include <mongocxx/pool.hpp>
+
+#include <string>
+#include <vector>
+
+#include "workstation_mqtt.pb.h"
+
+namespace greenseer {
+
+// params_manager 参数的内部表示
+struct WorkstationParameter {
+  std::string node_name;
+  std::string param_key;
+  int32_t param_type = 0;
+  std::string param_value;
+  bool can_modify = true;
+  std::string description;
+};
+
+// 工位相关站点本地数据库操作（db: necessi，collection: workstation_info /
+// params_manager）。本地库写入后由 agent-mongodb-sync 同步上云，云端不直写。
+class WorkstationDao {
+ public:
+  explicit WorkstationDao(mongocxx::pool &pool);
+
+  // 生成 bsoncxx::oid 作为 _id 并插入 workstation_info
+  bool Create(const CreateWorkstationMqttRequest &request,
+              std::string &workstation_id);
+  // 按 _id(oid) 查询工位名（删除前容器冲突检查用）；不存在返回 false
+  bool GetName(const std::string &workstation_id, std::string &name);
+  // find_one_and_delete by _id oid；不存在返回 false
+  bool Delete(const std::string &workstation_id);
+  // delete_many params_manager by workstation_id
+  bool DeleteParameters(const std::string &workstation_id);
+  // bulk_write update_one upsert，键 = (workstation_id, node_name, param_key)
+  bool UpsertParameters(const std::string &workstation_id,
+                        const std::vector<WorkstationParameter> &parameters);
+
+ private:
+  mongocxx::pool &pool_;
+};
+
+}  // namespace greenseer

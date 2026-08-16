@@ -4,9 +4,11 @@
 #include "docker/container_util.hpp"
 #include "keepalived_config.hpp"
 #include "mqtt/result_code.hpp"
+#include "necessi_container_name.hpp"
 #include "necessi_util.hpp"
 #include "validation/version_util.hpp"
 #include "vip/vip_state.hpp"
+#include "workstation_param_util.hpp"
 
 namespace greenseer {
 
@@ -97,8 +99,12 @@ bool ValidateContainerId(const std::string &container_id, DefaultResponse *resul
 
 CommandHandler::CommandHandler(const AgentConfig &config,
                                MqttPublisher *publisher,
-                               TimerThread *status_timer)
-    : config_(config), publisher_(publisher), status_timer_(status_timer) {
+                               TimerThread *status_timer,
+                               mongocxx::pool &db_pool)
+    : config_(config),
+      publisher_(publisher),
+      status_timer_(status_timer),
+      workstation_dao_(db_pool) {
   worker_ = std::thread([this] { WorkerLoop(); });
 }
 
@@ -179,6 +185,12 @@ void CommandHandler::Handle(const ServerMqttRequest &request) {
       break;
     case ServerMqttRequest::kRemoveContainerMqtt:
       HandleRemoveContainer(request, response);
+      break;
+    case ServerMqttRequest::kCreateWorkstationMqtt:
+      HandleCreateWorkstation(request, response);
+      break;
+    case ServerMqttRequest::kDeleteWorkstationMqtt:
+      HandleDeleteWorkstation(request, response);
       break;
     default:
       LOG(WARNING) << "Unknown command payload_case: "
@@ -461,6 +473,89 @@ void CommandHandler::HandleRemoveContainer(const ServerMqttRequest &request,
                             ? "删除容器失败"
                             : "删除容器失败：" + docker_result.message);
   }
+}
+
+void CommandHandler::HandleCreateWorkstation(
+    const ServerMqttRequest &request, ServerMqttResponse &response) {
+  auto *result = response.mutable_create_workstation_mqtt();
+  auto *http_response = result->mutable_http_response();
+  const auto &create_request = request.create_workstation_mqtt();
+
+  // 工位数据库操作在 agent 本地库执行，agent-mongodb-sync 同步上云
+  std::string workstation_id;
+  if (!workstation_dao_.Create(create_request, workstation_id)) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("插入新工位失败");
+    return;
+  }
+
+  // 初始化工位参数：config_json 优先，失败回退默认文件；非致命
+  std::vector<WorkstationParameter> parameters;
+  bool loaded = false;
+  if (create_request.has_config_json() &&
+      !create_request.config_json().empty()) {
+    loaded = ParseWorkstationParametersFromJson(create_request.config_json(),
+                                                parameters);
+    if (!loaded) {
+      LOG(ERROR) << "Failed to parse uploaded workstation parameter config: "
+                 << workstation_id;
+    }
+  }
+  if (!loaded && !LoadDefaultWorkstationParameters(parameters)) {
+    LOG(ERROR) << "Failed to load workstation parameter config: "
+               << workstation_id;
+  }
+  AssembleWorkstationParameters(parameters, create_request);
+  if (!workstation_dao_.UpsertParameters(workstation_id, parameters)) {
+    LOG(ERROR) << "Failed to initialize workstation parameters: "
+               << workstation_id;
+  }
+
+  result->set_workstation_id(workstation_id);
+  http_response->set_status_code(crow::status::CREATED);
+  http_response->set_message("创建工位成功");
+}
+
+void CommandHandler::HandleDeleteWorkstation(
+    const ServerMqttRequest &request, ServerMqttResponse &response) {
+  auto *result = response.mutable_delete_workstation_mqtt();
+  const auto &delete_request = request.delete_workstation_mqtt();
+  const std::string &workstation_id = delete_request.workstation_id();
+
+  if (workstation_id.empty()) {
+    result->set_status_code(crow::status::BAD_REQUEST);
+    result->set_message("删除工位失败：工位ID为空");
+    return;
+  }
+
+  // 工位下有 necessi 容器时不允许删除（容器名 necessi_<工位名>_<版本>）
+  std::string workstation_name;
+  if (workstation_dao_.GetName(workstation_id, workstation_name)) {
+    const auto containers =
+        ListNecessiContainers(config_.necessi_container_prefix);
+    if (containers.has_value()) {
+      for (const auto &[name, state] : *containers) {
+        if (IsNecessiContainerForWorkstation(
+                name, config_.necessi_container_prefix, workstation_name)) {
+          result->set_status_code(crow::status::CONFLICT);
+          result->set_message("工位下有容器，不允许删除");
+          return;
+        }
+      }
+    }
+  }
+
+  if (!workstation_dao_.Delete(workstation_id)) {
+    result->set_status_code(crow::status::BAD_REQUEST);
+    result->set_message("MongoDB删除失败");
+    return;
+  }
+  if (!workstation_dao_.DeleteParameters(workstation_id)) {
+    LOG(ERROR) << "Failed to delete workstation parameters: "
+               << workstation_id;
+  }
+  result->set_status_code(crow::status::NO_CONTENT);
+  result->set_message("删除工位成功");
 }
 
 }  // namespace greenseer

@@ -26,3 +26,40 @@ message WorkstationMqttResponse {
     UpdateNecessiMqttResponse update_necessi = 2;
   }
 }
+
+// ====================================================
+// 工位创建/删除(数据库操作由 agent 在站点本地库执行,agent-mongodb-sync 同步上云)
+// 注意:本文件不得 import *_http.proto(前端 proto:gen 会排除该模式文件)
+message WorkstationMqttParam {
+  string node_name = 1;
+  string key = 2;
+  string value = 3;
+  int32 type = 4;
+}
+
+// 字段号与 CreateWorkstationHttpRequest 对齐,HTTP→MQTT 逐字段拷贝
+message CreateWorkstationMqttRequest {
+  string name = 1;
+  string vip = 2;
+  string production_code = 3;
+  int32 workstation_number = 4;
+
+  repeated string envs = 20;
+  repeated WorkstationMqttParam params = 21;
+
+  optional string description = 41;
+  optional string config_json = 42;
+
+  string site_id = 80;
+  string site_name = 81;
+}
+
+message CreateWorkstationMqttResponse {
+  string workstation_id = 1;
+  DefaultResponse http_response = 2;
+}
+
+message DeleteWorkstationMqttRequest {
+  string workstation_id = 1;
+}
+// message DeleteWorkstationMqttResponse = DefaultResponse

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent_config.hpp"
+#include "db/workstation_dao.hpp"
 #include "mqtt/mqtt_publisher.hpp"
 #include "threading/timer_thread.hpp"
 
@@ -11,7 +12,7 @@ namespace greenseer {
 class CommandHandler {
  public:
   CommandHandler(const AgentConfig &config, MqttPublisher *publisher,
-                 TimerThread *status_timer);
+                 TimerThread *status_timer, mongocxx::pool &db_pool);
   ~CommandHandler();
 
   void Enqueue(ServerMqttRequest request);
@@ -41,10 +42,15 @@ class CommandHandler {
                               ServerMqttResponse &response);
   void HandleRemoveContainer(const ServerMqttRequest &request,
                              ServerMqttResponse &response);
+  void HandleCreateWorkstation(const ServerMqttRequest &request,
+                               ServerMqttResponse &response);
+  void HandleDeleteWorkstation(const ServerMqttRequest &request,
+                               ServerMqttResponse &response);
 
   AgentConfig config_;
   MqttPublisher *publisher_;
   TimerThread *status_timer_;
+  WorkstationDao workstation_dao_;
 
   std::mutex queue_mutex_;
   std::condition_variable cv_;

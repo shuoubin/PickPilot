@@ -266,9 +266,15 @@ bool ServerDao::FindMasterServerForVipInSite(
   try {
     auto client = pool_.acquire();
     auto collection = (*client)[kDbNecessi][kClServerInfo];
-    const auto filter = make_document(
-        kvp(kKeySiteId, site_id),
-        kvp(kKeyId, make_document(kvp("$ne", bsoncxx::oid(exclude_server_id)))),
+    bsoncxx::builder::basic::document filter{};
+    filter.append(kvp(kKeySiteId, site_id));
+    // exclude_server_id 为空表示不排除（bsoncxx::oid("") 会抛异常，不可构造 $ne）
+    if (!exclude_server_id.empty()) {
+      filter.append(
+          kvp(kKeyId,
+              make_document(kvp("$ne", bsoncxx::oid(exclude_server_id)))));
+    }
+    filter.append(
         kvp(kKeyServerVipConfigs,
             make_document(
                 kvp("$elemMatch",

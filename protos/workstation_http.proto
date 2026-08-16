@@ -37,6 +37,9 @@ message CreateWorkstationHttpResponse {
 // ====================================================
 message DeleteWorkstationHttpRequest {
   string workstation_id = 1;
+  // MQTT 路由需要:后端按 site_id + vip 定位托管服务器下发命令(仅凭 id 无法路由)
+  string site_id = 2;
+  string vip = 3;
 }
 
 message DeleteWorkstationHttpResponse {

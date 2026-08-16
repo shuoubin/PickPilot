@@ -58,3 +58,4 @@
 #include "server_mqtt.pb.h"
 #include "server_status_mqtt.pb.h"
 #include "server_util.pb.h"
+#include "workstation_mqtt.pb.h"
