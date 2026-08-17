@@ -67,11 +67,16 @@ docker compose up -d --remove-orphans agent-node
 flowchart TB
     Browser[浏览器] -->|HTTP /api| RM[RobotManager]
     RM --> MongoDB[(MongoDB)]
-    RM -->|MQTT| AN[AgentNode]
+    RM -->|MQTT 命令| Broker[MQTT Broker]
+    Broker -->|MQTT 命令| AN[AgentNode]
+    AN -->|工位数据| MongoDB
     AN -->|Docker Socket| Docker[Docker / necessi 容器]
     RM -->|HTTP 代理| Watchdog[necessi watchdog]
 ```
 
-- **RobotManager**：HTTP API、MongoDB 持久化、MQTT 客户端，托管 React 静态资源
-- **AgentNode**：每台服务器一个，管理 Docker 容器、VIP 上报、磁盘清理
+- **RobotManager**：HTTP API（站点/服务器/工位/容器命令）、MongoDB 持久化、MQTT 客户端，托管 React 静态资源
+- **AgentNode**：每台服务器一个，管理 Docker 容器、VIP 上报、磁盘清理；工位创建/删除等数据库操作由 agent 本地读写 MongoDB 完成
+- **MQTT 命令路由**（agent/backend/frontend 三方契约，定义见 `common/mqtt/topic_util.hpp`）：
+  - `/greenseer/v1/<site_id>/server/<server_id>/request|response` — 主机级命令（版本管理、VIP 配置、休眠/唤醒），由对应 server 的 agent 订阅执行
+  - `/greenseer/v1/<site_id>/server/<vip>/request|response` — 工位/容器命令（工位创建/删除、容器 create/start/stop/restart/remove），由 keepalived 实际持有该 VIP（MASTER）的 agent 订阅执行
 - **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）
