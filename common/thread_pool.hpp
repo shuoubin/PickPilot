@@ -4,8 +4,10 @@ namespace greenseer {
 
 class ThreadPool {
  public:
-  ThreadPool(size_t max_threads) {
-    max_threads = std::max(max_threads, static_cast<size_t>(1));
+  explicit ThreadPool(size_t max_threads) {
+    if (max_threads == 0) {
+      max_threads = 1;
+    }
     for (size_t i = 0; i < max_threads; ++i) {
       workers_.emplace_back([this]() {
         std::unique_lock lock(mutex_);
