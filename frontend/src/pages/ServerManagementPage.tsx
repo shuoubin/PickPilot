@@ -194,8 +194,12 @@ const ServerManagementPage: React.FC = () => {
         </>
       ),
     },
-    { title: "IP", dataIndex: "server.ip", key: "ip" },
-    { title: "场地名称", dataIndex: "server.site_name", key: "site_name" },
+    { title: "IP", dataIndex: ["server", "ip"], key: "ip" },
+    {
+      title: "场地名称",
+      dataIndex: ["server", "site_name"],
+      key: "site_name",
+    },
     {
       title: "VIP",
       key: "vip",
