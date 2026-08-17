@@ -66,12 +66,13 @@ docker compose up -d --remove-orphans agent-node
 ```mermaid
 flowchart TB
     Browser[浏览器] -->|HTTP /api| RM[RobotManager]
+    Browser -->|MQTT over WebSocket| Broker[MQTT Broker]
     RM --> MongoDB[(MongoDB)]
-    RM -->|MQTT 命令| Broker[MQTT Broker]
+    RM -->|MQTT 命令| Broker
     Broker -->|MQTT 命令| AN[AgentNode]
+    AN -->|状态上报| Broker
     AN -->|工位数据| MongoDB
     AN -->|Docker Socket| Docker[Docker / necessi 容器]
-    RM -->|HTTP 代理| Watchdog[necessi watchdog]
 ```
 
 - **RobotManager**：HTTP API（站点/服务器/工位/容器命令）、MongoDB 持久化、MQTT 客户端，托管 React 静态资源
@@ -79,4 +80,5 @@ flowchart TB
 - **MQTT 命令路由**（agent/backend/frontend 三方契约，定义见 `common/mqtt/topic_util.hpp`）：
   - `/greenseer/v1/<site_id>/server/<server_id>/request|response` — 主机级命令（版本管理、VIP 配置、休眠/唤醒），由对应 server 的 agent 订阅执行
   - `/greenseer/v1/<site_id>/server/<vip>/request|response` — 工位/容器命令（工位创建/删除、容器 create/start/stop/restart/remove），由 keepalived 实际持有该 VIP（MASTER）的 agent 订阅执行
-- **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）
+  - `/greenseer/v1/<site_id>/server/<server_id>/report/<kind>` — agent 状态上报（status/cpu/memory/disk，retained），前端经 WebSocket 直连 Broker 订阅（admin 全局 `/greenseer/v1/+/server/+/report/+`，站点用户按 `site_id` 过滤）
+- **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）；necessi watchdog 是工位容器内的 `watchdog_node`（HTTP 服务，`backend_port` 默认 18010），随工位经 VIP 直连访问，不再由 RobotManager HTTP 代理
