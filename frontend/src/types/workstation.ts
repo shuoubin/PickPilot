@@ -1,0 +1,50 @@
+/** 底扫位置：HEAD=前端，TAIL=末端 */
+export type BottomScanPos = "HEAD" | "TAIL";
+
+export interface WorkstationInfo {
+  workstation_id: string;
+  name: string;
+  site_id: string;
+  site_name?: string;
+  vip: string;
+  envs?: string[];
+  description?: string;
+}
+
+export interface GetWorkstationsResponse {
+  workstations: WorkstationInfo[];
+}
+
+export interface Param {
+  node_name: string;
+  key: string;
+  value: string;
+  type: number;
+}
+
+export interface CreateWorkstationRequest {
+  name: string;
+  site_id: string;
+  site_name?: string;
+  envs: string[];
+  vip: string;
+  params: Param[];
+  description?: string;
+  config_json?: string;
+}
+
+export interface CreateWorkstationResponse {
+  workstation_id?: string;
+  message?: string;
+}
+
+export interface DeleteWorkstationRequest {
+  workstation_id: string;
+  site_id: string;
+  vip: string;
+}
+
+export interface DeleteWorkstationResponse {
+  workstation_id?: string;
+  message?: string;
+}

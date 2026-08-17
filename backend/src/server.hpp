@@ -7,6 +7,7 @@
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "db/user_dao.hpp"
+#include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 
@@ -29,6 +30,7 @@ class Server {
   SiteDao site_dao_;
   UserDao user_dao_;
   ServerDao server_dao_;
+  WorkstationDao workstation_dao_;
   MqttClient mqtt_client_;
   ProtoJsonResponder responder_;
   UserApi user_api_;

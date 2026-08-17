@@ -2,6 +2,7 @@
 
 #include "auth/auth_context.hpp"
 #include "db/site_dao.hpp"
+#include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "workstation_http.pb.h"
@@ -15,11 +16,14 @@ namespace greenseer {
 class WorkstationApi {
  public:
   WorkstationApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
-                 SiteDao &site_dao, MqttClient &mqtt_client);
+                 WorkstationDao &workstation_dao, SiteDao &site_dao,
+                 MqttClient &mqtt_client);
 
   void Register();
 
  private:
+  crow::status ListWorkstationHandler(const AuthContext &auth,
+                                      ListWorkstationsHttpResponse &res);
   crow::status CreateWorkstationHandler(const AuthContext &auth,
                                         const CreateWorkstationHttpRequest &req,
                                         CreateWorkstationHttpResponse &res);
@@ -29,6 +33,7 @@ class WorkstationApi {
 
   crow::SimpleApp &app_;
   ProtoJsonResponder &responder_;
+  WorkstationDao &workstation_dao_;
   SiteDao &site_dao_;
   MqttClient &mqtt_client_;
 };

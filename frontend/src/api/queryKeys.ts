@@ -5,6 +5,7 @@ export const queryKeys = {
   sites: ["sites"] as const,
   servers: ["servers"] as const,
   users: ["users"] as const,
+  workstations: ["workstations"] as const,
   serverVersions: (serverId: string | null) =>
     ["serverVersions", serverId] as const,
 };

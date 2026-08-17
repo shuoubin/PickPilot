@@ -15,8 +15,6 @@ message Param {
 message CreateWorkstationHttpRequest {
   string name = 1;
   string vip = 2;
-  string production_code = 3;
-  int32 workstation_number = 4;
 
   repeated string envs = 20;
   repeated Param params = 21;
@@ -58,4 +56,23 @@ message UpdateNecessiHttpResponse {
   string container_id = 1;
   string message = 501;  // http response msg or self-define-msg
 }
+
+// ====================================================
+// 工位列表（GET /api/workstations）：只读云端 necessi.workstation_info
+// （agent 写站点本地库 + agent-mongodb-sync 同步上云；本地软删除
+// tombstone deleted=true 同步后由后端过滤）
+message WorkstationHttpInfo {
+  string workstation_id = 1;
+  string name = 2;
+  string site_id = 3;
+  string site_name = 4;
+  string vip = 5;
+  repeated string envs = 6;
+  optional string description = 7;
+}
+
+message ListWorkstationsHttpResponse {
+  repeated WorkstationHttpInfo workstations = 1;
+}
+// ====================================================
 // ====================================================

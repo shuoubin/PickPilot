@@ -1,6 +1,7 @@
 #include "workstation_api.hpp"
 
 #include "api/site_access.hpp"
+#include "auth/auth_helper.hpp"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
 
@@ -14,12 +15,22 @@ constexpr std::chrono::milliseconds kWorkstationTimeout =
 }  // namespace
 
 WorkstationApi::WorkstationApi(crow::SimpleApp &app,
-                               ProtoJsonResponder &responder, SiteDao &site_dao,
-                               MqttClient &mqtt_client)
+                               ProtoJsonResponder &responder,
+                               WorkstationDao &workstation_dao,
+                               SiteDao &site_dao, MqttClient &mqtt_client)
     : app_(app),
       responder_(responder),
+      workstation_dao_(workstation_dao),
       site_dao_(site_dao),
       mqtt_client_(mqtt_client) {}
+
+crow::status WorkstationApi::ListWorkstationHandler(
+    const AuthContext &auth, ListWorkstationsHttpResponse &res) {
+  if (!workstation_dao_.List(res, SiteFilterFor(auth))) {
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  return crow::status::OK;
+}
 
 crow::status WorkstationApi::CreateWorkstationHandler(
     const AuthContext &auth, const CreateWorkstationHttpRequest &req,
@@ -47,8 +58,6 @@ crow::status WorkstationApi::CreateWorkstationHandler(
   mqtt_req.set_name(req.name());
   mqtt_req.set_vip(req.vip());
   mqtt_req.set_site_id(req.site_id());
-  mqtt_req.set_production_code(req.production_code());
-  mqtt_req.set_workstation_number(req.workstation_number());
   for (const auto &env : req.envs()) {
     mqtt_req.add_envs(env);
   }
@@ -147,6 +156,16 @@ crow::status WorkstationApi::DeleteWorkstationHandler(
 }
 
 void WorkstationApi::Register() {
+  CROW_ROUTE((app_), "/api/workstations")
+  ([this](const crow::request &req) {
+    return AuthenticatedGetHandler<ListWorkstationsHttpResponse>(
+        responder_, req,
+        [this](const AuthContext &auth,
+               ListWorkstationsHttpResponse &response) {
+          return ListWorkstationHandler(auth, response);
+        });
+  });
+
   CROW_ROUTE((app_), "/api/workstation")
       .methods("POST"_method)([this](const crow::request &req) {
         return AuthenticatedPostHandler<CreateWorkstationHttpRequest,

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -9,6 +9,7 @@ import {
   Progress,
   Space,
   Table,
+  Typography,
   message,
 } from "antd";
 import type { TableColumnsType } from "antd";
@@ -24,6 +25,7 @@ import {
   wakeServer,
 } from "../api/serverApi";
 import { queryKeys } from "../api/queryKeys";
+import { getWorkstations } from "../api/workstationApi";
 import { useAuth } from "../context/AuthContext";
 import {
   getLiveState,
@@ -40,11 +42,15 @@ import {
   validateVipConfigs,
 } from "../utils/vipValidation";
 import ListErrorAlert from "../components/ListErrorAlert";
+import NewWorkstationComponent from "../components/NewWorkstationComponent";
 import RuntimeVipCards from "../components/RuntimeVipCards";
 import ServerSettingsModal from "../components/ServerSettingsModal";
 import ServerVersionsModal from "../components/ServerVersionsModal";
 import SiteSelect from "../components/SiteSelect";
 import UsageProgress from "../components/UsageProgress";
+import WorkstationTable from "../components/WorkstationTable";
+import { groupWorkstationsByServer } from "../utils/groupWorkstationsByServer";
+import type { ServerWithWorkstations } from "../utils/groupWorkstationsByServer";
 
 const validateIpv4 = (_rule: unknown, value: string): Promise<void> => {
   const ipv4Pattern =
@@ -64,13 +70,29 @@ const ServerManagementPage: React.FC = () => {
   const [settingsServer, setSettingsServer] = useState<ServerInfo | null>(null);
   const [settingsForm] = Form.useForm();
 
-  // 订阅 store 版本号：MQTT 上报变化时触发重渲染
-  useSyncExternalStore(subscribe, getVersion);
+  // 订阅 store 版本号：MQTT 上报变化时触发重渲染，同时作为分组
+  // memo 的依赖（分组读取 live 状态，须随 MQTT 上报刷新）
+  const liveVersion = useSyncExternalStore(subscribe, getVersion);
 
   const { data, isPending, error } = useQuery({
     queryKey: queryKeys.servers,
     queryFn: getServers,
   });
+
+  const workstationsQuery = useQuery({
+    queryKey: queryKeys.workstations,
+    queryFn: getWorkstations,
+  });
+
+  // 工位按服务器持有的运行时 VIP 分组（需在线且持有配置内的 .10/.11 VIP），
+  // 未匹配任何服务器的进入孤儿区
+  const { grouped, orphans } = useMemo(() => {
+    const liveServers = (data?.servers ?? []).map(mergeLiveServer);
+    return groupWorkstationsByServer(
+      liveServers,
+      workstationsQuery.data?.workstations ?? [],
+    );
+  }, [data, workstationsQuery.data, liveVersion]);
 
   const createMutation = useMutation({
     mutationFn: createServer,
@@ -157,22 +179,35 @@ const ServerManagementPage: React.FC = () => {
     ? mergeLiveServer(settingsServer)
     : null;
 
-  const columns: TableColumnsType<ServerInfo> = [
-    { title: "名称", dataIndex: "name", key: "name" },
-    { title: "IP", dataIndex: "ip", key: "ip" },
-    { title: "场地名称", dataIndex: "site_name", key: "site_name" },
+  const columns: TableColumnsType<ServerWithWorkstations> = [
+    {
+      title: "名称",
+      key: "name",
+      render: (_: unknown, record) => (
+        <>
+          {record.server.name}
+          <Badge
+            count={`${record.workstations.length} 个工位`}
+            style={{ marginLeft: 8, backgroundColor: "#1677ff" }}
+            showZero
+          />
+        </>
+      ),
+    },
+    { title: "IP", dataIndex: "server.ip", key: "ip" },
+    { title: "场地名称", dataIndex: "server.site_name", key: "site_name" },
     {
       title: "VIP",
       key: "vip",
       render: (_: unknown, record) => (
-        <RuntimeVipCards server={mergeLiveServer(record)} />
+        <RuntimeVipCards server={record.server} />
       ),
     },
     {
       title: "状态",
       key: "status",
       render: (_: unknown, record) => {
-        const live = getLiveState(record.id);
+        const live = getLiveState(record.server.id);
         const status = live?.status ?? ServerStatus.OFFLINE;
         const badgeStatus =
           status === ServerStatus.ONLINE
@@ -189,13 +224,13 @@ const ServerManagementPage: React.FC = () => {
       title: "Agent版本",
       key: "agent_version",
       render: (_: unknown, record) =>
-        getLiveState(record.id)?.agentVersion || "-",
+        getLiveState(record.server.id)?.agentVersion || "-",
     },
     {
       title: "CPU使用率",
       key: "cpu",
       render: (_: unknown, record) => {
-        const usage = getLiveState(record.id)?.cpuUsage;
+        const usage = getLiveState(record.server.id)?.cpuUsage;
         if (usage == null) {
           return "-";
         }
@@ -215,7 +250,7 @@ const ServerManagementPage: React.FC = () => {
       title: "内存使用率",
       key: "memory",
       render: (_: unknown, record) => {
-        const live = getLiveState(record.id);
+        const live = getLiveState(record.server.id);
         return (
           <UsageProgress
             used={live?.memoryUsedBytes}
@@ -228,7 +263,7 @@ const ServerManagementPage: React.FC = () => {
       title: "磁盘使用率",
       key: "disk",
       render: (_: unknown, record) => {
-        const live = getLiveState(record.id);
+        const live = getLiveState(record.server.id);
         return (
           <UsageProgress
             used={live?.diskUsedBytes}
@@ -242,18 +277,19 @@ const ServerManagementPage: React.FC = () => {
           {
             title: "操作",
             key: "action",
-            render: (_: unknown, record: ServerInfo) => {
+            render: (_: unknown, record: ServerWithWorkstations) => {
               const status =
-                getLiveState(record.id)?.status ?? ServerStatus.OFFLINE;
+                getLiveState(record.server.id)?.status ?? ServerStatus.OFFLINE;
               const sleepDisabled =
                 status !== ServerStatus.ONLINE || sleepMutation.isPending;
               const wakeDisabled =
                 status !== ServerStatus.SLEEPING || wakeMutation.isPending;
               return (
                 <Space wrap>
+                  <NewWorkstationComponent server={record.server} />
                   <Button
                     size="small"
-                    onClick={() => setVersionsServer(record)}
+                    onClick={() => setVersionsServer(record.server)}
                   >
                     版本
                   </Button>
@@ -261,7 +297,7 @@ const ServerManagementPage: React.FC = () => {
                     size="small"
                     icon={<SettingOutlined />}
                     disabled={status === ServerStatus.OFFLINE}
-                    onClick={() => openSettings(record)}
+                    onClick={() => openSettings(record.server)}
                   >
                     设置
                   </Button>
@@ -269,7 +305,9 @@ const ServerManagementPage: React.FC = () => {
                     title="确认休眠"
                     description="将停止所有necessi工位容器并关闭keepalived，VIP可能漂移到备机。"
                     okText="休眠"
-                    onConfirm={() => sleepMutation.mutate({ id: record.id })}
+                    onConfirm={() =>
+                      sleepMutation.mutate({ id: record.server.id })
+                    }
                     disabled={sleepDisabled}
                   >
                     <Button
@@ -284,13 +322,17 @@ const ServerManagementPage: React.FC = () => {
                     size="small"
                     disabled={wakeDisabled}
                     loading={wakeMutation.isPending}
-                    onClick={() => wakeMutation.mutate({ id: record.id })}
+                    onClick={() =>
+                      wakeMutation.mutate({ id: record.server.id })
+                    }
                   >
                     唤醒
                   </Button>
                   <Popconfirm
                     title="确认删除该服务器？"
-                    onConfirm={() => deleteMutation.mutate({ id: record.id })}
+                    onConfirm={() =>
+                      deleteMutation.mutate({ id: record.server.id })
+                    }
                   >
                     <Button
                       size="small"
@@ -312,6 +354,15 @@ const ServerManagementPage: React.FC = () => {
     return <ListErrorAlert prefix="加载服务器列表失败" error={error} />;
   }
 
+  if (workstationsQuery.error) {
+    return (
+      <ListErrorAlert
+        prefix="加载工位列表失败"
+        error={workstationsQuery.error}
+      />
+    );
+  }
+
   return (
     <>
       {isAdmin ? (
@@ -321,13 +372,34 @@ const ServerManagementPage: React.FC = () => {
           </Button>
         </div>
       ) : null}
-      <Table<ServerInfo>
-        rowKey="id"
+      <Table<ServerWithWorkstations>
+        rowKey={(record) => record.server.id}
         loading={isPending}
         columns={columns}
-        dataSource={data?.servers ?? []}
+        dataSource={grouped}
         pagination={false}
+        expandable={{
+          expandedRowRender: (record) => (
+            <WorkstationTable
+              workstations={record.workstations}
+              size="small"
+              canWrite={isAdmin}
+            />
+          ),
+        }}
       />
+
+      {orphans.length > 0 ? (
+        <div style={{ marginTop: 24 }}>
+          <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
+          <WorkstationTable
+            workstations={orphans}
+            size="small"
+            showSiteAndVip
+            canWrite={isAdmin}
+          />
+        </div>
+      ) : null}
 
       <Drawer
         title="添加服务器"

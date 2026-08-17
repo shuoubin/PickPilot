@@ -42,8 +42,6 @@ message WorkstationMqttParam {
 message CreateWorkstationMqttRequest {
   string name = 1;
   string vip = 2;
-  string production_code = 3;
-  int32 workstation_number = 4;
 
   repeated string envs = 20;
   repeated WorkstationMqttParam params = 21;

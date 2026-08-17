@@ -8,6 +8,7 @@ constexpr std::string_view kDbNecessi = "necessi";
 constexpr std::string_view kClUserInfo = "user_info";
 constexpr std::string_view kClSiteInfo = "site_info";
 constexpr std::string_view kClServerInfo = "server_info";
+constexpr std::string_view kClWorkstationInfo = "workstation_info";
 
 constexpr std::string_view kKeyId = "_id";
 // 多个集合（user/server/workstation）都冗余存储 site_id/site_name，键名统一

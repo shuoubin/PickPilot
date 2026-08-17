@@ -29,7 +29,8 @@ class WorkstationDao {
               std::string &workstation_id);
   // 按 _id(oid) 查询工位名（删除前容器冲突检查用）；不存在返回 false
   bool GetName(const std::string &workstation_id, std::string &name);
-  // find_one_and_delete by _id oid；不存在返回 false
+  // 软删除：$set deleted=true（agent-mongodb-sync 只同步新增/更新，硬删除
+  // 不会上云，云端会残留幽灵工位）；不存在返回 false
   bool Delete(const std::string &workstation_id);
   // delete_many params_manager by workstation_id
   bool DeleteParameters(const std::string &workstation_id);

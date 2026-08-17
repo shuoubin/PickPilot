@@ -29,8 +29,7 @@ constexpr std::string_view kKeyWorkstationSiteId = "site_id";
 constexpr std::string_view kKeyWorkstationSiteName = "site_name";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
-constexpr std::string_view kKeyWorkstationProductionCode = "production_code";
-constexpr std::string_view kKeyWorkstationNumber = "workstation_number";
+constexpr std::string_view kKeyWorkstationDeleted = "deleted";
 
 constexpr std::string_view kKeyParamMgrNodeName = "node_name";
 constexpr std::string_view kKeyParamMgrParamKey = "param_key";
@@ -69,14 +68,6 @@ bool WorkstationDao::Create(const CreateWorkstationMqttRequest &request,
       to_insert.append(kvp(kKeyWorkstationSiteName, request.site_name()));
     }
     to_insert.append(kvp(kKeyWorkstationEnvs, envs_builder.view()));
-    if (!request.production_code().empty()) {
-      to_insert.append(
-          kvp(kKeyWorkstationProductionCode, request.production_code()));
-    }
-    if (request.workstation_number() != 0) {
-      to_insert.append(
-          kvp(kKeyWorkstationNumber, request.workstation_number()));
-    }
     if (request.has_description()) {
       to_insert.append(kvp(kKeyWorkstationDescription, request.description()));
     }
@@ -124,9 +115,13 @@ bool WorkstationDao::Delete(const std::string &workstation_id) {
     auto client = pool_.acquire();
     auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
 
-    const auto deleted_doc = cl_workstation_info.find_one_and_delete(
-        make_document(kvp(kKeyId, bsoncxx::oid(workstation_id))).view());
-    return static_cast<bool>(deleted_doc);
+    // 软删除：agent-mongodb-sync 不传播删除，云端依赖此 tombstone 过滤幽灵工位
+    const auto result = cl_workstation_info.update_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(workstation_id))).view(),
+        make_document(
+            kvp("$set", make_document(kvp(kKeyWorkstationDeleted, true))))
+            .view());
+    return result && result->matched_count() > 0;
   } catch (const std::exception &e) {
     LOG(ERROR) << "DeleteWorkstation failed: " << e.what();
     return false;
