@@ -42,13 +42,7 @@ export default function CreateServerDrawer({
   });
 
   return (
-    <Drawer
-      title="添加服务器"
-      width={420}
-      open={open}
-      onClose={onClose}
-      destroyOnClose
-    >
+    <Drawer title="添加服务器" width={420} open={open} onClose={onClose}>
       <Form
         form={form}
         layout="vertical"

@@ -39,7 +39,6 @@ const SiteFormModal: React.FC<{
     onCancel={onCancel}
     onOk={() => form.submit()}
     confirmLoading={confirmLoading}
-    destroyOnClose
   >
     <Form form={form} layout="vertical" onFinish={onOk}>
       <Form.Item

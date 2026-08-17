@@ -135,7 +135,6 @@ const UserManagementPage: React.FC = () => {
           createForm.submit();
         }}
         confirmLoading={createMutation.isPending}
-        destroyOnClose
       >
         <Form
           form={createForm}
@@ -189,7 +188,6 @@ const UserManagementPage: React.FC = () => {
         onCancel={() => setResetUser(null)}
         onOk={() => resetForm.submit()}
         confirmLoading={resetMutation.isPending}
-        destroyOnClose
       >
         <Form
           form={resetForm}
