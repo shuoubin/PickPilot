@@ -1,20 +1,26 @@
 import { greenseer } from "../proto/greenseer.js";
-import type { LiveServerState, ServerInfo } from "../types/server";
+import type { LiveServer, LiveServerState, ServerInfo } from "../types/server";
 
 // 模块级 store（useSyncExternalStore 兼容）：
-// MQTT 上报按 topic 解析 server_id，合并进 Map<serverId, LiveServerState>，
-// 组件用 getVersion/getLiveState 把实时数据覆盖到服务器列表行上。
+// MQTT 上报按 topic 解析 server_id，合并进 Map<serverId, LiveServerState>；
+// 每次上报生成新的 snapshot，组件通过 useSyncExternalStore 订阅，
+// 再用 mergeLiveServer 把实时数据覆盖到服务器列表行上。
 const TOPIC_PATTERN =
   /^\/greenseer\/v1\/[^/]+\/server\/([^/]+)\/report\/(?:status|cpu|memory|disk)$/;
 
 type Listener = () => void;
 
+export interface LiveSnapshot {
+  states: ReadonlyMap<string, LiveServerState>;
+  version: number;
+}
+
 const liveStates = new Map<string, LiveServerState>();
 const listeners = new Set<Listener>();
-let version = 0;
+let snapshot: LiveSnapshot = { states: liveStates, version: 0 };
 
 function notify(): void {
-  version += 1;
+  snapshot = { states: liveStates, version: snapshot.version + 1 };
   listeners.forEach((listener) => listener());
 }
 
@@ -39,21 +45,17 @@ export function subscribe(listener: Listener): () => void {
   };
 }
 
-export function getVersion(): number {
-  return version;
-}
-
-export function getLiveState(serverId: string): LiveServerState | undefined {
-  return liveStates.get(serverId);
+export function getSnapshot(): LiveSnapshot {
+  return snapshot;
 }
 
 // 将 MQTT live 状态合并进 HTTP 服务器行；无 live 状态时原样返回
-export function mergeLiveServer(server: ServerInfo): ServerInfo {
-  const live = liveStates.get(server.id);
-  if (!live) {
-    return server;
-  }
-  return { ...server, status: live.status, vips: live.vips };
+export function mergeLiveServer(
+  server: ServerInfo,
+  states: ReadonlyMap<string, LiveServerState>,
+): LiveServer {
+  const live = states.get(server.id);
+  return live ? { ...server, ...live } : server;
 }
 
 export function applyMessage(topic: string, payload: Uint8Array): void {

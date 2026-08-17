@@ -1,9 +1,9 @@
-import type { ServerInfo } from "../types/server";
+import type { LiveServer } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
 import { resolveServerWorkstationVips } from "./serverVip";
 
 export interface ServerWithWorkstations {
-  server: ServerInfo;
+  server: LiveServer;
   workstations: WorkstationInfo[];
 }
 
@@ -11,7 +11,7 @@ const sortByName = (a: WorkstationInfo, b: WorkstationInfo) =>
   a.name.localeCompare(b.name, "zh-CN");
 
 export function groupWorkstationsByServer(
-  servers: ServerInfo[],
+  servers: LiveServer[],
   workstations: WorkstationInfo[],
 ): {
   grouped: ServerWithWorkstations[];

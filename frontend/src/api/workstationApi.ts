@@ -5,7 +5,7 @@ import type {
   DeleteWorkstationResponse,
   GetWorkstationsResponse,
 } from "../types/workstation";
-import { getJson, postJson } from "./client";
+import { getJson, postJson, postJsonOrEmpty } from "./client";
 
 export const getWorkstations = (): Promise<GetWorkstationsResponse> =>
   getJson("/api/workstations", { fallbackMessage: "获取工位列表失败" });
@@ -15,17 +15,9 @@ export const createWorkstation = (
 ): Promise<CreateWorkstationResponse> =>
   postJson("/api/workstation", request, { fallbackMessage: "创建工位失败" });
 
-export const deleteWorkstation = async (
+export const deleteWorkstation = (
   request: DeleteWorkstationRequest,
-): Promise<DeleteWorkstationResponse> => {
-  return (
-    (await postJson<DeleteWorkstationResponse>(
-      "/api/workstation/delete",
-      request,
-      {
-        fallbackMessage: "删除工位失败",
-        emptyBodyOk: true,
-      },
-    )) ?? {}
-  );
-};
+): Promise<DeleteWorkstationResponse> =>
+  postJsonOrEmpty("/api/workstation/delete", request, {
+    fallbackMessage: "删除工位失败",
+  });

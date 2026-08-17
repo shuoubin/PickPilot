@@ -15,7 +15,7 @@ import type {
   UpdateServerSettingsRequest,
   UpdateServerSettingsResponse,
 } from "../types/server";
-import { getJson, postJson } from "./client";
+import { getJson, postJson, postJsonOrEmpty } from "./client";
 
 export const getServers = (): Promise<GetServerResponse> =>
   getJson("/api/servers", { fallbackMessage: "获取服务器列表失败" });
@@ -25,16 +25,12 @@ export const createServer = (
 ): Promise<CreateServerResponse> =>
   postJson("/api/server", request, { fallbackMessage: "创建服务器失败" });
 
-export const deleteServer = async (
+export const deleteServer = (
   request: DeleteServerRequest,
-): Promise<DeleteServerResponse> => {
-  return (
-    (await postJson<DeleteServerResponse>("/api/server/delete", request, {
-      fallbackMessage: "删除服务器失败",
-      emptyBodyOk: true,
-    })) ?? {}
-  );
-};
+): Promise<DeleteServerResponse> =>
+  postJsonOrEmpty("/api/server/delete", request, {
+    fallbackMessage: "删除服务器失败",
+  });
 
 export const getServerVersions = (
   request: ListServerVersionsRequest,

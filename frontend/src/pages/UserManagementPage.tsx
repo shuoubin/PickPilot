@@ -8,19 +8,24 @@ import {
   Select,
   Space,
   Table,
-  message,
 } from "antd";
 import type { TableColumnsType } from "antd";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createUser, deleteUser, listUsers, updateUser } from "../api/authApi";
 import { queryKeys } from "../api/queryKeys";
-import type { UserInfo } from "../types/user";
-import { UserRole, roleLabel } from "../types/user";
 import ListErrorAlert from "../components/ListErrorAlert";
 import SiteSelect from "../components/SiteSelect";
+import { useApiMutation } from "../hooks/useApiMutation";
+import { orDash } from "../utils/format";
+import type { UserInfo } from "../types/user";
+import { UserRole, roleLabel } from "../types/user";
+
+const ROLE_OPTIONS = [UserRole.ADMIN, UserRole.SITE].map((role) => ({
+  value: role,
+  label: roleLabel(role),
+}));
 
 const UserManagementPage: React.FC = () => {
-  const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [resetUser, setResetUser] = useState<UserInfo | null>(null);
   const [createForm] = Form.useForm();
@@ -33,35 +38,35 @@ const UserManagementPage: React.FC = () => {
 
   const createRole = Form.useWatch("role", createForm);
 
-  const createMutation = useMutation({
+  const createMutation = useApiMutation({
     mutationFn: createUser,
+    successMessage: "用户创建成功",
+    invalidateKeys: queryKeys.users,
     onSuccess: () => {
-      message.success("用户创建成功");
       setCreateOpen(false);
       createForm.resetFields();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
-    onError: (err: Error) => message.error(err.message),
   });
 
-  const resetMutation = useMutation({
+  const resetMutation = useApiMutation({
     mutationFn: updateUser,
+    successMessage: "密码已更新",
     onSuccess: () => {
-      message.success("密码已更新");
       setResetUser(null);
       resetForm.resetFields();
     },
-    onError: (err: Error) => message.error(err.message),
   });
 
-  const deleteMutation = useMutation({
+  const deleteMutation = useApiMutation({
     mutationFn: deleteUser,
-    onSuccess: () => {
-      message.success("用户已删除");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
-    },
-    onError: (err: Error) => message.error(err.message),
+    successMessage: "用户已删除",
+    invalidateKeys: queryKeys.users,
   });
+
+  const openReset = (user: UserInfo) => {
+    resetForm.resetFields();
+    setResetUser(user);
+  };
 
   const columns: TableColumnsType<UserInfo> = [
     { title: "用户名", dataIndex: "username", key: "username" },
@@ -74,20 +79,20 @@ const UserManagementPage: React.FC = () => {
     {
       title: "绑定场地",
       key: "site_name",
-      render: (_: unknown, record) => record.site_name || "-",
+      render: (_, record) => orDash(record.site_name),
     },
     {
       title: "创建时间",
       dataIndex: "created_at",
       key: "created_at",
-      render: (value?: string) => value || "-",
+      render: orDash,
     },
     {
       title: "操作",
       key: "action",
-      render: (_: unknown, record) => (
+      render: (_, record) => (
         <Space>
-          <Button size="small" onClick={() => setResetUser(record)}>
+          <Button size="small" onClick={() => openReset(record)}>
             重置密码
           </Button>
           <Popconfirm
@@ -164,12 +169,7 @@ const UserManagementPage: React.FC = () => {
             name="role"
             rules={[{ required: true, message: "请选择角色" }]}
           >
-            <Select
-              options={[
-                { value: UserRole.ADMIN, label: roleLabel(UserRole.ADMIN) },
-                { value: UserRole.SITE, label: roleLabel(UserRole.SITE) },
-              ]}
-            />
+            <Select options={ROLE_OPTIONS} />
           </Form.Item>
           {createRole === UserRole.SITE ? (
             <Form.Item

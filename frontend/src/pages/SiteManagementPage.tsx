@@ -1,93 +1,112 @@
-import React, { useEffect, useState } from "react";
-import {
-  Button,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  message,
-} from "antd";
-import type { TableColumnsType } from "antd";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { useState } from "react";
+import { Button, Form, Input, Modal, Popconfirm, Space, Table } from "antd";
+import type { FormInstance, TableColumnsType } from "antd";
+import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
-import ListErrorAlert from "../components/ListErrorAlert";
 import { createSite, deleteSite, getSites, updateSite } from "../api/siteApi";
+import ListErrorAlert from "../components/ListErrorAlert";
 import { useAuth } from "../context/AuthContext";
+import { useApiMutation } from "../hooks/useApiMutation";
+import { orDash } from "../utils/format";
 import type { SiteInfo } from "../types/site";
 
-const SiteFormFields: React.FC = () => (
-  <>
-    <Form.Item
-      label="场地名称"
-      name="site_name"
-      rules={[{ required: true, message: "请输入场地名称" }]}
-    >
-      <Input />
-    </Form.Item>
-    <Form.Item label="客户ID" name="customer_id">
-      <Input />
-    </Form.Item>
-    <Form.Item label="国家" name="country">
-      <Input />
-    </Form.Item>
-    <Form.Item label="地区" name="region">
-      <Input />
-    </Form.Item>
-  </>
+interface SiteFormValues {
+  site_name: string;
+  customer_id?: string;
+  country?: string;
+  region?: string;
+}
+
+const toSiteRequest = (values: SiteFormValues) => ({
+  site_name: values.site_name,
+  customer_id: values.customer_id ?? "",
+  country: values.country ?? "",
+  region: values.region ?? "",
+});
+
+// 新建/编辑共用的场地表单弹窗
+const SiteFormModal: React.FC<{
+  title: string;
+  open: boolean;
+  form: FormInstance<SiteFormValues>;
+  confirmLoading: boolean;
+  onCancel: () => void;
+  onOk: (values: SiteFormValues) => void;
+}> = ({ title, open, form, confirmLoading, onCancel, onOk }) => (
+  <Modal
+    title={title}
+    open={open}
+    onCancel={onCancel}
+    onOk={() => form.submit()}
+    confirmLoading={confirmLoading}
+    destroyOnClose
+  >
+    <Form form={form} layout="vertical" onFinish={onOk}>
+      <Form.Item
+        label="场地名称"
+        name="site_name"
+        rules={[{ required: true, message: "请输入场地名称" }]}
+      >
+        <Input />
+      </Form.Item>
+      <Form.Item label="客户ID" name="customer_id">
+        <Input />
+      </Form.Item>
+      <Form.Item label="国家" name="country">
+        <Input />
+      </Form.Item>
+      <Form.Item label="地区" name="region">
+        <Input />
+      </Form.Item>
+    </Form>
+  </Modal>
 );
 
 const SiteManagementPage: React.FC = () => {
   const { isAdmin } = useAuth();
-  const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<SiteInfo | null>(null);
-  const [createForm] = Form.useForm();
-  const [editForm] = Form.useForm();
+  const [createForm] = Form.useForm<SiteFormValues>();
+  const [editForm] = Form.useForm<SiteFormValues>();
 
   const { data, isPending, error } = useQuery({
     queryKey: queryKeys.sites,
     queryFn: getSites,
   });
 
-  useEffect(() => {
-    if (editingSite) {
-      editForm.setFieldsValue(editingSite);
-    }
-  }, [editingSite, editForm]);
-
-  const createMutation = useMutation({
+  const createMutation = useApiMutation({
     mutationFn: createSite,
+    successMessage: "场地创建成功",
+    invalidateKeys: [queryKeys.sites, queryKeys.users],
     onSuccess: () => {
-      message.success("场地创建成功");
       setCreateOpen(false);
       createForm.resetFields();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
-    onError: (err: Error) => message.error(err.message),
   });
 
-  const updateMutation = useMutation({
+  const updateMutation = useApiMutation({
     mutationFn: updateSite,
-    onSuccess: () => {
-      message.success("场地已更新");
-      setEditingSite(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users });
-    },
-    onError: (err: Error) => message.error(err.message),
+    successMessage: "场地已更新",
+    invalidateKeys: [queryKeys.sites, queryKeys.users],
+    onSuccess: () => setEditingSite(null),
   });
 
-  const deleteMutation = useMutation({
+  const deleteMutation = useApiMutation({
     mutationFn: deleteSite,
-    onSuccess: () => {
-      message.success("场地已删除");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sites });
-    },
-    onError: (err: Error) => message.error(err.message),
+    successMessage: "场地已删除",
+    invalidateKeys: queryKeys.sites,
   });
+
+  // destroyOnClose 不清空表单实例的值，打开时显式初始化
+  const openCreate = () => {
+    createForm.resetFields();
+    setCreateOpen(true);
+  };
+
+  const openEdit = (site: SiteInfo) => {
+    editForm.setFieldsValue(site);
+    setEditingSite(site);
+  };
 
   const columns: TableColumnsType<SiteInfo> = [
     { title: "场地名称", dataIndex: "site_name", key: "site_name" },
@@ -98,7 +117,7 @@ const SiteManagementPage: React.FC = () => {
       title: "更新时间",
       dataIndex: "updated_at",
       key: "updated_at",
-      render: (value?: string) => value || "-",
+      render: orDash,
     },
     ...(isAdmin
       ? [
@@ -107,7 +126,7 @@ const SiteManagementPage: React.FC = () => {
             key: "action",
             render: (_: unknown, record: SiteInfo) => (
               <Space>
-                <Button size="small" onClick={() => setEditingSite(record)}>
+                <Button size="small" onClick={() => openEdit(record)}>
                   编辑
                 </Button>
                 <Popconfirm
@@ -138,7 +157,7 @@ const SiteManagementPage: React.FC = () => {
     <>
       {isAdmin ? (
         <div style={{ marginBottom: 16 }}>
-          <Button type="primary" onClick={() => setCreateOpen(true)}>
+          <Button type="primary" onClick={openCreate}>
             新建场地
           </Button>
         </div>
@@ -151,61 +170,30 @@ const SiteManagementPage: React.FC = () => {
         pagination={false}
       />
 
-      <Modal
+      <SiteFormModal
         title="新建场地"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={() => {
-          createForm.submit();
-        }}
+        form={createForm}
         confirmLoading={createMutation.isPending}
-        destroyOnClose
-      >
-        <Form
-          form={createForm}
-          layout="vertical"
-          onFinish={(values) => {
-            createMutation.mutate({
-              site_name: values.site_name,
-              customer_id: values.customer_id ?? "",
-              country: values.country ?? "",
-              region: values.region ?? "",
-            });
-          }}
-        >
-          <SiteFormFields />
-        </Form>
-      </Modal>
+        onCancel={() => setCreateOpen(false)}
+        onOk={(values) => createMutation.mutate(toSiteRequest(values))}
+      />
 
-      <Modal
+      <SiteFormModal
         title={`编辑场地 - ${editingSite?.site_name ?? ""}`}
         open={editingSite != null}
-        onCancel={() => setEditingSite(null)}
-        onOk={() => {
-          editForm.submit();
-        }}
+        form={editForm}
         confirmLoading={updateMutation.isPending}
-        destroyOnClose
-      >
-        <Form
-          form={editForm}
-          layout="vertical"
-          onFinish={(values) => {
-            if (!editingSite) {
-              return;
-            }
+        onCancel={() => setEditingSite(null)}
+        onOk={(values) => {
+          if (editingSite) {
             updateMutation.mutate({
               id: editingSite.id,
-              site_name: values.site_name,
-              customer_id: values.customer_id ?? "",
-              country: values.country ?? "",
-              region: values.region ?? "",
+              ...toSiteRequest(values),
             });
-          }}
-        >
-          <SiteFormFields />
-        </Form>
-      </Modal>
+          }
+        }}
+      />
     </>
   );
 };

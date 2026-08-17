@@ -1,9 +1,10 @@
 import React from "react";
-import { Button, Empty, Popconfirm, Table, message } from "antd";
+import { Button, Empty, Popconfirm, Table } from "antd";
 import type { TableColumnsType, TableProps } from "antd";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
 import { deleteWorkstation } from "../api/workstationApi";
+import { useApiMutation } from "../hooks/useApiMutation";
+import { orDash } from "../utils/format";
 import type { WorkstationInfo } from "../types/workstation";
 
 interface WorkstationTableProps {
@@ -20,25 +21,16 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   canWrite = false,
 }) => {
   const columns: TableColumnsType<WorkstationInfo> = [
-    {
-      title: "名称",
-      dataIndex: "name",
-      key: "name",
-    },
+    { title: "名称", dataIndex: "name", key: "name" },
     ...(showSiteAndVip
       ? [
           {
             title: "场地名称",
             dataIndex: "site_name",
             key: "site_name",
-            render: (siteName: string | undefined) => siteName || "-",
+            render: orDash,
           },
-          {
-            title: "VIP",
-            dataIndex: "vip",
-            key: "vip",
-            render: (vip: string | undefined) => vip || "-",
-          },
+          { title: "VIP", dataIndex: "vip", key: "vip", render: orDash },
         ]
       : []),
     ...(canWrite
@@ -56,7 +48,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "描述",
       dataIndex: "description",
       key: "description",
-      render: (description: string | undefined) => description || "-",
+      render: orDash,
     },
   ];
 
@@ -82,19 +74,12 @@ const DeleteWorkstationButton = ({
 }: {
   workstation: WorkstationInfo;
 }) => {
-  const queryClient = useQueryClient();
-
-  const deleteMutation = useMutation({
+  const deleteMutation = useApiMutation({
     mutationFn: deleteWorkstation,
-    onSuccess: (response) => {
-      message.success(response?.message || "删除工位成功");
-    },
-    onError: (error) => {
-      // 409「工位下有容器，不允许删除」等后端消息原样透出
-      message.error("删除工位失败: " + error.message);
-    },
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.workstations }),
+    successMessage: (response) => response.message || "删除工位成功",
+    // 409「工位下有容器，不允许删除」等后端消息原样透出
+    errorPrefix: "删除工位失败",
+    invalidateKeys: queryKeys.workstations,
   });
 
   return (

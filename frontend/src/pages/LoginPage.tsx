@@ -1,12 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
 import { Alert, Button, Card, Form, Input, Typography } from "antd";
 import { useAuth } from "../context/AuthContext";
 
 const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const [form] = Form.useForm();
-  const [error, setError] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (values: {
     username: string;

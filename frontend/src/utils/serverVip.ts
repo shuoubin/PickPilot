@@ -86,10 +86,6 @@ export function getMasterVipConfigs(server: ServerInfo): VipConfig[] {
   );
 }
 
-export function serverHasMasterVipConfig(server: ServerInfo): boolean {
-  return getMasterVipConfigs(server).length > 0;
-}
-
 function isVipConfigRuntimeApplied(
   config: VipConfig,
   server: ServerInfo,
@@ -115,18 +111,6 @@ export function isVipConfigPendingApply(server: ServerInfo): boolean {
   }
   const runtimeSet = buildRuntimeVipSet(server);
   return masterConfigs.some((config) => !runtimeSet.has(config.virtual_ip!));
-}
-
-/** VIP 应用后运行时状态已与配置一致 */
-export function isVipApplyConverged(server: ServerInfo): boolean {
-  const configs = getActiveVipConfigs(server);
-  if (configs.length === 0) {
-    return getServerRuntimeVips(server).length === 0;
-  }
-  if (!serverHasMasterVipConfig(server)) {
-    return true;
-  }
-  return !isVipConfigPendingApply(server);
 }
 
 function sortVipDisplayItems(

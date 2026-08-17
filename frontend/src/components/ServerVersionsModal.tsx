@@ -1,8 +1,10 @@
-import { Alert, Button, Modal, Space, Table, Tag, message } from "antd";
+import { useMemo } from "react";
+import { Alert, Button, Modal, Space, Table, Tag } from "antd";
 import type { TableColumnsType } from "antd";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
 import { getServerVersions, pullServerVersion } from "../api/serverApi";
+import { useApiMutation } from "../hooks/useApiMutation";
 import type { NecessiVersion } from "../types/server";
 import { compareDotVersions } from "../utils/compareDotVersions";
 
@@ -28,23 +30,22 @@ export default function ServerVersionsModal({
     enabled: open && serverId != null,
   });
 
-  const pullMutation = useMutation({
+  const pullMutation = useApiMutation({
     mutationFn: ({ version }: { version: string }) =>
       pullServerVersion({ id: serverId ?? "", version }),
-    onSuccess: () => {
-      message.success("镜像拉取成功");
-      void refetch();
-    },
-    onError: (err: Error) => message.error(err.message),
+    successMessage: "镜像拉取成功",
+    onSuccess: () => void refetch(),
   });
 
-  const versions = data?.versions ?? [];
-  const byNewest = (a: NecessiVersion, b: NecessiVersion) =>
-    compareDotVersions(b.version, a.version);
-  const localVersions = versions.filter((item) => item.is_local).sort(byNewest);
-  const remoteVersions = versions
-    .filter((item) => !item.is_local)
-    .sort(byNewest);
+  const { localVersions, remoteVersions } = useMemo(() => {
+    const byNewest = (a: NecessiVersion, b: NecessiVersion) =>
+      compareDotVersions(b.version, a.version);
+    const versions = data?.versions ?? [];
+    return {
+      localVersions: versions.filter((item) => item.is_local).sort(byNewest),
+      remoteVersions: versions.filter((item) => !item.is_local).sort(byNewest),
+    };
+  }, [data]);
 
   const columns: TableColumnsType<NecessiVersion> = [
     { title: "版本", dataIndex: "version", key: "version" },

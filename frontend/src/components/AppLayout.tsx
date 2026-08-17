@@ -1,20 +1,12 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   CloudServerOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import {
-  Button,
-  Layout,
-  Menu,
-  Space,
-  Tag,
-  theme,
-  Typography,
-  type MenuProps,
-} from "antd";
+import { Button, Layout, Menu, Space, Tag, theme, Typography } from "antd";
 import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
 import ServerManagementPage from "../pages/ServerManagementPage";
@@ -23,7 +15,38 @@ import UserManagementPage from "../pages/UserManagementPage";
 
 const { Header, Sider, Content, Footer } = Layout;
 
-const AppLayout: React.FC = () => {
+interface MenuPage {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  page: ReactNode;
+  adminOnly?: boolean;
+}
+
+// 菜单与页面的单一声明：菜单渲染 key/icon/label，内容区渲染 page
+const MENU_PAGES: MenuPage[] = [
+  {
+    key: "servers",
+    icon: <CloudServerOutlined />,
+    label: "服务器管理",
+    page: <ServerManagementPage />,
+  },
+  {
+    key: "sites",
+    icon: <EnvironmentOutlined />,
+    label: "场地管理",
+    page: <SiteManagementPage />,
+  },
+  {
+    key: "users",
+    icon: <UserOutlined />,
+    label: "用户管理",
+    page: <UserManagementPage />,
+    adminOnly: true,
+  },
+];
+
+const AppLayout = () => {
   const { user, isAdmin, logout } = useAuth();
   const [current, setCurrent] = useState("sites");
   const [collapsed, setCollapsed] = useState(false);
@@ -31,34 +54,21 @@ const AppLayout: React.FC = () => {
     token: { colorBgContainer, borderRadiusLG },
   } = theme.useToken();
 
-  const menuItems = useMemo(() => {
-    const items: MenuProps["items"] = [
-      {
-        key: "servers",
-        icon: <CloudServerOutlined />,
-        label: "服务器管理",
-      },
-      {
-        key: "sites",
-        icon: <EnvironmentOutlined />,
-        label: "场地管理",
-      },
-    ];
-    if (isAdmin) {
-      items.push({
-        key: "users",
-        icon: <UserOutlined />,
-        label: "用户管理",
-      });
-    }
-    return items;
-  }, [isAdmin]);
+  const visiblePages = useMemo(
+    () => MENU_PAGES.filter((item) => !item.adminOnly || isAdmin),
+    [isAdmin],
+  );
 
-  const onClick: MenuProps["onClick"] = (e) => {
-    setCurrent(e.key);
-  };
+  const menuItems = visiblePages.map(({ key, icon, label }) => ({
+    key,
+    icon,
+    label,
+  }));
 
-  const siderStyle: React.CSSProperties = {
+  const currentPage = visiblePages.find((item) => item.key === current)
+    ?.page ?? <SiteManagementPage />;
+
+  const siderStyle: CSSProperties = {
     overflow: "auto",
     height: "100vh",
     position: "sticky",
@@ -79,7 +89,7 @@ const AppLayout: React.FC = () => {
         onCollapse={(value) => setCollapsed(value)}
       >
         <Menu
-          onClick={onClick}
+          onClick={({ key }) => setCurrent(key)}
           theme="dark"
           mode="inline"
           selectedKeys={[current]}
@@ -118,13 +128,7 @@ const AppLayout: React.FC = () => {
             borderRadius: borderRadiusLG,
           }}
         >
-          {current === "users" && isAdmin ? (
-            <UserManagementPage />
-          ) : current === "servers" ? (
-            <ServerManagementPage />
-          ) : (
-            <SiteManagementPage />
-          )}
+          {currentPage}
         </Content>
         <Footer style={{ textAlign: "center" }}>
           Greenseer © 2025-2026 Created by Shanghai Yincheng Team

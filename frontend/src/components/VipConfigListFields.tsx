@@ -14,6 +14,8 @@ interface VipConfigListFieldsProps {
   currentServer: ServerInfo | null;
 }
 
+const FULL_WIDTH = { width: "100%" };
+
 export default function VipConfigListFields({
   currentServer,
 }: VipConfigListFieldsProps) {
@@ -88,7 +90,7 @@ export default function VipConfigListFields({
                 label="前缀长度"
                 initialValue={24}
               >
-                <InputNumber min={1} max={32} style={{ width: "100%" }} />
+                <InputNumber min={1} max={32} style={FULL_WIDTH} />
               </Form.Item>
               <Form.Item
                 {...restField}
@@ -104,14 +106,14 @@ export default function VipConfigListFields({
                 label="VRID"
                 tooltip="VRRP组ID（1-255），同一二层网络内每条VIP需唯一"
               >
-                <InputNumber min={1} max={255} style={{ width: "100%" }} />
+                <InputNumber min={1} max={255} style={FULL_WIDTH} />
               </Form.Item>
               <Form.Item
                 {...restField}
                 name={[name, "priority"]}
                 label="优先级"
               >
-                <InputNumber min={1} max={255} style={{ width: "100%" }} />
+                <InputNumber min={1} max={255} style={FULL_WIDTH} />
               </Form.Item>
               <Form.Item
                 {...restField}

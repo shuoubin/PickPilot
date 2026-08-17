@@ -12,12 +12,11 @@ import type {
 } from "../types/user";
 import { getJson, postJson } from "./client";
 
-export const login = async (request: LoginRequest): Promise<LoginResponse> => {
-  return postJson<LoginResponse>("/api/auth/login", request, {
+export const login = (request: LoginRequest): Promise<LoginResponse> =>
+  postJson<LoginResponse>("/api/auth/login", request, {
     fallbackMessage: "登录失败",
     notFoundMessage: "登录接口不存在，请确认后端已更新并重启",
   });
-};
 
 export const getCurrentUser = (): Promise<GetCurrentUserResponse> =>
   getJson("/api/auth/me", { fallbackMessage: "获取当前用户失败" });

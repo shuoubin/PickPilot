@@ -15,9 +15,9 @@ import {
   Upload,
   message,
 } from "antd";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
 import { createWorkstation } from "../api/workstationApi";
+import { useApiMutation } from "../hooks/useApiMutation";
 import { useSiteOptions } from "../hooks/useSiteOptions";
 import SiteSelect from "./SiteSelect";
 import type { ServerInfo } from "../types/server";
@@ -51,10 +51,14 @@ const WORKSTATION_NUMBER_OPTIONS = [1, 2, 3, 4].map((n) => ({
   label: String(n),
 }));
 
+const BOTTOM_SCAN_OPTIONS = [
+  { value: "HEAD", label: "前端 (HEAD)" },
+  { value: "TAIL", label: "末端 (TAIL)" },
+];
+
 const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
   server,
 }) => {
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<NewWorkstationFormValues>();
 
@@ -70,12 +74,20 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     [heldWorkstationVips],
   );
 
-  const workstationName = Form.useWatch("name", form);
-  const siteId = Form.useWatch("site_id", form);
-  const productionCode = Form.useWatch("production_code", form);
-  const workstationNumber = Form.useWatch("workstation_number", form);
-  const bottomScanPos = Form.useWatch("bottom_scan_pos", form);
-  const mongoDbUrl = Form.useWatch("mongo_db_url", form);
+  // 单次订阅整个表单（字段值为空时未填，按 Partial 对待）
+  const formValues: Partial<NewWorkstationFormValues> =
+    (Form.useWatch([], form) as
+      | Partial<NewWorkstationFormValues>
+      | undefined) ?? {};
+
+  const {
+    name: workstationName,
+    site_id: siteId,
+    production_code: productionCode,
+    workstation_number: workstationNumber,
+    bottom_scan_pos: bottomScanPos,
+    mongo_db_url: mongoDbUrl,
+  } = formValues;
 
   const disabledReason = useMemo(() => {
     if (server.status !== ServerStatus.ONLINE) {
@@ -86,8 +98,6 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     }
     return undefined;
   }, [server.status, heldWorkstationVips.length]);
-
-  const isButtonDisabled = disabledReason !== undefined;
 
   const selectedSiteName = useMemo(() => {
     const match = sites.find((site) => site.id === siteId);
@@ -126,18 +136,14 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     mongoDbUrl,
   ]);
 
-  const mutation = useMutation({
+  const mutation = useApiMutation({
     mutationFn: createWorkstation,
+    successMessage: "创建工位成功",
+    invalidateKeys: queryKeys.workstations,
     onSuccess: () => {
-      message.success("创建工位成功");
       form.resetFields();
       setOpen(false);
     },
-    onError: (error) => {
-      message.error(error.message);
-    },
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: queryKeys.workstations }),
   });
 
   const showDrawer = () => {
@@ -151,10 +157,6 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     setOpen(true);
   };
 
-  const onClose = () => {
-    setOpen(false);
-  };
-
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
@@ -162,56 +164,45 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
         message.error("请选择场地");
         return;
       }
-      const req = buildCreateWorkstationRequest({
-        name: values.name,
-        site_id: values.site_id,
-        site_name: selectedSiteName,
-        server_name: server.name,
-        production_code: values.production_code,
-        workstation_number: values.workstation_number,
-        bottom_scan_pos: values.bottom_scan_pos,
-        mongo_db_url: values.mongo_db_url,
-        description: values.description,
-        config_json: values.config_json,
-      });
-      mutation.mutate(req);
-    } catch (error) {
-      console.error("验证失败" + error);
+      mutation.mutate(
+        buildCreateWorkstationRequest({
+          name: values.name,
+          site_id: values.site_id,
+          site_name: selectedSiteName,
+          server_name: server.name,
+          production_code: values.production_code,
+          workstation_number: values.workstation_number,
+          bottom_scan_pos: values.bottom_scan_pos,
+          mongo_db_url: values.mongo_db_url,
+          description: values.description,
+          config_json: values.config_json,
+        }),
+      );
+    } catch {
+      // 校验失败时 antd 已在表单内联展示错误
     }
   };
-
-  const handleFileUpload = (info: { file: File }) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result as string;
-      form.setFieldsValue({ config_json: content });
-    };
-    reader.readAsText(info.file);
-    return false;
-  };
-
-  const addButton = (
-    <Button
-      type="link"
-      size="small"
-      onClick={showDrawer}
-      icon={<PlusOutlined />}
-      loading={mutation.isPending}
-      disabled={isButtonDisabled}
-    >
-      添加工位
-    </Button>
-  );
 
   return (
     <>
       <Tooltip title={disabledReason}>
-        <span>{addButton}</span>
+        <span>
+          <Button
+            type="link"
+            size="small"
+            onClick={showDrawer}
+            icon={<PlusOutlined />}
+            loading={mutation.isPending}
+            disabled={disabledReason !== undefined}
+          >
+            添加工位
+          </Button>
+        </span>
       </Tooltip>
       <Drawer
         title={`为 ${server.name} 添加工位`}
         size="large"
-        onClose={onClose}
+        onClose={() => setOpen(false)}
         open={open}
         styles={{
           body: {
@@ -288,12 +279,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
                 label="底扫位置"
                 rules={[{ required: true, message: "请选择底扫位置" }]}
               >
-                <Select
-                  options={[
-                    { value: "HEAD", label: "前端 (HEAD)" },
-                    { value: "TAIL", label: "末端 (TAIL)" },
-                  ]}
-                />
+                <Select options={BOTTOM_SCAN_OPTIONS} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -362,7 +348,16 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
             />
           </Form.Item>
           <Upload
-            beforeUpload={(file) => handleFileUpload({ file })}
+            beforeUpload={(file) => {
+              const reader = new FileReader();
+              reader.onload = (e) => {
+                form.setFieldsValue({
+                  config_json: e.target?.result as string,
+                });
+              };
+              reader.readAsText(file);
+              return false;
+            }}
             showUploadList={false}
           >
             <Button icon={<UploadOutlined />}>上传JSON文件</Button>

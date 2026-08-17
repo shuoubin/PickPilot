@@ -1,3 +1,8 @@
+/** 表格单元格统一兜底：空值显示 "-" */
+export function orDash(value?: string): string {
+  return value || "-";
+}
+
 export function formatBytes(bytes?: number): string {
   const value = Number(bytes ?? 0);
   if (!Number.isFinite(value) || value <= 0) {

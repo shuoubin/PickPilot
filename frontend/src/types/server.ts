@@ -7,17 +7,28 @@ export const ServerStatus = {
 
 export type ServerStatus = (typeof ServerStatus)[keyof typeof ServerStatus];
 
-export function ConvertToServerStatus(num: number): string {
-  switch (num) {
-    case ServerStatus.ONLINE:
-      return "online";
-    case ServerStatus.OFFLINE:
-      return "offline";
-    case ServerStatus.SLEEPING:
-      return "sleeping";
-    default:
-      return "unspecified";
-  }
+const STATUS_LABELS: Record<ServerStatus, string> = {
+  [ServerStatus.UNSPECIFIED]: "unspecified",
+  [ServerStatus.ONLINE]: "online",
+  [ServerStatus.OFFLINE]: "offline",
+  [ServerStatus.SLEEPING]: "sleeping",
+};
+
+export function serverStatusLabel(status: number): string {
+  return STATUS_LABELS[status as ServerStatus] ?? "unspecified";
+}
+
+const STATUS_BADGES: Record<ServerStatus, "success" | "warning" | "error"> = {
+  [ServerStatus.UNSPECIFIED]: "error",
+  [ServerStatus.ONLINE]: "success",
+  [ServerStatus.OFFLINE]: "error",
+  [ServerStatus.SLEEPING]: "warning",
+};
+
+export function serverStatusBadge(
+  status: ServerStatus,
+): "success" | "warning" | "error" {
+  return STATUS_BADGES[status] ?? "error";
 }
 
 export const VipRole = {
@@ -89,6 +100,9 @@ export interface LiveServerState {
   diskTotalBytes?: number;
   diskUsedBytes?: number;
 }
+
+/** 表格行数据：HTTP 静态字段与 MQTT 实时字段合并后的视图 */
+export type LiveServer = ServerInfo & LiveServerState;
 
 export interface NecessiVersion {
   version: string;

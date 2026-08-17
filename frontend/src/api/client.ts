@@ -99,3 +99,13 @@ export function postJson<T>(
     options,
   );
 }
+
+/** POST 且后端成功可能无响应体（如删除接口），空响应归一化为 {} */
+export async function postJsonOrEmpty<T>(
+  path: string,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  return ((await postJson<T>(path, body, { emptyBodyOk: true, ...options })) ??
+    {}) as T;
+}
