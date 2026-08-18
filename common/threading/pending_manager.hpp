@@ -1,9 +1,9 @@
 #pragma once
 
-#include <atomic>
 #include <cstdint>
 #include <future>
 #include <mutex>
+#include <random>
 #include <unordered_map>
 #include <utility>
 
@@ -90,11 +90,20 @@ class PendingManager {
   };
   CancelGuard MakeCancelGuard(uint64_t msg_id) { return {msg_id, this}; }
 
-  uint64_t NextId() { return next_id_.fetch_add(1); }
+  // 随机 64 位ID：不可预测，且重启/多实例后不会与历史ID重复；
+  // 跳过 0（protobuf 默认值，表示未设置）及仍在等待中的ID
+  uint64_t NextId() {
+    const std::lock_guard lock(lock_);
+    uint64_t id = 0;
+    do {
+      id = random_engine_();
+    } while (id == 0 || pending_.count(id) != 0);
+    return id;
+  }
 
  private:
   std::mutex lock_{};
-  std::atomic<uint64_t> next_id_{1};
+  std::mt19937_64 random_engine_{std::random_device{}()};
   std::unordered_map<uint64_t, std::promise<TWaitFor>> pending_{};
 };
 }  // namespace greenseer
