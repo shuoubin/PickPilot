@@ -68,7 +68,7 @@ while read -r line; do
 
 	for img_type in COLOR DEPTH; do
 		# 留空回传所有工位; 支持逗号分隔多个工位
-		if [[ ${img_type} == "DEPTH" && -n ${RARE_DEPTH_WS_NAME} && ",${RARE_DEPTH_WS_NAME}," != *",${WS_NAME},"* ]]; then
+		if [[ -n ${RARE_DEPTH_WS_NAME} && ",${RARE_DEPTH_WS_NAME}," != *",${WS_NAME},"* ]]; then
 			FILTER_SKIPPED=$((FILTER_SKIPPED + 1))
 			continue
 		fi
