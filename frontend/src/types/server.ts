@@ -1,3 +1,5 @@
+import type { ContainerInfo } from "./container";
+
 export const ServerStatus = {
   UNSPECIFIED: 0,
   ONLINE: 1,
@@ -89,7 +91,7 @@ export interface DeleteServerResponse {
   message?: string;
 }
 
-// MQTT report/status|cpu|memory|disk 解析后的实时状态
+// MQTT report/status|cpu|memory|disk|containers 解析后的实时状态
 export interface LiveServerState {
   status?: ServerStatus;
   agentVersion?: string;
@@ -99,6 +101,7 @@ export interface LiveServerState {
   memoryUsedBytes?: number;
   diskTotalBytes?: number;
   diskUsedBytes?: number;
+  containers?: ContainerInfo[];
 }
 
 /** 表格行数据：HTTP 静态字段与 MQTT 实时字段合并后的视图 */

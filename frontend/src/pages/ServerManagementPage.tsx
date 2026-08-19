@@ -72,6 +72,17 @@ const ServerManagementPage: React.FC = () => {
     );
   }, [data, workstationsQuery.data, liveSnapshot]);
 
+  // 容器状态按服务器上报，但工位可能因 VIP 漂移分组到其他服务器：
+  // 汇总所有服务器的容器列表，工位表格按容器名精确匹配
+  const allContainers = useMemo(
+    () =>
+      (data?.servers ?? []).flatMap(
+        (server) =>
+          mergeLiveServer(server, liveSnapshot.states).containers ?? [],
+      ),
+    [data, liveSnapshot],
+  );
+
   const settingsMutation = useApiMutation({
     mutationFn: updateServerSettings,
     successMessage: (response) => response.message || "设置已保存并应用",
@@ -247,6 +258,7 @@ const ServerManagementPage: React.FC = () => {
           expandedRowRender: (record) => (
             <WorkstationTable
               workstations={record.workstations}
+              containers={allContainers}
               size="small"
               canWrite={isAdmin}
             />
@@ -259,6 +271,7 @@ const ServerManagementPage: React.FC = () => {
           <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
           <WorkstationTable
             workstations={orphans}
+            containers={allContainers}
             size="small"
             showSiteAndVip
             canWrite={isAdmin}

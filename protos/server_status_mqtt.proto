@@ -2,17 +2,21 @@ syntax = "proto3";
 
 package greenseer;
 
+import 'container_status_mqtt.proto';
 import 'server_util.proto';
 
 /*
 Agent 发布 (QoS 0, retain=true, payload = protobuf ServerReport oneof)：
-  /greenseer/v1/<site_id>/server/<server_id>/report/status  ->
-ServerReport{server_info} /greenseer/v1/<site_id>/server/<server_id>/report/cpu
--> ServerReport{cpu_report}
-  /greenseer/v1/<site_id>/server/<server_id>/report/memory  ->
+  /greenseer/v1/<site_id>/server/<server_id>/report/status     ->
+ServerReport{server_info}
+  /greenseer/v1/<site_id>/server/<server_id>/report/cpu        ->
+ServerReport{cpu_report}
+  /greenseer/v1/<site_id>/server/<server_id>/report/memory     ->
 ServerReport{memory_report}
-  /greenseer/v1/<site_id>/server/<server_id>/report/disk    ->
+  /greenseer/v1/<site_id>/server/<server_id>/report/disk       ->
 ServerReport{disk_report}
+  /greenseer/v1/<site_id>/server/<server_id>/report/containers ->
+ServerReport{containers_report}
 
 Agent Last Will (Will Topic = .../report/status, QoS 0, retain=true)：
   ServerReport{server_info: {ip: <agent_ip>, status: OFFLINE}}
@@ -56,5 +60,6 @@ message ServerReport {
     ServerCPUReport cpu_report = 2;
     ServerMemoryReport memory_report = 3;
     ServerDiskReport disk_report = 4;
+    ContainerStatusReport containers_report = 5;
   }
 }

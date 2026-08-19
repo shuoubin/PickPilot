@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "agent_config.hpp"
+#include "docker/container_util.hpp"
 #include "mqtt/mqtt_util.hpp"
 #include "mqtt/topic_util.hpp"
 #include "server_mqtt.pb.h"
@@ -314,6 +315,18 @@ void MqttPublisher::PublishDiskReport(uint64_t total_bytes,
   report->set_total_bytes(total_bytes);
   report->set_used_bytes(used_bytes);
   Publish(ReportTopic("disk"), envelope);
+}
+
+void MqttPublisher::PublishContainerStatusReport(
+    const std::vector<greenseer::NecessiContainer> &containers) {
+  ServerReport envelope;
+  auto *container_report = envelope.mutable_containers_report();
+  for (const auto &[name, status] : containers) {
+    auto *info = container_report->add_containers();
+    info->set_name(name);
+    info->set_status(static_cast<int32_t>(status));
+  }
+  Publish(ReportTopic("containers"), envelope);
 }
 
 void MqttPublisher::SetCommandHandler(

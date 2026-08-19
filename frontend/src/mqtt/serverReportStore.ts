@@ -6,7 +6,7 @@ import type { LiveServer, LiveServerState, ServerInfo } from "../types/server";
 // 每次上报生成新的 snapshot，组件通过 useSyncExternalStore 订阅，
 // 再用 mergeLiveServer 把实时数据覆盖到服务器列表行上。
 const TOPIC_PATTERN =
-  /^\/greenseer\/v1\/[^/]+\/server\/([^/]+)\/report\/(?:status|cpu|memory|disk)$/;
+  /^\/greenseer\/v1\/[^/]+\/server\/([^/]+)\/report\/(?:status|cpu|memory|disk|containers)$/;
 
 type Listener = () => void;
 
@@ -104,6 +104,15 @@ export function applyMessage(topic: string, payload: Uint8Array): void {
     if (used != null) {
       state.diskUsedBytes = used;
     }
+  } else if (report.containersReport) {
+    // 容器状态列表整体替换（retained 上报即该服务器当前全量 necessi 容器）
+    state.containers = (report.containersReport.containers ?? []).flatMap(
+      (container) =>
+        typeof container.name === "string" &&
+        typeof container.status === "number"
+          ? [{ name: container.name, status: container.status }]
+          : [],
+    );
   }
   liveStates.set(serverId, state);
   notify();

@@ -1,0 +1,45 @@
+// 容器状态取值与 agent 侧 docker_client.hpp 的 ContainerState 一致
+// （proto 不在容器上报中重复定义枚举，按 int32 透传）：
+//   0 CREATED / 1 RESTARTING / 2 RUNNING / 3 REMOVING /
+//   4 PAUSED / 5 EXITED / 6 DEAD / 7 UNSPECIFIED
+export const ContainerStatus = {
+  CREATED: 0,
+  RESTARTING: 1,
+  RUNNING: 2,
+  REMOVING: 3,
+  PAUSED: 4,
+  EXITED: 5,
+  DEAD: 6,
+  UNSPECIFIED: 7,
+} as const;
+
+export type ContainerStatus =
+  (typeof ContainerStatus)[keyof typeof ContainerStatus];
+
+const STATUS_LABELS: Record<ContainerStatus, string> = {
+  [ContainerStatus.CREATED]: "created",
+  [ContainerStatus.RESTARTING]: "restarting",
+  [ContainerStatus.RUNNING]: "running",
+  [ContainerStatus.REMOVING]: "removing",
+  [ContainerStatus.PAUSED]: "paused",
+  [ContainerStatus.EXITED]: "exited",
+  [ContainerStatus.DEAD]: "dead",
+  [ContainerStatus.UNSPECIFIED]: "unspecified",
+};
+
+export function containerStatusLabel(status: number): string {
+  return STATUS_LABELS[status as ContainerStatus] ?? "unspecified";
+}
+
+/** UNSPECIFIED 视为无容器（与旧 gRPC 分支 hasContainer 语义一致） */
+export function hasContainer(
+  container?: ContainerInfo | null,
+): container is ContainerInfo {
+  return container != null && container.status !== ContainerStatus.UNSPECIFIED;
+}
+
+/** MQTT report/containers 上报的单个容器条目 */
+export interface ContainerInfo {
+  name: string;
+  status: number;
+}

@@ -1,14 +1,26 @@
 import React from "react";
-import { Button, Empty, Popconfirm, Table } from "antd";
+import { Badge, Button, Empty, Popconfirm, Table } from "antd";
 import type { TableColumnsType, TableProps } from "antd";
 import { queryKeys } from "../api/queryKeys";
 import { deleteWorkstation } from "../api/workstationApi";
 import { useApiMutation } from "../hooks/useApiMutation";
-import { orDash } from "../utils/format";
+import {
+  ContainerStatus,
+  containerStatusLabel,
+  hasContainer,
+} from "../types/container";
+import type { ContainerInfo } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
+import { orDash } from "../utils/format";
+import {
+  extractVersionFromContainerName,
+  findContainerForWorkstation,
+} from "../utils/necessiContainerName";
 
 interface WorkstationTableProps {
   workstations: WorkstationInfo[];
+  /** MQTT report/containers 上报的容器列表；未提供时容器列显示 "-" */
+  containers?: ContainerInfo[];
   size?: TableProps<WorkstationInfo>["size"];
   showSiteAndVip?: boolean;
   canWrite?: boolean;
@@ -16,6 +28,7 @@ interface WorkstationTableProps {
 
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
   workstations,
+  containers,
   size,
   showSiteAndVip = false,
   canWrite = false,
@@ -33,6 +46,34 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
           { title: "VIP", dataIndex: "vip", key: "vip", render: orDash },
         ]
       : []),
+    {
+      title: "镜像版本",
+      key: "image_version",
+      render: (_, record) => {
+        const container = findContainerForWorkstation(containers, record.name);
+        return container
+          ? extractVersionFromContainerName(container.name) || "-"
+          : "-";
+      },
+    },
+    {
+      title: "状态",
+      key: "container_status",
+      render: (_, record) => {
+        const container = findContainerForWorkstation(containers, record.name);
+        if (!hasContainer(container)) {
+          return "-";
+        }
+        return (
+          <Badge
+            status={
+              container.status === ContainerStatus.RUNNING ? "success" : "error"
+            }
+            text={containerStatusLabel(container.status)}
+          />
+        );
+      },
+    },
     ...(canWrite
       ? [
           {

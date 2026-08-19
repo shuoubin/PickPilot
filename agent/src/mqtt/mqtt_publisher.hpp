@@ -2,6 +2,8 @@
 
 #include <mqtt/async_client.h>
 
+#include <docker/container_util.hpp>
+
 #include "agent_config.hpp"
 
 namespace greenseer {
@@ -26,6 +28,8 @@ class MqttPublisher {
   void PublishCpuReport(double usage);
   void PublishMemoryReport(uint64_t total_bytes, uint64_t used_bytes);
   void PublishDiskReport(uint64_t total_bytes, uint64_t used_bytes);
+  void PublishContainerStatusReport(
+      const std::vector<greenseer::NecessiContainer> &containers);
 
   // 对账命令订阅集：期望集 = server_id 请求主题 ∪ 每个活跃 VIP 的请求主题，
   // 与当前订阅 diff 后增量订阅/退订。单一线程（status_timer）调用。

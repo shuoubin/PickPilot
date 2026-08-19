@@ -25,6 +25,7 @@
 #include "bsoncxx/builder/basic/document.hpp"
 #include "bsoncxx/builder/basic/kvp.hpp"
 #include "command/command_handler.hpp"
+#include "docker/container_util.hpp"
 #include "mongocxx/instance-fwd.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "mongocxx/uri-fwd.hpp"
@@ -41,6 +42,8 @@ ABSL_FLAG(int, status_report_interval_seconds, 15,
           "Status report interval (s)");
 ABSL_FLAG(int, resource_report_interval_seconds, 3,
           "Resource report interval (s)");
+ABSL_FLAG(int, containers_status_report_interval_seconds, 5,
+          "Containers status report interval (s)");
 ABSL_FLAG(std::string, agent_ip, "",
           "Agent node IP (must match a server_info record)");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
@@ -211,6 +214,18 @@ int main(int argc, char **argv) {
       std::chrono::seconds(
           absl::GetFlag(FLAGS_status_report_interval_seconds)));
 
+  greenseer::TimerThread containers_status_timer(
+      [&] {
+        // 枚举失败时跳过发布：retain 会覆盖上次真实状态，空列表会造成
+        // 「没有容器」的假象
+        if (const auto necessi_containers = greenseer::ListNecessiContainers(
+                config.necessi_container_prefix)) {
+          publisher.PublishContainerStatusReport(*necessi_containers);
+        }
+      },
+      std::chrono::seconds(
+          absl::GetFlag(FLAGS_containers_status_report_interval_seconds)));
+
   greenseer::TimerThread resource_timer(
       [&] {
         const auto disk = greenseer::SystemUsageCollector::CollectDiskUsage();
@@ -227,6 +242,7 @@ int main(int argc, char **argv) {
   // 立即各上报一次，不等第一个周期
   status_timer.Wake();
   resource_timer.Wake();
+  containers_status_timer.Wake();
 
   // 命令处理（声明在 timers 之后，析构时先停命令线程再停 timers）
   greenseer::CommandHandler command_handler(config, &publisher, &status_timer,

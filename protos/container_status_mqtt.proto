@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package greenseer;
+
+/*
+Agent 发布 (QoS 0, retain=true)：
+  /greenseer/v1/<site_id>/server/<server_id>/report/containers ->
+ServerReport{containers_report}
+
+前端订阅：
+  admin: /greenseer/v1/+/server/+/report/+
+  site : /greenseer/v1/<site_id>/server/+/report/+
+*/
+
+// 容器状态 从grpc分支迁移
+// status 复用 agent 侧 docker 的 ContainerState 枚举(docker_client.hpp)，
+// 不在 proto 重复定义，按 int32 透传：
+//   0 CREATED / 1 RESTARTING / 2 RUNNING / 3 REMOVING /
+//   4 PAUSED / 5 EXITED / 6 DEAD / 7 UNSPECIFIED
+message WorkstationContainerInfo {
+  string name = 1;
+  int32 status = 3;
+}
+
+message ContainerStatusReport {
+  repeated WorkstationContainerInfo containers = 1;
+}
