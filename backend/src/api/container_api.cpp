@@ -1,6 +1,20 @@
 #include "container_api.hpp"
 
+#include <crow/app.h>
+#include <crow/common.h>
+#include <crow/http_request.h>
+
+#include <chrono>
+#include <string>
+#include <utility>
+
 #include "api/site_access.hpp"
+#include "auth/auth_context.hpp"
+#include "container_http.pb.h"
+#include "container_mqtt.pb.h"
+#include "http/proto_json.hpp"
+#include "mqtt/mqtt_client.hpp"
+#include "server_mqtt.pb.h"
 
 namespace greenseer {
 

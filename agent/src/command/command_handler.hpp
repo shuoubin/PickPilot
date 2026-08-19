@@ -12,7 +12,7 @@ namespace greenseer {
 // 主题：server_id 命令回 server_id 响应主题，VIP 命令回 VIP 响应主题。
 class CommandHandler {
  public:
-  CommandHandler(const AgentConfig &config, MqttPublisher *publisher,
+  CommandHandler(AgentConfig config, MqttPublisher *publisher,
                  TimerThread *status_timer, mongocxx::pool &db_pool);
   ~CommandHandler();
 
@@ -30,9 +30,9 @@ class CommandHandler {
              const std::string &response_topic, ServerMqttResponse &response);
 
   void HandleListNecessiVersion(const ServerMqttRequest &request,
-                                ServerMqttResponse &response);
+                                ServerMqttResponse &response) const;
   void HandlePullNecessiVersion(const ServerMqttRequest &request,
-                                ServerMqttResponse &response);
+                                ServerMqttResponse &response) const;
   void HandleUpdateVipConfig(const ServerMqttRequest &request,
                              ServerMqttResponse &response);
   void HandleServerSleep(const ServerMqttRequest &request,
@@ -40,15 +40,15 @@ class CommandHandler {
   void HandleServerWake(const ServerMqttRequest &request,
                         ServerMqttResponse &response);
   void HandleCreateContainer(const ServerMqttRequest &request,
-                             ServerMqttResponse &response);
+                             ServerMqttResponse &response) const;
   void HandleStartContainer(const ServerMqttRequest &request,
-                            ServerMqttResponse &response);
+                            ServerMqttResponse &response) const;
   void HandleStopContainer(const ServerMqttRequest &request,
-                           ServerMqttResponse &response);
+                           ServerMqttResponse &response) const;
   void HandleRestartContainer(const ServerMqttRequest &request,
-                              ServerMqttResponse &response);
+                              ServerMqttResponse &response) const;
   void HandleRemoveContainer(const ServerMqttRequest &request,
-                             ServerMqttResponse &response);
+                             ServerMqttResponse &response) const;
   void HandleCreateWorkstation(const ServerMqttRequest &request,
                                ServerMqttResponse &response);
   void HandleDeleteWorkstation(const ServerMqttRequest &request,

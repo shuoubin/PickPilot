@@ -1,6 +1,15 @@
 #include "server.hpp"
 
+#include <absl/flags/declare.h>
+#include <absl/flags/flag.h>
+#include <absl/log/log.h>
+
+#include <cstdint>
+#include <string>
+
 #include "auth/auth_helper.hpp"
+#include "mongocxx/uri-fwd.hpp"
+#include "user_http.pb.h"
 
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_password);

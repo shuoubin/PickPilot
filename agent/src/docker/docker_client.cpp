@@ -1,5 +1,20 @@
 #include "docker_client.hpp"
 
+#include <absl/log/log.h>
+#include <crow/common.h>
+#include <crow/json.h>
+#include <curl/curl.h>
+#include <curl/easy.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
 #include "name_util.hpp"
 
 namespace greenseer {
@@ -87,13 +102,13 @@ std::string UrlFormat(const std::string &url, const UrlParams &url_params) {
   return result;
 }
 
-constexpr char kDockerContainerStateCreated[] = "created";
-constexpr char kDockerContainerStateRestarting[] = "restarting";
-constexpr char kDockerContainerStateRunning[] = "running";
-constexpr char kDockerContainerStateRemoving[] = "removing";
-constexpr char kDockerContainerStatePaused[] = "paused";
-constexpr char kDockerContainerStateExited[] = "exited";
-constexpr char kDockerContainerStateDead[] = "dead";
+constexpr std::string_view kDockerContainerStateCreated = "created";
+constexpr std::string_view kDockerContainerStateRestarting = "restarting";
+constexpr std::string_view kDockerContainerStateRunning = "running";
+constexpr std::string_view kDockerContainerStateRemoving = "removing";
+constexpr std::string_view kDockerContainerStatePaused = "paused";
+constexpr std::string_view kDockerContainerStateExited = "exited";
+constexpr std::string_view kDockerContainerStateDead = "dead";
 
 ContainerState ConvertStringToContainerState(const std::string &status) {
   if (status == kDockerContainerStateCreated) {
@@ -303,6 +318,8 @@ void DockerClient::RestartContainer(const std::string &name,
   }
 }
 
+// 参数语义与 docker API 一致（name/config_json），调用点均按名称传参
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void DockerClient::CreateContainer(const std::string &name,
                                    const std::string &config_json,
                                    CreateContainerResult &result) {
@@ -360,6 +377,8 @@ void DockerClient::ListImage(const std::string &prefix_filter,
   }
 }
 
+// 参数顺序固定为 image/tag/auth_base64，与 docker pull 语义一致
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void DockerClient::CreateImage(const std::string &image, const std::string &tag,
                                const std::string &auth_base64,
                                CreateImageResult &result) {

@@ -1,6 +1,19 @@
 #include "site_dao.hpp"
 
+#include <absl/log/log.h>
+
+#include <cstdint>
+#include <exception>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/document/view_or_value.hpp"
+#include "bsoncxx/oid-fwd.hpp"
+#include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
+#include "site_http.pb.h"
 #include "time/timestamp.hpp"
 
 using bsoncxx::builder::basic::kvp;

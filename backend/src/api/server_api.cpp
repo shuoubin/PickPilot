@@ -1,7 +1,30 @@
 #include "server_api.hpp"
 
+#include <crow/app.h>
+#include <crow/common.h>
+#include <crow/http_request.h>
+#include <crow/utility.h>
+
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "auth/auth_context.hpp"
+#include "auth/auth_helper.hpp"
+#include "db/server_dao.hpp"
+#include "db/site_dao.hpp"
+#include "http/proto_json.hpp"
+#include "http/registry_client.hpp"
 #include "http/vip_validation.hpp"
+#include "mqtt/mqtt_client.hpp"
 #include "mqtt/result_code.hpp"
+#include "server_http.pb.h"
+#include "server_mqtt.pb.h"
+#include "server_status_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
 
@@ -24,14 +47,14 @@ struct ResolvedServer {
   std::string message;
 };
 
-ResolvedServer ResolveServer(ServerDao &dao, const std::string &id) {
+ResolvedServer ResolveServer(ServerDao &dao, const std::string &server_id) {
   ResolvedServer result;
-  if (id.empty()) {
+  if (server_id.empty()) {
     result.message = "字段id不能为空";
     result.status = crow::status::BAD_REQUEST;
     return result;
   }
-  if (!dao.GetById(id, result.info)) {
+  if (!dao.GetById(server_id, result.info)) {
     result.message = "服务器不存在";
     result.status = crow::status::NOT_FOUND;
     return result;
@@ -123,7 +146,7 @@ crow::status ServerApi::ListServerVersionsHandler(
   std::string remote_message;
   bool remote_failed = false;
   std::vector<std::string> remote_versions;
-  if (!registry_client_.ListRemoteVersions(remote_versions)) {
+  if (!RegistryClient::ListRemoteVersions(remote_versions)) {
     remote_failed = true;
     remote_message = "获取远程镜像列表失败";
   }
@@ -191,7 +214,7 @@ crow::status ServerApi::PullServerVersionHandler(
     return resolved.status;
   }
 
-  const std::string auth_json = registry_client_.MakeDockerAuthJson();
+  const std::string auth_json = RegistryClient::MakeDockerAuthJson();
   const std::string auth_base64 =
       crow::utility::base64encode(auth_json, auth_json.size());
   ServerMqttRequest mqtt_request;
@@ -278,7 +301,8 @@ crow::status ServerApi::UpdateServerSettingsHandler(
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->update_vip_config();
-  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(
+          static_cast<int32_t>(result.status_code()))) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -309,7 +333,8 @@ crow::status ServerApi::ServerSleepHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_sleep();
-  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(
+          static_cast<int32_t>(result.status_code()))) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }
@@ -340,7 +365,8 @@ crow::status ServerApi::ServerWakeHandler(const AuthContext & /*auth*/,
     return crow::status::INTERNAL_SERVER_ERROR;
   }
   const auto &result = reply->server_wake();
-  if (!net::mqtt::IsCommandResultAcceptable(result.status_code())) {
+  if (!net::mqtt::IsCommandResultAcceptable(
+          static_cast<int32_t>(result.status_code()))) {
     res.set_message(result.message());
     return crow::status::INTERNAL_SERVER_ERROR;
   }

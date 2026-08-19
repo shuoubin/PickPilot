@@ -1,7 +1,22 @@
 #include "user_dao.hpp"
 
+#include <absl/log/log.h>
+
+#include <cstdint>
+#include <exception>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/document/view-fwd.hpp"
+#include "bsoncxx/oid-fwd.hpp"
+#include "db/site_dao.hpp"
+#include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
 #include "time/timestamp.hpp"
+#include "user_http.pb.h"
 
 using bsoncxx::builder::basic::kvp;
 using bsoncxx::builder::basic::make_document;

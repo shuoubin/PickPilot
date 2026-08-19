@@ -1,10 +1,25 @@
 #include "workstation_dao.hpp"
 
-#include <bsoncxx/builder/basic/array.hpp>
-#include <bsoncxx/oid.hpp>
-#include <mongocxx/options/bulk_write.hpp>
+#include <absl/log/log.h>
 
+#include <bsoncxx/builder/basic/array.hpp>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "bsoncxx/builder/basic/array-fwd.hpp"
+#include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/builder/basic/document.hpp"
+#include "bsoncxx/oid-fwd.hpp"
+#include "bsoncxx/types-fwd.hpp"
+#include "mongocxx/model/update_one-fwd.hpp"
+#include "mongocxx/model/write-fwd.hpp"
+#include "mongocxx/options/bulk_write-fwd.hpp"
+#include "mongocxx/pool-fwd.hpp"
 #include "time/timestamp.hpp"
+#include "workstation_mqtt.pb.h"
 
 using bsoncxx::builder::basic::array;
 using bsoncxx::builder::basic::document;

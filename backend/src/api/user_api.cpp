@@ -1,5 +1,18 @@
 #include "user_api.hpp"
 
+#include <crow/app.h>
+#include <crow/common.h>
+#include <crow/http_request.h>
+
+#include <optional>
+#include <utility>
+
+#include "auth/auth_context.hpp"
+#include "auth/auth_helper.hpp"
+#include "db/user_dao.hpp"
+#include "http/proto_json.hpp"
+#include "user_http.pb.h"
+
 namespace greenseer {
 
 namespace {

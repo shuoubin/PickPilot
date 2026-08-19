@@ -1,3 +1,20 @@
+#include <absl/base/log_severity.h>
+#include <absl/flags/flag.h>
+#include <absl/flags/parse.h>
+#include <absl/log/globals.h>
+#include <absl/log/initialize.h>
+#include <absl/log/log.h>
+#include <stdlib.h>  // NOLINT(modernize-deprecated-headers)
+#include <time.h>    // NOLINT(modernize-deprecated-headers)
+
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <ctime>
+#include <memory>
+#include <string>
+
+#include "mongocxx/instance-fwd.hpp"
 #include "server.hpp"
 
 ABSL_FLAG(uint16_t, port, 8080, "HTTP server port");

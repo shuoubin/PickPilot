@@ -16,15 +16,17 @@ PROJECT_NAME="greenseer-dev-${USER_NAME}-${USER_ID}"
 if [[ -S /var/run/docker.sock ]]; then
 	DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
 else
-	DOCKER_GID=$(getent group docker 2>/dev/null | cut -d: -f3)
+	DOCKER_GID=$(getent group docker 2>/dev/null | cut -d: -f3 || true)
 fi
 DOCKER_GID=${DOCKER_GID:-999}
 
 # 创建 .env 文件（在 .devcontainer 目录下）
 ENV_FILE="${SCRIPT_DIR}/.env"
-echo "COMPOSE_PROJECT_NAME=${PROJECT_NAME}" >"${ENV_FILE}"
-echo "USER=${USER_NAME}" >>"${ENV_FILE}"
-echo "UID=${USER_ID}" >>"${ENV_FILE}"
-echo "DOCKER_GID=${DOCKER_GID}" >>"${ENV_FILE}"
+{
+	echo "COMPOSE_PROJECT_NAME=${PROJECT_NAME}"
+	echo "USER=${USER_NAME}"
+	echo "UID=${USER_ID}"
+	echo "DOCKER_GID=${DOCKER_GID}"
+} >"${ENV_FILE}"
 
 echo "Docker Compose project name set to: ${PROJECT_NAME}"

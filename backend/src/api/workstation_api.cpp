@@ -1,9 +1,23 @@
 #include "workstation_api.hpp"
 
+#include <crow/app.h>
+#include <crow/common.h>
+#include <crow/http_request.h>
+
+#include <chrono>
+#include <utility>
+
 #include "api/site_access.hpp"
+#include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
+#include "db/site_dao.hpp"
+#include "db/workstation_dao.hpp"
+#include "http/proto_json.hpp"
+#include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
+#include "workstation_http.pb.h"
+#include "workstation_mqtt.pb.h"
 
 namespace greenseer {
 

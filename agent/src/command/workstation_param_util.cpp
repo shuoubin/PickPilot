@@ -1,5 +1,22 @@
 #include "workstation_param_util.hpp"
 
+#include <absl/log/log.h>
+
+#include <exception>
+#include <fstream>
+#include <sstream>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "bsoncxx/array/view-fwd.hpp"
+#include "bsoncxx/document/value-fwd.hpp"
+#include "bsoncxx/document/view-fwd.hpp"
+#include "bsoncxx/json.hpp"
+#include "bsoncxx/types-fwd.hpp"
+#include "db/workstation_dao.hpp"
+#include "workstation_mqtt.pb.h"
+
 namespace greenseer {
 
 namespace {

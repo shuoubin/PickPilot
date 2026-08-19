@@ -1,9 +1,25 @@
 #include "mqtt_client.hpp"
 
+#include <absl/log/log.h>
+#include <absl/strings/str_format.h>
+#include <mqtt/async_client.h>
+#include <mqtt/connect_options.h>
+#include <mqtt/exception.h>
+#include <mqtt/message.h>
 #include <unistd.h>
+
+#include <chrono>
+#include <cstdint>
+#include <future>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
 
 #include "mqtt/mqtt_util.hpp"
 #include "mqtt/topic_util.hpp"
+#include "server_mqtt.pb.h"
 
 namespace greenseer {
 

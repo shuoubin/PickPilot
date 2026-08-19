@@ -10,8 +10,8 @@ namespace greenseer {
 class RegistryClient {
  public:
   // 从极狐仓库拉取远程版本列表；失败返回 false
-  bool ListRemoteVersions(std::vector<std::string> &versions);
-  std::string MakeDockerAuthJson();
+  static bool ListRemoteVersions(std::vector<std::string> &versions);
+  static std::string MakeDockerAuthJson();
 };
 
 }  // namespace greenseer

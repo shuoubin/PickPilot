@@ -1,5 +1,15 @@
 #include "site_api.hpp"
 
+#include <crow/app.h>
+#include <crow/common.h>
+#include <crow/http_request.h>
+
+#include "auth/auth_context.hpp"
+#include "auth/auth_helper.hpp"
+#include "db/site_dao.hpp"
+#include "http/proto_json.hpp"
+#include "site_http.pb.h"
+
 namespace greenseer {
 
 SiteApi::SiteApi(crow::SimpleApp &app, ProtoJsonResponder &responder,

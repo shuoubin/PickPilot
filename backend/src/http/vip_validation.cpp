@@ -1,5 +1,15 @@
 #include "vip_validation.hpp"
 
+#include <google/protobuf/repeated_ptr_field.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <string>
+#include <unordered_set>
+
+#include "server_util.pb.h"
+
 namespace greenseer {
 
 bool ValidateVipLastOctet(const std::string &virtual_ip, std::string &message) {

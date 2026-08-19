@@ -1,9 +1,30 @@
 #include "mqtt_publisher.hpp"
 
+#include <absl/log/log.h>
+#include <absl/strings/str_format.h>
+#include <google/protobuf/message.h>
+#include <mqtt/connect_options.h>
+#include <mqtt/exception.h>
+#include <mqtt/message.h>
+#include <mqtt/will_options.h>
 #include <unistd.h>
 
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "agent_config.hpp"
 #include "mqtt/mqtt_util.hpp"
 #include "mqtt/topic_util.hpp"
+#include "server_mqtt.pb.h"
+#include "server_status_mqtt.pb.h"
 #include "vip/vip_state.hpp"
 
 namespace greenseer {
@@ -97,7 +118,8 @@ bool MqttPublisher::Start() {
     LOG(ERROR) << "SerializeToString failed for will message";
     return false;
   }
-  mqtt::will_options will(ReportTopic("status"), offline_bytes, kQos0, kRetain);
+  const mqtt::will_options will(ReportTopic("status"), offline_bytes, kQos0,
+                                kRetain);
 
   mqtt::connect_options_builder builder;
   builder.clean_session(true).will(will).automatic_reconnect(
@@ -106,7 +128,7 @@ bool MqttPublisher::Start() {
 
   client_->set_connected_handler([this](const std::string & /*cause*/) {
     {
-      std::lock_guard lock(status_mutex_);
+      const std::lock_guard lock(status_mutex_);
       if (!last_status_.ip().empty()) {
         Publish(ReportTopic("status"), last_status_);
       }
@@ -115,7 +137,7 @@ bool MqttPublisher::Start() {
     // notify 可能已变更 VIP，不缓存），全量重订阅命令主题
     const auto active_vips = ReadActiveVipsFromStateDir(vip_state_dir_);
     try {
-      std::lock_guard lock(subscription_mutex_);
+      const std::lock_guard lock(subscription_mutex_);
       subscribed_topics_.clear();
       client_->subscribe(RequestTopic(), 1);
       subscribed_topics_.insert(RequestTopic());
@@ -138,7 +160,7 @@ bool MqttPublisher::Start() {
     } else {
       const auto target = net::mqtt::ServerRequestTopicTarget(topic);
       {
-        std::lock_guard lock(subscription_mutex_);
+        const std::lock_guard lock(subscription_mutex_);
         // 未订阅/已退订主题的在途消息（订阅对账竞态）直接丢弃
         if (!target || subscribed_topics_.count(topic) == 0) {
           LOG(WARNING) << "Dropping MQTT command from unknown/unsubscribed "
@@ -216,7 +238,7 @@ void MqttPublisher::SyncSubscriptions(
   std::vector<std::string> to_add;
   std::vector<std::string> to_remove;
   {
-    std::lock_guard lock(subscription_mutex_);
+    const std::lock_guard lock(subscription_mutex_);
     for (const auto &topic : expected) {
       if (subscribed_topics_.count(topic) == 0) {
         to_add.push_back(topic);
@@ -234,7 +256,7 @@ void MqttPublisher::SyncSubscriptions(
   for (const auto &topic : to_add) {
     try {
       client_->subscribe(topic, 1);
-      std::lock_guard lock(subscription_mutex_);
+      const std::lock_guard lock(subscription_mutex_);
       subscribed_topics_.insert(topic);
     } catch (const mqtt::exception &e) {
       LOG(ERROR) << "MQTT subscribe failed: " << topic << ": " << e.what();
@@ -243,7 +265,7 @@ void MqttPublisher::SyncSubscriptions(
   for (const auto &topic : to_remove) {
     try {
       client_->unsubscribe(topic);
-      std::lock_guard lock(subscription_mutex_);
+      const std::lock_guard lock(subscription_mutex_);
       subscribed_topics_.erase(topic);
     } catch (const mqtt::exception &e) {
       LOG(ERROR) << "MQTT unsubscribe failed: " << topic << ": " << e.what();
@@ -258,7 +280,7 @@ void MqttPublisher::SyncSubscriptions(
 
 void MqttPublisher::PublishStatusReport(const ServerStatusReport &report) {
   {
-    std::lock_guard lock(status_mutex_);
+    const std::lock_guard lock(status_mutex_);
     last_status_ = report;
   }
   ServerReport envelope;
@@ -272,6 +294,8 @@ void MqttPublisher::PublishCpuReport(double usage) {
   Publish(ReportTopic("cpu"), envelope);
 }
 
+// total/used 与 proto 字段一一对应，调用点传具名局部变量
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void MqttPublisher::PublishMemoryReport(uint64_t total_bytes,
                                         uint64_t used_bytes) {
   ServerReport envelope;
@@ -281,6 +305,8 @@ void MqttPublisher::PublishMemoryReport(uint64_t total_bytes,
   Publish(ReportTopic("memory"), envelope);
 }
 
+// total/used 与 proto 字段一一对应，调用点传具名局部变量
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void MqttPublisher::PublishDiskReport(uint64_t total_bytes,
                                       uint64_t used_bytes) {
   ServerReport envelope;

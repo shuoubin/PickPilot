@@ -1,5 +1,12 @@
 #include "keepalived_config.hpp"
 
+#include <absl/strings/str_format.h>
+#include <google/protobuf/repeated_ptr_field.h>
+
+#include <string>
+
+#include "server_util.pb.h"
+
 namespace greenseer {
 
 namespace {

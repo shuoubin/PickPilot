@@ -1,6 +1,26 @@
 #include "server_dao.hpp"
 
+#include <absl/log/log.h>
+#include <google/protobuf/repeated_ptr_field.h>
+
+#include <cstdint>
+#include <exception>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "bsoncxx/array/value-fwd.hpp"
+#include "bsoncxx/builder/basic/array-fwd.hpp"
+#include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/document/view-fwd.hpp"
+#include "bsoncxx/document/view_or_value.hpp"
+#include "bsoncxx/oid-fwd.hpp"
+#include "bsoncxx/types-fwd.hpp"
+#include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
+#include "server_http.pb.h"
+#include "server_util.pb.h"
 
 using bsoncxx::builder::basic::kvp;
 using bsoncxx::builder::basic::make_document;
@@ -260,6 +280,8 @@ bool ServerDao::UpdateServerVipConfig(
   }
 }
 
+// 参数顺序固定为 site_id/virtual_ip/exclude_server_id，调用点均具名传参
+// NOLINTBEGIN(bugprone-easily-swappable-parameters)
 bool ServerDao::FindMasterServerForVipInSite(
     std::string_view site_id, const std::string &virtual_ip,
     const std::string &exclude_server_id, ServerInfo &out) {
@@ -295,5 +317,6 @@ bool ServerDao::FindMasterServerForVipInSite(
     return false;
   }
 }
+// NOLINTEND(bugprone-easily-swappable-parameters)
 
 }  // namespace greenseer

@@ -1,6 +1,27 @@
 #include "auth_helper.hpp"
 
+#include <absl/flags/declare.h>
+#include <absl/flags/flag.h>
+#include <absl/log/log.h>
 #include <jwt-cpp/traits/kazuho-picojson/defaults.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "auth/auth_context.hpp"
+#include "picojson/picojson.h"
+#include "user_http.pb.h"
 
 ABSL_DECLARE_FLAG(std::string, jwt_secret);
 ABSL_DECLARE_FLAG(int, jwt_expiry_hours);

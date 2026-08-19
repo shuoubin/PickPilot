@@ -1,5 +1,22 @@
 #include "registry_client.hpp"
 
+#include <absl/flags/declare.h>
+#include <absl/flags/flag.h>
+#include <absl/log/log.h>
+#include <curl/curl.h>
+#include <curl/easy.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "bsoncxx/builder/basic/document.hpp"
+#include "bsoncxx/document/value-fwd.hpp"
+#include "bsoncxx/json.hpp"
 #include "validation/version_util.hpp"
 
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
@@ -29,6 +46,7 @@ size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
 
 }  // namespace
 
+// static：实现不依赖任何成员状态（flags 全局配置）
 bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
   UniquePtrCurl const curl{curl_easy_init(), curl_easy_cleanup};
   if (!curl) {
@@ -101,6 +119,7 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
   return true;
 }
 
+// static：实现不依赖任何成员状态（flags 全局配置）
 std::string RegistryClient::MakeDockerAuthJson() {
   using bsoncxx::builder::basic::kvp;
   const auto doc = bsoncxx::builder::basic::make_document(

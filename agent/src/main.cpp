@@ -1,5 +1,36 @@
+#include <absl/base/log_severity.h>
+#include <absl/flags/flag.h>
+#include <absl/flags/parse.h>
+#include <absl/log/globals.h>
+#include <absl/log/initialize.h>
+#include <absl/log/log.h>
+#include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <stdlib.h>  // NOLINT(modernize-deprecated-headers)
+#include <time.h>    // NOLINT(modernize-deprecated-headers)
+
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <ctime>
+#include <exception>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <utility>
+
+#include "agent_config.hpp"
+#include "bsoncxx/builder/basic/document.hpp"
+#include "bsoncxx/builder/basic/kvp.hpp"
 #include "command/command_handler.hpp"
+#include "mongocxx/instance-fwd.hpp"
+#include "mongocxx/pool-fwd.hpp"
+#include "mongocxx/uri-fwd.hpp"
 #include "mqtt/mqtt_publisher.hpp"
+#include "server_mqtt.pb.h"
+#include "server_status_mqtt.pb.h"
 #include "system/system_usage.hpp"
 #include "threading/timer_thread.hpp"
 #include "vip/vip_state.hpp"
@@ -83,12 +114,14 @@ std::optional<ServerIdentity> ResolveServerIdentity(
 }
 
 void BlockShutdownSignals() {
+  // sigset_t 在 glibc 中定义于内部头 bits/types/sigset_t.h（<signal.h> 已包含）
+  // NOLINTNEXTLINE(misc-include-cleaner)
   sigset_t blocked;
   sigemptyset(&blocked);
   sigaddset(&blocked, SIGINT);
   sigaddset(&blocked, SIGTERM);
   if (pthread_sigmask(SIG_BLOCK, &blocked, nullptr) != 0) {
-    PLOG(FATAL) << "pthread_sigmask failed";
+    LOG(FATAL) << "pthread_sigmask failed";
   }
 }
 

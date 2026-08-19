@@ -1,13 +1,24 @@
 #include "container_request_builder.hpp"
 
+#include <absl/log/log.h>
 #include <absl/strings/str_join.h>
+#include <crow/json.h>
+
+#include <cstdint>
+#include <exception>
+#include <string>
+#include <vector>
+
+#include "container_mqtt.pb.h"
 
 namespace greenseer {
 
 namespace {
 
 // MB → bytes；先提升为 int64 防止 int32 溢出
-int64_t MbToBytes(int32_t mb) { return static_cast<int64_t>(mb) * 1024 * 1024; }
+int64_t MbToBytes(int32_t memory_mb) {
+  return static_cast<int64_t>(memory_mb) * 1024 * 1024;
+}
 
 }  // namespace
 

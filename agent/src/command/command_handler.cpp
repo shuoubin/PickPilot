@@ -1,13 +1,40 @@
 #include "command_handler.hpp"
 
+#include <absl/log/log.h>
+#include <crow/common.h>
+#include <google/protobuf/repeated_ptr_field.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <mutex>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include "agent_config.hpp"
+#include "db/workstation_dao.hpp"
 #include "docker/container_request_builder.hpp"
 #include "docker/container_util.hpp"
+#include "docker/docker_client.hpp"
 #include "keepalived_config.hpp"
+#include "mongocxx/pool-fwd.hpp"
+#include "mqtt/mqtt_publisher.hpp"
 #include "mqtt/result_code.hpp"
 #include "necessi_container_name.hpp"
 #include "necessi_util.hpp"
+#include "server_mqtt.pb.h"
+#include "server_util.pb.h"
+#include "threading/timer_thread.hpp"
+#include "util.pb.h"
 #include "validation/version_util.hpp"
 #include "vip/vip_state.hpp"
+#include "workstation_mqtt.pb.h"
 #include "workstation_param_util.hpp"
 
 namespace greenseer {
@@ -97,11 +124,10 @@ bool ValidateContainerId(const std::string &container_id,
 
 }  // namespace
 
-CommandHandler::CommandHandler(const AgentConfig &config,
-                               MqttPublisher *publisher,
+CommandHandler::CommandHandler(AgentConfig config, MqttPublisher *publisher,
                                TimerThread *status_timer,
                                mongocxx::pool &db_pool)
-    : config_(config),
+    : config_(std::move(config)),
       publisher_(publisher),
       status_timer_(status_timer),
       workstation_dao_(db_pool) {
@@ -110,7 +136,7 @@ CommandHandler::CommandHandler(const AgentConfig &config,
 
 CommandHandler::~CommandHandler() {
   {
-    std::lock_guard lock(queue_mutex_);
+    const std::lock_guard lock(queue_mutex_);
     exit_ = true;
   }
   cv_.notify_all();
@@ -122,7 +148,7 @@ CommandHandler::~CommandHandler() {
 void CommandHandler::Enqueue(ServerMqttRequest request,
                              std::string response_topic) {
   {
-    std::lock_guard lock(queue_mutex_);
+    const std::lock_guard lock(queue_mutex_);
     if (exit_) {
       return;
     }
@@ -204,7 +230,7 @@ void CommandHandler::Handle(const CommandTask &task) {
 }
 
 void CommandHandler::HandleListNecessiVersion(
-    const ServerMqttRequest & /*request*/, ServerMqttResponse &response) {
+    const ServerMqttRequest & /*request*/, ServerMqttResponse &response) const {
   auto *result = response.mutable_list_necessi_version();
   ListImageResult list_result;
   DockerClient::GetInstance(config_.docker_host)
@@ -226,8 +252,8 @@ void CommandHandler::HandleListNecessiVersion(
   http_response->set_status_code(crow::status::OK);
 }
 
-void CommandHandler::HandlePullNecessiVersion(const ServerMqttRequest &request,
-                                              ServerMqttResponse &response) {
+void CommandHandler::HandlePullNecessiVersion(
+    const ServerMqttRequest &request, ServerMqttResponse &response) const {
   const auto &pull_request = request.pull_necessi_version();
   CreateImageResult create_result;
   DockerClient::GetInstance(config_.docker_host)
@@ -360,7 +386,7 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
 }
 
 void CommandHandler::HandleCreateContainer(const ServerMqttRequest &request,
-                                           ServerMqttResponse &response) {
+                                           ServerMqttResponse &response) const {
   auto *result = response.mutable_create_container_mqtt();
   auto *http_response = result->mutable_http_response();
   const auto &create_request = request.create_container_mqtt();
@@ -387,7 +413,7 @@ void CommandHandler::HandleCreateContainer(const ServerMqttRequest &request,
 }
 
 void CommandHandler::HandleStartContainer(const ServerMqttRequest &request,
-                                          ServerMqttResponse &response) {
+                                          ServerMqttResponse &response) const {
   auto *result = response.mutable_start_container_mqtt();
   const auto &container_request = request.start_container_mqtt();
   if (!ValidateContainerId(container_request.container_id(), result,
@@ -411,7 +437,7 @@ void CommandHandler::HandleStartContainer(const ServerMqttRequest &request,
 }
 
 void CommandHandler::HandleStopContainer(const ServerMqttRequest &request,
-                                         ServerMqttResponse &response) {
+                                         ServerMqttResponse &response) const {
   auto *result = response.mutable_stop_container_mqtt();
   const auto &container_request = request.stop_container_mqtt();
   if (!ValidateContainerId(container_request.container_id(), result,
@@ -434,8 +460,8 @@ void CommandHandler::HandleStopContainer(const ServerMqttRequest &request,
   }
 }
 
-void CommandHandler::HandleRestartContainer(const ServerMqttRequest &request,
-                                            ServerMqttResponse &response) {
+void CommandHandler::HandleRestartContainer(
+    const ServerMqttRequest &request, ServerMqttResponse &response) const {
   auto *result = response.mutable_restart_container_mqtt();
   const auto &container_request = request.restart_container_mqtt();
   if (!ValidateContainerId(container_request.container_id(), result,
@@ -458,7 +484,7 @@ void CommandHandler::HandleRestartContainer(const ServerMqttRequest &request,
 }
 
 void CommandHandler::HandleRemoveContainer(const ServerMqttRequest &request,
-                                           ServerMqttResponse &response) {
+                                           ServerMqttResponse &response) const {
   auto *result = response.mutable_remove_container_mqtt();
   const auto &container_request = request.remove_container_mqtt();
   if (!ValidateContainerId(container_request.container_id(), result,

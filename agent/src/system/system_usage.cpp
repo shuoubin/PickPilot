@@ -1,5 +1,16 @@
 #include "system_usage.hpp"
 
+#include <absl/log/log.h>
+#include <sys/statvfs.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <string>
+
 namespace greenseer {
 
 ByteUsageStats SystemUsageCollector::CollectDiskUsage(const char *path) {
@@ -78,8 +89,8 @@ double SystemUsageCollector::CollectCpuUsage() {
     uint64_t idle_ticks{};
     uint64_t total_ticks{};
     double usage{};
-    std::chrono::steady_clock::time_point last_sample_time{};
-    std::mutex lock{};
+    std::chrono::steady_clock::time_point last_sample_time;
+    std::mutex lock;
   };
 
   static PrevUsage prev{};

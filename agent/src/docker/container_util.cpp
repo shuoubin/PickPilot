@@ -1,5 +1,12 @@
 #include "container_util.hpp"
 
+#include <crow/common.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "docker/docker_client.hpp"
 #include "name_util.hpp"
 
 namespace greenseer {

@@ -1,6 +1,17 @@
 #include "workstation_dao.hpp"
 
+#include <absl/log/log.h>
+
+#include <exception>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/types-fwd.hpp"
+#include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
+#include "workstation_http.pb.h"
 
 using bsoncxx::builder::basic::kvp;
 using bsoncxx::builder::basic::make_document;
