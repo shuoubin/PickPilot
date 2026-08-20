@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import {
+  CloudSyncOutlined,
   DesktopOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
@@ -11,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
 import ServerManagementPage from "../pages/ServerManagementPage";
 import SiteManagementPage from "../pages/SiteManagementPage";
+import UpdateVersionPage from "../pages/UpdateVersionPage";
 import UserManagementPage from "../pages/UserManagementPage";
 
 const { Header, Sider, Content, Footer } = Layout;
@@ -24,12 +26,20 @@ interface MenuPage {
 }
 
 // 菜单与页面的单一声明：菜单渲染 key/icon/label，内容区渲染 page
+// （顺序/文案/图标对齐旧 develop 分支的菜单：服务器/更新记录/用户管理，
+//  场地管理为新分支新增保留）
 const MENU_PAGES: MenuPage[] = [
   {
     key: "servers",
     icon: <DesktopOutlined />,
     label: "服务器管理",
     page: <ServerManagementPage />,
+  },
+  {
+    key: "update-versions",
+    icon: <CloudSyncOutlined />,
+    label: "更新记录",
+    page: <UpdateVersionPage />,
   },
   {
     key: "sites",

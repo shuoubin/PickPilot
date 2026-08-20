@@ -58,6 +58,32 @@ message UpdateNecessiHttpResponse {
 }
 
 // ====================================================
+// 版本更新记录（云端 necessi.update_version 集合，deploy 成功后由后端写入）
+message UpdateVersionRecord {
+  string id = 1;
+  string workstation_id = 2;
+  string version = 3;
+  int64 update_time = 4;  // epoch 毫秒
+  string container_name = 5;
+  string image = 6;
+  string previous_version = 7;
+}
+
+message QueryUpdateVersionRequest {
+  int64 start_time = 1;
+  int64 end_time = 2;
+  string workstation_id = 3;
+  uint32 page_size = 4;
+  uint32 page_offset = 5;
+  string site_id = 6;
+}
+
+message QueryUpdateVersionResponse {
+  repeated UpdateVersionRecord records = 1;
+  uint64 total_count = 2;
+  string message = 501;  // http response msg or self-define-msg
+}
+// ====================================================
 // 工位列表（GET /api/workstations）：只读云端 necessi.workstation_info
 // （agent 写站点本地库 + agent-mongodb-sync 同步上云；本地软删除
 // tombstone deleted=true 同步后由后端过滤）

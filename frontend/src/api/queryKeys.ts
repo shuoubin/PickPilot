@@ -8,4 +8,5 @@ export const queryKeys = {
   workstations: ["workstations"] as const,
   serverVersions: (serverId: string | null) =>
     ["serverVersions", serverId] as const,
+  updateVersionData: ["updateVersionData"] as const,
 };

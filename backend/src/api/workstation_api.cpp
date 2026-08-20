@@ -1,19 +1,23 @@
 #include "workstation_api.hpp"
 
+#include <absl/log/log.h>
 #include <crow/app.h>
 #include <crow/common.h>
 #include <crow/http_request.h>
 
 #include <chrono>
+#include <cstdint>
 #include <utility>
 
 #include "api/site_access.hpp"
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
 #include "db/site_dao.hpp"
+#include "db/update_version_dao.hpp"
 #include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
+#include "necessi_util.hpp"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
@@ -27,17 +31,21 @@ namespace {
 constexpr std::chrono::milliseconds kWorkstationTimeout =
     std::chrono::seconds(60);
 
+constexpr uint32_t kMaxUpdateVersionPageSize = 100;
+
 }  // namespace
 
 WorkstationApi::WorkstationApi(crow::SimpleApp &app,
                                ProtoJsonResponder &responder,
                                WorkstationDao &workstation_dao,
-                               SiteDao &site_dao, MqttClient &mqtt_client)
+                               SiteDao &site_dao, MqttClient &mqtt_client,
+                               UpdateVersionDao &update_version_dao)
     : app_(app),
       responder_(responder),
       workstation_dao_(workstation_dao),
       site_dao_(site_dao),
-      mqtt_client_(mqtt_client) {}
+      mqtt_client_(mqtt_client),
+      update_version_dao_(update_version_dao) {}
 
 crow::status WorkstationApi::ListWorkstationHandler(
     const AuthContext &auth, ListWorkstationsHttpResponse &res) {
@@ -220,8 +228,55 @@ crow::status WorkstationApi::UpdateNecessiHandler(
     }
   }
 
+  const std::string container_name =
+      std::string("necessi_") + info.name + "_" + version;
+  const std::string image = std::string(kNecessiJihuPrefix) + ":" + version;
+  if (!update_version_dao_.Insert(req.workstation_id(), version, container_name,
+                                  image, result.previous_version())) {
+    LOG(ERROR) << "Image updated but failed to save update record: "
+               << req.workstation_id();
+    res.set_message("镜像已更新，但保存更新记录失败");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+
   res.set_container_id(result.container_id());
   res.set_message(result.http_response().message());
+  return crow::status::OK;
+}
+
+crow::status WorkstationApi::QueryUpdateVersionsHandler(
+    const AuthContext &auth, const QueryUpdateVersionRequest &req,
+    QueryUpdateVersionResponse &res) {
+  QueryUpdateVersionRequest scoped = req;
+  if (!auth.IsAdmin()) {
+    if (!req.workstation_id().empty()) {
+      WorkstationDao::WorkstationInfoDoc info;
+      if (!workstation_dao_.Get(req.workstation_id(), info) ||
+          !CanAccessSite(auth, info.site_id)) {
+        res.set_message("无权访问该工位");
+        return crow::status::FORBIDDEN;
+      }
+    } else if (auth.site_id.has_value() && !auth.site_id->empty()) {
+      scoped.set_site_id(*auth.site_id);
+    }
+  }
+
+  if (scoped.page_size() == 0 ||
+      scoped.page_size() > kMaxUpdateVersionPageSize) {
+    res.set_message("page_size 必须在 1~100 之间");
+    return crow::status::BAD_REQUEST;
+  }
+  if ((scoped.start_time() > 0) != (scoped.end_time() > 0)) {
+    res.set_message("start_time 与 end_time 必须成对出现");
+    return crow::status::BAD_REQUEST;
+  }
+  if (scoped.start_time() > 0 && scoped.start_time() > scoped.end_time()) {
+    res.set_message("start_time 不能晚于 end_time");
+    return crow::status::BAD_REQUEST;
+  }
+  if (!update_version_dao_.List(scoped, res)) {
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
   return crow::status::OK;
 }
 
@@ -269,6 +324,18 @@ void WorkstationApi::Register() {
                    const UpdateNecessiHttpRequest &request,
                    UpdateNecessiHttpResponse &response) {
               return UpdateNecessiHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/necessi/update-versions")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedPostHandler<QueryUpdateVersionRequest,
+                                        QueryUpdateVersionResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const QueryUpdateVersionRequest &request,
+                   QueryUpdateVersionResponse &response) {
+              return QueryUpdateVersionsHandler(auth, request, response);
             });
       });
 }

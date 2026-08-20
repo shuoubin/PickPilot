@@ -126,7 +126,7 @@ const UpdateNecessiModal: React.FC<UpdateNecessiModalProps> = ({
     },
     successMessage: (response) => response.message || "necessi更新成功",
     errorPrefix: "更新失败",
-    invalidateKeys: [queryKeys.workstations],
+    invalidateKeys: [queryKeys.updateVersionData, queryKeys.workstations],
     onSuccess: () => onClose(),
   });
 

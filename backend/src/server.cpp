@@ -25,12 +25,13 @@ Server::Server(const std::string &mongodb_uri, int port,
       user_dao_(db_pool_, site_dao_),
       server_dao_(db_pool_),
       workstation_dao_(db_pool_),
+      update_version_dao_(db_pool_),
       mqtt_client_(mqtt_broker_host, mqtt_broker_port),
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_),
       workstation_api_(*app_, responder_, workstation_dao_, site_dao_,
-                       mqtt_client_),
+                       mqtt_client_, update_version_dao_),
       container_api_(*app_, responder_, mqtt_client_) {
   app_->port(port);
 }

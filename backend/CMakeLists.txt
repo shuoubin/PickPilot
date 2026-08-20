@@ -10,6 +10,7 @@ add_executable(RobotManager
     src/db/user_dao.cpp
     src/db/server_dao.cpp
     src/db/workstation_dao.cpp
+    src/db/update_version_dao.cpp
     src/mqtt/mqtt_client.cpp
     src/auth/auth_helper.cpp
     src/http/registry_client.cpp
