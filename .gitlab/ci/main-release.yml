@@ -2,7 +2,7 @@ main-build:
   stage: build-and-check
   tags:
     - build
-  image: $CI_REGISTRY_IMAGE/base:dev
+  image: $CI_REGISTRY_IMAGE/base:dev-mqtt
   cache:
     - key:
         files:

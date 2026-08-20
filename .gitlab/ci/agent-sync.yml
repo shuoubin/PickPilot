@@ -2,7 +2,7 @@ agent-sync-build:
   stage: build-and-check
   tags:
     - build
-  image: $CI_REGISTRY_IMAGE/base:dev
+  image: $CI_REGISTRY_IMAGE/base:dev-mqtt
   variables:
     GIT_STRATEGY: clone
     GIT_DEPTH: 0
