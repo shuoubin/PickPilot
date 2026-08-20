@@ -54,6 +54,7 @@ bool IsVipRoutedCommand(ServerMqttRequest::PayloadCase payload_case) {
     case ServerMqttRequest::kRemoveContainerMqtt:
     case ServerMqttRequest::kCreateWorkstationMqtt:
     case ServerMqttRequest::kDeleteWorkstationMqtt:
+    case ServerMqttRequest::kUpdateNecessi:
       return true;
     default:
       return false;

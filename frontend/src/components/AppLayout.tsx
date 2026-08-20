@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import {
-  CloudServerOutlined,
+  DesktopOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
   UserOutlined,
@@ -27,7 +27,7 @@ interface MenuPage {
 const MENU_PAGES: MenuPage[] = [
   {
     key: "servers",
-    icon: <CloudServerOutlined />,
+    icon: <DesktopOutlined />,
     label: "服务器管理",
     page: <ServerManagementPage />,
   },
@@ -48,7 +48,7 @@ const MENU_PAGES: MenuPage[] = [
 
 const AppLayout = () => {
   const { user, isAdmin, logout } = useAuth();
-  const [current, setCurrent] = useState("sites");
+  const [current, setCurrent] = useState("servers");
   const [collapsed, setCollapsed] = useState(false);
   const {
     token: { colorBgContainer, borderRadiusLG },
@@ -66,7 +66,7 @@ const AppLayout = () => {
   }));
 
   const currentPage = visiblePages.find((item) => item.key === current)
-    ?.page ?? <SiteManagementPage />;
+    ?.page ?? <ServerManagementPage />;
 
   const siderStyle: CSSProperties = {
     overflow: "auto",

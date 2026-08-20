@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <exception>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "container_mqtt.pb.h"
@@ -67,20 +68,24 @@ std::string BuildCreateContainerConfig(
     body["HostConfig"]["CpusetCpus"] = absl::StrJoin(request.cpus(), ",");
   }
   if (!request.gpus().empty()) {
-    auto &device = body["HostConfig"]["DeviceRequests"][0];
-    device["Driver"] = "nvidia";
-    device["Capabilities"][0] = "gpu";
+    // 数组字段用整体赋值（链式 wvalue[index] 赋值会产出字符串而非数组）
+    crow::json::wvalue device_request;
+    device_request["Driver"] = "nvidia";
+    device_request["Capabilities"] =
+        std::vector<std::vector<std::string>>{{"gpu"}};
     if (request.gpus() == "all") {
-      device["Count"] = -1;
+      device_request["Count"] = -1;
     } else {
       try {
-        device["Count"] = std::stoi(request.gpus());
+        device_request["Count"] = std::stoi(request.gpus());
       } catch (const std::exception &) {
         LOG(WARNING) << "Invalid gpus value, fallback to all: "
                      << request.gpus();
-        device["Count"] = -1;
+        device_request["Count"] = -1;
       }
     }
+    body["HostConfig"]["DeviceRequests"] =
+        std::vector<crow::json::wvalue>{std::move(device_request)};
   }
   return body.dump();
 }

@@ -16,6 +16,7 @@
 #include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
+#include "validation/version_util.hpp"
 #include "workstation_http.pb.h"
 #include "workstation_mqtt.pb.h"
 
@@ -169,6 +170,61 @@ crow::status WorkstationApi::DeleteWorkstationHandler(
   }
 }
 
+crow::status WorkstationApi::UpdateNecessiHandler(
+    const AuthContext &auth, const UpdateNecessiHttpRequest &req,
+    UpdateNecessiHttpResponse &res) {
+  if (req.workstation_id().empty()) {
+    res.set_message("工位ID不能为空");
+    return crow::status::BAD_REQUEST;
+  }
+  const std::string version = req.version().empty() ? "latest" : req.version();
+  if (!IsStringMatchVersionPattern(version)) {
+    res.set_message("版本号格式无效");
+    return crow::status::BAD_REQUEST;
+  }
+
+  WorkstationDao::WorkstationInfoDoc info;
+  if (!workstation_dao_.Get(req.workstation_id(), info)) {
+    res.set_message("工位不存在");
+    return crow::status::NOT_FOUND;
+  }
+  if (!CanAccessSite(auth, info.site_id)) {
+    res.set_message("无权访问该场地");
+    return crow::status::FORBIDDEN;
+  }
+
+  ServerMqttRequest mqtt_request;
+  auto *update = mqtt_request.mutable_update_necessi();
+  update->set_workstation_id(req.workstation_id());
+  update->set_version(version);
+  auto reply = mqtt_client_.Request(info.site_id, info.vip, mqtt_request,
+                                    kWorkstationTimeout);
+  if (!reply) {
+    res.set_message("下发版本更新命令超时");
+    return crow::status::BAD_GATEWAY;
+  }
+  if (reply->payload_case() != ServerMqttResponse::kUpdateNecessi) {
+    res.set_message("agent响应异常");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  const auto &result = reply->update_necessi();
+  if (result.http_response().status_code() != crow::status::OK) {
+    res.set_message(result.http_response().message());
+    switch (result.http_response().status_code()) {
+      case crow::status::NOT_FOUND:
+        return crow::status::NOT_FOUND;
+      case crow::status::BAD_REQUEST:
+        return crow::status::BAD_REQUEST;
+      default:
+        return crow::status::BAD_GATEWAY;
+    }
+  }
+
+  res.set_container_id(result.container_id());
+  res.set_message(result.http_response().message());
+  return crow::status::OK;
+}
+
 void WorkstationApi::Register() {
   CROW_ROUTE((app_), "/api/workstations")
   ([this](const crow::request &req) {
@@ -201,6 +257,18 @@ void WorkstationApi::Register() {
                    const DeleteWorkstationHttpRequest &request,
                    DeleteWorkstationHttpResponse &response) {
               return DeleteWorkstationHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/necessi/deploy")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedPostHandler<UpdateNecessiHttpRequest,
+                                        UpdateNecessiHttpResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const UpdateNecessiHttpRequest &request,
+                   UpdateNecessiHttpResponse &response) {
+              return UpdateNecessiHandler(auth, request, response);
             });
       });
 }

@@ -9,10 +9,10 @@
 
 namespace greenseer {
 
-// /api/workstation* 路由注册：工位数据库操作在 agent 侧执行（agent
-// 写站点本地库， agent-mongodb-sync 同步上云），后端仅校验 + 按 VIP 主题
-// MQTT 命令转发（不做服务器定位，由 keepalived 实际持有该 VIP 的 agent
-// 执行；无人订阅时 60s 超时返回 502）
+// /api/workstation* 与 /api/necessi/* 路由注册：工位数据库操作在 agent 侧执行
+// （agent 写站点本地库，agent-mongodb-sync 同步上云），后端仅校验 + 按 VIP
+// 主题 MQTT 命令转发（不做服务器定位，由 keepalived 实际持有该 VIP 的
+// agent 执行；无人订阅时 60s 超时返回 502）
 class WorkstationApi {
  public:
   WorkstationApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
@@ -30,6 +30,9 @@ class WorkstationApi {
   crow::status DeleteWorkstationHandler(const AuthContext &auth,
                                         const DeleteWorkstationHttpRequest &req,
                                         DeleteWorkstationHttpResponse &res);
+  crow::status UpdateNecessiHandler(const AuthContext &auth,
+                                    const UpdateNecessiHttpRequest &req,
+                                    UpdateNecessiHttpResponse &res);
 
   crow::SimpleApp &app_;
   ProtoJsonResponder &responder_;

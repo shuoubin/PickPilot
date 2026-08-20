@@ -99,8 +99,8 @@ bool WorkstationDao::Create(const CreateWorkstationMqttRequest &request,
   }
 }
 
-bool WorkstationDao::GetName(const std::string &workstation_id,
-                             std::string &name) {
+bool WorkstationDao::Get(const std::string &workstation_id, std::string &name,
+                         std::vector<std::string> &envs) {
   try {
     auto client = pool_.acquire();
     auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
@@ -110,19 +110,37 @@ bool WorkstationDao::GetName(const std::string &workstation_id,
     if (!doc) {
       return false;
     }
-    auto iter = doc->view().find(kKeyWorkstationName);
-    if (iter == doc->view().end()) {
-      iter = doc->view().find(kKeyWorkstationNameOld);
+    const auto view = doc->view();
+    auto iter = view.find(kKeyWorkstationName);
+    if (iter == view.end()) {
+      iter = view.find(kKeyWorkstationNameOld);
     }
-    if (iter == doc->view().end() || iter->type() != bsoncxx::type::k_string) {
+    if (iter == view.end() || iter->type() != bsoncxx::type::k_string) {
       return false;
     }
     name = std::string(iter->get_string().value);
+
+    envs.clear();
+    auto envs_iter = view.find(kKeyWorkstationEnvs);
+    if (envs_iter != view.end() &&
+        envs_iter->type() == bsoncxx::type::k_array) {
+      for (const auto &env : envs_iter->get_array().value) {
+        if (env.type() == bsoncxx::type::k_string) {
+          envs.emplace_back(env.get_string().value);
+        }
+      }
+    }
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "GetWorkstationName failed: " << e.what();
+    LOG(ERROR) << "GetWorkstation failed: " << e.what();
     return false;
   }
+}
+
+bool WorkstationDao::GetName(const std::string &workstation_id,
+                             std::string &name) {
+  std::vector<std::string> envs;
+  return Get(workstation_id, name, envs);
 }
 
 bool WorkstationDao::Delete(const std::string &workstation_id) {

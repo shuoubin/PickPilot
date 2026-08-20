@@ -17,8 +17,8 @@ ResponseTopic: /greenseer/v1/<site_id>/server/<server_id>/response
 VipRequestTopic: /greenseer/v1/<site_id>/server/<vip>/request
 VipResponseTopic: /greenseer/v1/<site_id>/server/<vip>/response
   （<vip> 承载工位/容器命令：create/delete_workstation_mqtt、
-  create/start/stop/restart/remove_container_mqtt；由 keepalived 实际持有
-  该 VIP（MASTER）的 agent 订阅执行）
+  create/start/stop/restart/remove_container_mqtt、update_necessi；
+  由 keepalived 实际持有该 VIP（MASTER）的 agent 订阅执行）
 
 Qos: 1
 Retain: false  (防止 agent 重连后重放上一条命令)
@@ -79,6 +79,7 @@ message ServerMqttRequest {
 
     CreateWorkstationMqttRequest create_workstation_mqtt = 61;
     DeleteWorkstationMqttRequest delete_workstation_mqtt = 62;
+    UpdateNecessiMqttRequest update_necessi = 63;
   }
 }
 
@@ -101,5 +102,6 @@ message ServerMqttResponse {
 
     CreateWorkstationMqttResponse create_workstation_mqtt = 61;
     DefaultResponse delete_workstation_mqtt = 62;
+    UpdateNecessiMqttResponse update_necessi = 63;
   }
 }

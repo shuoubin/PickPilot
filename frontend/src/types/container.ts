@@ -43,3 +43,15 @@ export interface ContainerInfo {
   name: string;
   status: number;
 }
+
+/** start/stop/restart/remove 容器命令请求（backend 按 site_id+vip 经 MQTT
+ * 下发到持有该 VIP 的 agent；容器标识用容器名） */
+export interface DefaultContainerRequest {
+  container_id: string;
+  site_id: string;
+  vip: string;
+}
+
+export interface DefaultContainerResponse {
+  message?: string;
+}

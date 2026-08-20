@@ -1,6 +1,22 @@
-import React from "react";
-import { Badge, Button, Empty, Popconfirm, Table } from "antd";
+import React, { useState } from "react";
+import {
+  Badge,
+  Button,
+  Collapse,
+  Empty,
+  message,
+  Popconfirm,
+  Space,
+  Table,
+  Tooltip,
+} from "antd";
 import type { TableColumnsType, TableProps } from "antd";
+import {
+  removeContainer,
+  restartContainer,
+  startContainer,
+  stopContainer,
+} from "../api/containerApi";
 import { queryKeys } from "../api/queryKeys";
 import { deleteWorkstation } from "../api/workstationApi";
 import { useApiMutation } from "../hooks/useApiMutation";
@@ -9,18 +25,24 @@ import {
   containerStatusLabel,
   hasContainer,
 } from "../types/container";
-import type { ContainerInfo } from "../types/container";
+import type {
+  ContainerInfo,
+  DefaultContainerRequest,
+} from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
 import { orDash } from "../utils/format";
 import {
   extractVersionFromContainerName,
   findContainerForWorkstation,
 } from "../utils/necessiContainerName";
+import UpdateNecessiModal from "./UpdateNecessiModal";
 
 interface WorkstationTableProps {
   workstations: WorkstationInfo[];
   /** MQTT report/containers 上报的容器列表；未提供时容器列显示 "-" */
   containers?: ContainerInfo[];
+  /** 工位所在服务器 id：提供时显示「更新 necessi 服务」入口（版本列表按服务器查询） */
+  serverId?: string;
   size?: TableProps<WorkstationInfo>["size"];
   showSiteAndVip?: boolean;
   canWrite?: boolean;
@@ -29,6 +51,7 @@ interface WorkstationTableProps {
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
   workstations,
   containers,
+  serverId,
   size,
   showSiteAndVip = false,
   canWrite = false,
@@ -79,9 +102,19 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
           {
             title: "操作",
             key: "action",
-            render: (_: unknown, record: WorkstationInfo) => (
-              <DeleteWorkstationButton workstation={record} />
-            ),
+            render: (_: unknown, record: WorkstationInfo) => {
+              const container = findContainerForWorkstation(
+                containers,
+                record.name,
+              );
+              return (
+                <WorkstationRowActions
+                  workstation={record}
+                  container={container}
+                  serverId={serverId}
+                />
+              );
+            },
           },
         ]
       : []),
@@ -107,6 +140,182 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       size={size}
       pagination={false}
     />
+  );
+};
+
+const UpdateNecessiButton = ({
+  workstation,
+  serverId,
+  container,
+  disabled,
+}: {
+  workstation: WorkstationInfo;
+  serverId: string;
+  container?: ContainerInfo;
+  /** 容器运行中或容器操作进行中时置灰（与旧 develop 分支行为一致） */
+  disabled?: boolean;
+}) => {
+  const [open, setOpen] = useState(false);
+  const isContainerRunning =
+    hasContainer(container) && container.status === ContainerStatus.RUNNING;
+  return (
+    <>
+      <Tooltip
+        title={
+          isContainerRunning ? "容器正在运行，请先停止后再更新" : undefined
+        }
+      >
+        {/* Tooltip 对 disabled 按钮不生效，需包裹一层 span */}
+        <span>
+          <Button
+            type="link"
+            onClick={() => {
+              if (isContainerRunning) {
+                message.warning("容器正在运行，请先停止后再更新");
+                return;
+              }
+              setOpen(true);
+            }}
+            disabled={disabled}
+          >
+            更新
+          </Button>
+        </span>
+      </Tooltip>
+      <UpdateNecessiModal
+        open={open}
+        onClose={() => setOpen(false)}
+        workstation={workstation}
+        serverId={serverId}
+        container={container}
+      />
+    </>
+  );
+};
+
+// 行内操作组（样式与行为对齐旧 develop 分支 WorkstationActionButtons）：
+// 容器按钮组（启动 primary / 停止·重启 link）+ 更新（link，运行中置灰）+
+// 「危险操作」折叠区（删除容器、删除工位）。
+// 容器命令按 VIP 主题路由，孤儿工位（无 serverId）不显示容器操作入口
+const WorkstationRowActions = ({
+  workstation,
+  container,
+  serverId,
+}: {
+  workstation: WorkstationInfo;
+  container?: ContainerInfo;
+  serverId?: string;
+}) => {
+  const startMutation = useApiMutation({
+    mutationFn: startContainer,
+    successMessage: "启动容器成功",
+    errorPrefix: "启动容器失败",
+  });
+  const stopMutation = useApiMutation({
+    mutationFn: stopContainer,
+    successMessage: "停止容器成功",
+    errorPrefix: "停止容器失败",
+  });
+  const restartMutation = useApiMutation({
+    mutationFn: restartContainer,
+    successMessage: "重启容器成功",
+    errorPrefix: "重启容器失败",
+  });
+  const removeMutation = useApiMutation({
+    mutationFn: removeContainer,
+    successMessage: "删除容器成功",
+    errorPrefix: "删除容器失败",
+  });
+
+  const canOperateContainer = serverId != null && hasContainer(container);
+  const isContainerRunning =
+    canOperateContainer && container.status === ContainerStatus.RUNNING;
+  const containerPending =
+    startMutation.isPending ||
+    stopMutation.isPending ||
+    restartMutation.isPending ||
+    removeMutation.isPending;
+
+  const request: DefaultContainerRequest = {
+    container_id: container?.name ?? "",
+    site_id: workstation.site_id,
+    vip: workstation.vip,
+  };
+
+  return (
+    <Space>
+      {canOperateContainer ? (
+        <>
+          <Button
+            type="primary"
+            loading={containerPending}
+            onClick={() => startMutation.mutate(request)}
+          >
+            启动
+          </Button>
+          <Popconfirm
+            title="停止确认"
+            description="即将停止容器，请再次确认现场已停线，是否继续？"
+            okText="是"
+            cancelText="否"
+            onConfirm={() => stopMutation.mutate(request)}
+          >
+            <Button type="link" loading={containerPending}>
+              停止
+            </Button>
+          </Popconfirm>
+          <Popconfirm
+            title="重启确认"
+            description="即将重启容器，请再次确认现场已停线，是否继续？"
+            okText="是"
+            cancelText="否"
+            onConfirm={() => restartMutation.mutate(request)}
+          >
+            <Button type="link" loading={containerPending}>
+              重启
+            </Button>
+          </Popconfirm>
+        </>
+      ) : null}
+      {serverId ? (
+        <UpdateNecessiButton
+          workstation={workstation}
+          serverId={serverId}
+          container={container}
+          disabled={containerPending || isContainerRunning}
+        />
+      ) : null}
+      <Collapse
+        ghost
+        bordered={false}
+        size="small"
+        defaultActiveKey={[]}
+        items={[
+          {
+            key: "danger",
+            label: "危险操作",
+            children: (
+              <Space direction="vertical" size="small">
+                {canOperateContainer ? (
+                  <Popconfirm
+                    title="删除确认"
+                    description="确定要删除容器吗?"
+                    okText="是"
+                    cancelText="否"
+                    onConfirm={() => removeMutation.mutate(request)}
+                  >
+                    <Button danger loading={containerPending}>
+                      删除容器
+                    </Button>
+                  </Popconfirm>
+                ) : null}
+                <DeleteWorkstationButton workstation={workstation} />
+              </Space>
+            ),
+          },
+        ]}
+      />
+    </Space>
   );
 };
 

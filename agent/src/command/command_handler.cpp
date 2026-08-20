@@ -13,11 +13,13 @@
 #include <ios>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
 #include "agent_config.hpp"
+#include "container_mqtt.pb.h"
 #include "db/workstation_dao.hpp"
 #include "docker/container_request_builder.hpp"
 #include "docker/container_util.hpp"
@@ -45,6 +47,13 @@ namespace {
 constexpr int32_t kErrorRenderConf = 1;
 constexpr int32_t kErrorWriteConf = 2;
 constexpr int32_t kErrorRestartKeepalived = 3;
+
+// update_necessi 的部署参数模板
+constexpr std::string_view kNecessiHostPath = "/data/necessi";
+constexpr std::string_view kNecessiContainerPath = "/workspaces/necessi";
+constexpr int32_t kNecessiMemoryMb = 10240;
+constexpr int32_t kNecessiShmSizeMb = 1024;
+constexpr std::string_view kNecessiRestartPolicy = "unless-stopped";
 
 bool HasActiveVipConfig(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs) {
@@ -79,6 +88,10 @@ bool WriteKeepalivedConfig(const std::filesystem::path &path,
 }
 
 bool WriteSleepingMarker(const std::string &path) {
+  // 父目录可能不存在（如 /data/greenseer 未挂载卷），先创建再写
+  std::error_code error;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(),
+                                      error);
   std::ofstream output(path, std::ios::trunc);
   if (!output) {
     LOG(ERROR) << "Failed to write sleeping marker: " << path;
@@ -220,6 +233,9 @@ void CommandHandler::Handle(const CommandTask &task) {
       break;
     case ServerMqttRequest::kDeleteWorkstationMqtt:
       HandleDeleteWorkstation(request, response);
+      break;
+    case ServerMqttRequest::kUpdateNecessi:
+      HandleUpdateNecessi(request, response);
       break;
     default:
       LOG(WARNING) << "Unknown command payload_case: "
@@ -586,6 +602,127 @@ void CommandHandler::HandleDeleteWorkstation(const ServerMqttRequest &request,
   }
   result->set_status_code(crow::status::NO_CONTENT);
   result->set_message("删除工位成功");
+}
+
+void CommandHandler::HandleUpdateNecessi(const ServerMqttRequest &request,
+                                         ServerMqttResponse &response) {
+  auto *result = response.mutable_update_necessi();
+  auto *http_response = result->mutable_http_response();
+  const auto &update_request = request.update_necessi();
+
+  if (update_request.workstation_id().empty()) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("更新失败：工位ID为空");
+    return;
+  }
+  const std::string version =
+      update_request.version().empty() ? "latest" : update_request.version();
+  if (!IsStringMatchVersionPattern(version)) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("更新失败：版本号格式无效");
+    return;
+  }
+
+  std::string workstation_name;
+  std::vector<std::string> envs;
+  if (!workstation_dao_.Get(update_request.workstation_id(), workstation_name,
+                            envs)) {
+    http_response->set_status_code(crow::status::NOT_FOUND);
+    http_response->set_message("更新失败：工位不存在");
+    return;
+  }
+
+  // 找该工位当前容器（记旧版本）；有则先停再删
+  std::string previous_version;
+  const auto containers =
+      ListNecessiContainers(config_.necessi_container_prefix);
+  if (containers.has_value()) {
+    for (const auto &[name, state] : *containers) {
+      if (!IsNecessiContainerForWorkstation(
+              name, config_.necessi_container_prefix, workstation_name)) {
+        continue;
+      }
+      previous_version = ExtractVersionFromContainerName(
+          name, config_.necessi_container_prefix);
+      auto &docker = DockerClient::GetInstance(config_.docker_host);
+      if (!IsStoppedLike(state)) {
+        SimpleContainerResult stop_result;
+        docker.StopContainer(name, stop_result);
+      }
+      SimpleContainerResult remove_result;
+      docker.RemoveContainer(name, remove_result);
+      if (remove_result.code != crow::status::NO_CONTENT) {
+        http_response->set_status_code(remove_result.code);
+        http_response->set_message(remove_result.message.empty()
+                                       ? "更新失败：删除旧容器失败"
+                                       : "更新失败：删除旧容器失败：" +
+                                             remove_result.message);
+        return;
+      }
+      break;
+    }
+  }
+
+  const std::string container_name =
+      std::string(config_.necessi_container_prefix) + workstation_name + "_" +
+      version;
+
+  // 部署参数模板与旧版 UpdateNecessiHandler 保持一致
+  CreateContainerMqttRequest create_request;
+  create_request.set_name(container_name);
+  create_request.set_image(std::string(kNecessiJihuPrefix) + ":" + version);
+  create_request.set_network(NETWORK_MODE_HOST);
+  create_request.set_gpus("all");
+  create_request.set_restart(std::string(kNecessiRestartPolicy));
+  create_request.set_memory(kNecessiMemoryMb);
+  create_request.set_shm_size(kNecessiShmSizeMb);
+  create_request.add_volumes(std::string(kNecessiHostPath) + "/data/" +
+                             workstation_name + ":" +
+                             std::string(kNecessiContainerPath) + "/data/" +
+                             update_request.workstation_id());
+  create_request.add_volumes(std::string(kNecessiHostPath) + "/logs/" +
+                             workstation_name + ":" +
+                             std::string(kNecessiContainerPath) + "/logs/" +
+                             update_request.workstation_id());
+  create_request.add_volumes(std::string(kNecessiHostPath) + "/models/:" +
+                             std::string(kNecessiContainerPath) + "/models");
+  create_request.add_volumes(std::string(kNecessiHostPath) + "/configs/:" +
+                             std::string(kNecessiContainerPath) + "/configs");
+  for (const auto &env : envs) {
+    create_request.add_env(env);
+  }
+  create_request.add_env("WORKSTATION_ID=" + update_request.workstation_id());
+
+  CreateContainerResult create_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .CreateContainer(container_name,
+                       BuildCreateContainerConfig(create_request),
+                       create_result);
+  if (create_result.code != crow::status::CREATED) {
+    http_response->set_status_code(create_result.code);
+    http_response->set_message(create_result.message.empty()
+                                   ? "更新失败：创建容器失败"
+                                   : "更新失败：创建容器失败：" +
+                                         create_result.message);
+    return;
+  }
+
+  SimpleContainerResult start_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .StartContainer(container_name, start_result);
+  if (start_result.code != crow::status::NO_CONTENT) {
+    http_response->set_status_code(start_result.code);
+    http_response->set_message(start_result.message.empty()
+                                   ? "更新失败：启动容器失败"
+                                   : "更新失败：启动容器失败：" +
+                                         start_result.message);
+    return;
+  }
+
+  result->set_container_id(create_result.container_id);
+  result->set_previous_version(previous_version);
+  http_response->set_status_code(crow::status::OK);
+  http_response->set_message("更新成功");
 }
 
 }  // namespace greenseer

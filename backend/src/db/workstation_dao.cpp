@@ -8,6 +8,8 @@
 #include <string_view>
 
 #include "bsoncxx/builder/basic/document-fwd.hpp"
+#include "bsoncxx/oid-fwd.hpp"
+#include "bsoncxx/oid.hpp"
 #include "bsoncxx/types-fwd.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
@@ -27,6 +29,7 @@ constexpr std::string_view kKeyWorkstationVip = "vip";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
 constexpr std::string_view kKeyWorkstationDeleted = "deleted";
+constexpr std::string_view kKeyWorkstationId = "workstation_id";
 
 }  // namespace
 
@@ -87,6 +90,40 @@ bool WorkstationDao::List(ListWorkstationsHttpResponse &response,
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListWorkstations failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::Get(const std::string &workstation_id,
+                         WorkstationInfoDoc &info) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    const auto doc = cl_workstation_info.find_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(workstation_id))).view());
+    if (!doc) {
+      return false;
+    }
+    const auto view = doc->view();
+    auto iter = view.find(kKeyWorkstationName);
+    if (iter == view.end() || iter->type() != bsoncxx::type::k_string) {
+      iter = view.find(kKeyWorkstationNameOld);
+    }
+    if (iter != view.end() && iter->type() == bsoncxx::type::k_string) {
+      info.name = std::string(iter->get_string().value);
+    }
+    iter = view.find(kKeySiteId);
+    if (iter != view.end() && iter->type() == bsoncxx::type::k_string) {
+      info.site_id = std::string(iter->get_string().value);
+    }
+    iter = view.find(kKeyWorkstationVip);
+    if (iter != view.end() && iter->type() == bsoncxx::type::k_string) {
+      info.vip = std::string(iter->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetWorkstation failed: " << e.what();
     return false;
   }
 }

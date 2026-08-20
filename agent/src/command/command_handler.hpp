@@ -53,6 +53,8 @@ class CommandHandler {
                                ServerMqttResponse &response);
   void HandleDeleteWorkstation(const ServerMqttRequest &request,
                                ServerMqttResponse &response);
+  void HandleUpdateNecessi(const ServerMqttRequest &request,
+                           ServerMqttResponse &response);
 
   AgentConfig config_;
   MqttPublisher *publisher_;

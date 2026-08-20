@@ -259,6 +259,7 @@ const ServerManagementPage: React.FC = () => {
             <WorkstationTable
               workstations={record.workstations}
               containers={allContainers}
+              serverId={record.server.id}
               size="small"
               canWrite={isAdmin}
             />

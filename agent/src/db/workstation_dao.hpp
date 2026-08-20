@@ -27,6 +27,9 @@ class WorkstationDao {
   // 生成 bsoncxx::oid 作为 _id 并插入 workstation_info
   bool Create(const CreateWorkstationMqttRequest &request,
               std::string &workstation_id);
+  // 按 _id(oid) 查询工位名与 envs（版本更新编排用）；不存在返回 false
+  bool Get(const std::string &workstation_id, std::string &name,
+           std::vector<std::string> &envs);
   // 按 _id(oid) 查询工位名（删除前容器冲突检查用）；不存在返回 false
   bool GetName(const std::string &workstation_id, std::string &name);
   // 软删除：$set deleted=true（agent-mongodb-sync 只同步新增/更新，硬删除

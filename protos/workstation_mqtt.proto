@@ -5,12 +5,14 @@ package greenseer;
 import 'util.proto';
 
 message UpdateNecessiMqttRequest {
+  string workstation_id = 1;
   string version = 2;
 }
 
 message UpdateNecessiMqttResponse {
   string container_id = 1;
   DefaultResponse http_response = 2;
+  string previous_version = 3;  // 被替换容器的旧版本（无旧容器时为空）
 }
 
 message WorkstationMqttRequest {
