@@ -82,6 +82,8 @@ services:
       - --mqtt_broker_host=${MQTT_BROKER_HOST:-emqx}
       - --mqtt_broker_port=${MQTT_BROKER_PORT:-1883}
       - --agent_ip=${AGENT_NODE_IP}
+      - --server_id=${SERVER_ID}
+      - --site_id=${SITE_ID}
       - --vip_state_dir=/run/agent-vip
       - --host_sleeping_marker_path=/data/greenseer/host-sleeping
       - --keepalived_container_name=greenseer-keepalived

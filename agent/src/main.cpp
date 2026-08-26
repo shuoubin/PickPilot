@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
-#include <exception>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -22,8 +21,6 @@
 #include <utility>
 
 #include "agent_config.hpp"
-#include "bsoncxx/builder/basic/document.hpp"
-#include "bsoncxx/builder/basic/kvp.hpp"
 #include "command/command_handler.hpp"
 #include "docker/container_util.hpp"
 #include "mongocxx/instance-fwd.hpp"
@@ -46,6 +43,8 @@ ABSL_FLAG(int, containers_status_report_interval_seconds, 5,
           "Containers status report interval (s)");
 ABSL_FLAG(std::string, agent_ip, "",
           "Agent node IP (must match a server_info record)");
+ABSL_FLAG(std::string, server_id, "", "server info id");
+ABSL_FLAG(std::string, site_id, "", "site id");
 ABSL_FLAG(std::string, mongodb_uri, "mongodb://127.0.0.1:27017/",
           "MongoDB connection URI");
 ABSL_FLAG(std::string, vip_state_dir, "/run/agent-vip", "VIP state directory");
@@ -86,36 +85,6 @@ bool IsHostSleeping(const std::string &marker_path) {
   return std::filesystem::exists(marker_path, error);
 }
 
-// 从 server_info 按 IP 解析 server_id 与 site_id；未找到则重试
-struct ServerIdentity {
-  std::string server_id;
-  std::string site_id;
-};
-
-std::optional<ServerIdentity> ResolveServerIdentity(
-    mongocxx::pool &pool, const std::string &agent_ip) {
-  try {
-    auto client = pool.acquire();
-    auto collection = (*client)["necessi"]["server_info"];
-    const auto doc = collection.find_one(bsoncxx::builder::basic::make_document(
-        bsoncxx::builder::basic::kvp("ip", agent_ip)));
-    if (!doc) {
-      return std::nullopt;
-    }
-
-    ServerIdentity identity;
-    identity.server_id = doc->view()["_id"].get_oid().value.to_string();
-    auto iter = doc->view().find("site_id");
-    if (iter != doc->view().end()) {
-      identity.site_id = iter->get_string().value;
-    }
-    return identity;
-  } catch (const std::exception &e) {
-    LOG(WARNING) << "ResolveServerIdentity failed: " << e.what();
-    return std::nullopt;
-  }
-}
-
 void BlockShutdownSignals() {
   // sigset_t 在 glibc 中定义于内部头 bits/types/sigset_t.h（<signal.h> 已包含）
   // NOLINTNEXTLINE(misc-include-cleaner)
@@ -149,26 +118,12 @@ int main(int argc, char **argv) {
   const std::string sleeping_marker =
       absl::GetFlag(FLAGS_host_sleeping_marker_path);
 
-  // 身份解析：server_info 记录可能晚于 agent 启动（先建场地/服务器再上电）
-  ServerIdentity identity;
-  while (identity.server_id.empty()) {
-    if (auto resolved = ResolveServerIdentity(pool, agent_ip)) {
-      identity = std::move(*resolved);
-      LOG(INFO) << "Resolved server identity: server_id=" << identity.server_id
-                << ", site_id=" << identity.site_id;
-      break;
-    }
-    LOG(WARNING) << "server_info record not found for ip=" << agent_ip
-                 << ", retrying in " << kIdentityRetryInterval.count() << "s";
-    std::this_thread::sleep_for(kIdentityRetryInterval);
-  }
-
   greenseer::AgentConfig config;
   config.mqtt_broker_host = absl::GetFlag(FLAGS_mqtt_broker_host);
   config.mqtt_broker_port = absl::GetFlag(FLAGS_mqtt_broker_port);
   config.agent_ip = agent_ip;
-  config.site_id = identity.site_id;
-  config.server_id = identity.server_id;
+  config.server_id = absl::GetFlag(FLAGS_server_id);
+  config.site_id = absl::GetFlag(FLAGS_site_id);
   config.mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
   config.docker_host = absl::GetFlag(FLAGS_docker_host);
   config.vip_state_dir = vip_state_dir;
