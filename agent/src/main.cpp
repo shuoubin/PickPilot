@@ -29,6 +29,7 @@
 #include "mqtt/mqtt_publisher.hpp"
 #include "server_mqtt.pb.h"
 #include "server_status_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "system/system_usage.hpp"
 #include "threading/timer_thread.hpp"
 #include "vip/vip_state.hpp"

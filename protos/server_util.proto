@@ -7,6 +7,15 @@ enum VipRole {
   VIP_ROLE_MASTER = 1;
   VIP_ROLE_BACKUP = 2;
 }
+
+// 服务器运行状态（MQTT 上报与 HTTP/WS 推送共用，原定义于
+// server_status_mqtt.proto，因推送契约拆分为 *_status_http.proto 而上移）
+enum ServerState {
+  SERVER_STATE_UNSPECIFIED = 0;
+  SERVER_STATE_ONLINE = 1;
+  SERVER_STATE_OFFLINE = 2;
+  SERVER_STATE_SLEEPING = 3;
+}
 message VipConfig {
   VipRole role = 1;
   string virtual_ip = 2;

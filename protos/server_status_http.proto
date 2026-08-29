@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package greenseer;
+
+import 'container_status_http.proto';
+import 'server_util.proto';
+
+/*
+后端 → 前端 WebSocket 推送契约（/api/ws/reports，text frame = 本消息的
+proto3 JSON）。与 MQTT 上报契约（server_status_mqtt.proto）解耦：
+后端把 agent 的 MQTT 上报转换成本消息推送给前端，两边可独立演进。
+topic 保留原始 MQTT 报告主题，前端沿用 /report/<kind> 解析 server_id。
+*/
+
+message ServerStatusPush {
+  string topic = 1;
+  oneof payload {
+    ServerStatusInfo server_info = 2;
+    ServerCpuInfo cpu_report = 3;
+    ServerMemoryInfo memory_report = 4;
+    ServerDiskInfo disk_report = 5;
+    ContainerStatusInfo containers_report = 6;
+  }
+}
+
+message ServerStatusInfo {
+  string ip = 1;
+  string agent_version = 2;
+  ServerState status = 3;
+  repeated VipConfig vip_configs = 10;
+  repeated string vips = 11;
+}
+message ServerCpuInfo {
+  double usage = 1;
+}
+message ServerMemoryInfo {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
+}
+message ServerDiskInfo {
+  uint64 total_bytes = 1;
+  uint64 used_bytes = 2;
+}

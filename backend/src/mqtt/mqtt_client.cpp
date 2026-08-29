@@ -14,18 +14,21 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
 #include "mqtt/mqtt_util.hpp"
 #include "mqtt/topic_util.hpp"
 #include "server_mqtt.pb.h"
+#include "server_status_mqtt.pb.h"
 
 namespace greenseer {
 
 namespace {
 
 constexpr int kQos1 = 1;
+constexpr int kQos0 = 0;
 
 }  // namespace
 
@@ -33,11 +36,25 @@ MqttClient::MqttClient(std::string broker_host, int broker_port)
     : broker_host_(std::move(broker_host)), broker_port_(broker_port) {}
 
 void MqttClient::OnMessage(mqtt::const_message_ptr message) {
-  // 只订阅了响应主题，无需按 topic 过滤
+  const std::string topic = message->get_topic();
+  // 报告主题：解析校验后交给转发钩子（ReportWsApi::Broadcast，
+  // 内部加锁并 dispatch 到 asio io 线程，paho 回调线程安全）。
+  // 资源上报频率高（cpu/memory/disk 每 3s），解析成功不打日志避免刷屏。
+  if (net::mqtt::IsServerReportTopic(topic)) {
+    ServerReport report;
+    if (!report.ParseFromString(message->to_string())) {
+      LOG(WARNING) << "Failed to parse MQTT report from topic: " << topic;
+      return;
+    }
+    if (report_handler_) {
+      report_handler_(topic, report);
+    }
+    return;
+  }
+  // 其余主题按响应处理（当前仅订阅了响应与报告两类过滤器）
   ServerMqttResponse response;
   if (!response.ParseFromString(message->to_string())) {
-    LOG(WARNING) << "Failed to parse MQTT response from topic: "
-                 << message->get_topic();
+    LOG(WARNING) << "Failed to parse MQTT response from topic: " << topic;
     return;
   }
   MqttPendingResponse pending{std::move(response)};
@@ -63,12 +80,17 @@ void MqttClient::Start() {
 
     // 重连后（clean_session）订阅会丢失，必须重新订阅
     client_->set_connected_handler([this](const std::string & /*cause*/) {
-      try {
-        client_->subscribe(std::string(net::mqtt::kServerResponseTopicFilter),
-                           kQos1);
-      } catch (const mqtt::exception &e) {
-        LOG(ERROR) << "MQTT subscribe failed: " << e.what();
-      }
+      // 响应主题 QoS1（agent 命令响应发布 QoS1）；
+      // 报告主题 QoS0（agent 上报发布 QoS0 + retain）
+      const auto subscribe_filter = [this](std::string_view filter, int qos) {
+        try {
+          client_->subscribe(std::string(filter), qos);
+        } catch (const mqtt::exception &e) {
+          LOG(ERROR) << "MQTT subscribe failed: " << e.what();
+        }
+      };
+      subscribe_filter(net::mqtt::kServerResponseTopicFilter, kQos1);
+      subscribe_filter(net::mqtt::kServerReportTopicFilter, kQos0);
     });
 
     client_->set_message_callback([this](mqtt::const_message_ptr message) {

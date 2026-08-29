@@ -3,7 +3,7 @@ import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./context/AuthContext";
 import { AuthProvider } from "./context/AuthProvider";
-import { MqttProvider } from "./mqtt/MqttProvider";
+import { ReportWsProvider } from "./mqtt/ReportWsProvider";
 
 const queryClient = new QueryClient();
 
@@ -21,9 +21,9 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MqttProvider>
+        <ReportWsProvider>
           <AppContent />
-        </MqttProvider>
+        </ReportWsProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

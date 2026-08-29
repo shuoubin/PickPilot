@@ -27,12 +27,7 @@ Agent Last Will (Will Topic = .../report/status, QoS 0, retain=true)：
   site : /greenseer/v1/<site_id>/server/+/report/+
 */
 
-enum ServerState {
-  SERVER_STATE_UNSPECIFIED = 0;
-  SERVER_STATE_ONLINE = 1;
-  SERVER_STATE_OFFLINE = 2;
-  SERVER_STATE_SLEEPING = 3;
-}
+// ServerState 已上移到 server_util.proto（HTTP/WS 推送契约共用）
 
 message ServerStatusReport {
   string ip = 1;

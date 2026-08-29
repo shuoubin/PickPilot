@@ -10,12 +10,12 @@ npm ci
 npm run dev    # Vite :3000
 ```
 
-| 命令                | 说明                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`       | Vite dev server `:3000`，`/api` 代理到 `http://localhost:8080`，`/mqtt`（WebSocket）代理到 `ws://localhost:8083/mqtt` |
-| `npm run build`     | `tsc -b` 类型检查 + 打包，产物输出到 `../public/`（`base: public/`）                                                  |
-| `npm run lint`      | ESLint                                                                                                                |
-| `npm run proto:gen` | 从 `../protos` 重新生成 `src/proto/greenseer.js` 与类型声明（排除 `*_http.proto`）                                    |
+| 命令                | 说明                                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`       | Vite dev server `:3000`，`/api`（含 WebSocket 升级，`ws: true`）代理到 `http://localhost:8080`                             |
+| `npm run build`     | `tsc -b` 类型检查 + 打包，产物输出到 `../public/`（`base: public/`）                                                       |
+| `npm run lint`      | ESLint                                                                                                                     |
+| `npm run proto:gen` | 从 `../protos` 重新生成 `src/proto/greenseer.js` 与类型声明（排除 `*_http.proto`，纳入 `*_status_http.proto` WS 推送消息） |
 
 ## 目录结构
 

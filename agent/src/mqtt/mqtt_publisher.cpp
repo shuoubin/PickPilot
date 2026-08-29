@@ -26,6 +26,7 @@
 #include "mqtt/topic_util.hpp"
 #include "server_mqtt.pb.h"
 #include "server_status_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "vip/vip_state.hpp"
 
 namespace greenseer {

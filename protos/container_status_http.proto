@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package greenseer;
+
+/*
+后端 → 前端 WebSocket 推送中的容器状态部分（ContainerStatusInfo），
+与 MQTT 契约（container_status_mqtt.proto）解耦。
+status 为 int32，语义沿用 agent 侧 docker ContainerState：
+  0 CREATED / 1 RESTARTING / 2 RUNNING / 3 REMOVING / 4 PAUSED / 5 EXITED /
+  6 DEAD / 7 UNSPECIFIED
+*/
+
+message ContainerInfo {
+  string name = 1;
+  int32 status = 2;
+}
+message ContainerStatusInfo {
+  repeated ContainerInfo containers = 1;
+}

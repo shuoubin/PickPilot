@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_split.h"
@@ -37,6 +38,12 @@ inline std::string ServerReportTopic(std::string_view site_id,
 inline constexpr std::string_view kServerResponseTopicFilter =
     "/greenseer/v1/+/server/+/response";
 
+// 报告主题过滤器：agent 发布 QoS 0 + retain，订阅侧匹配 QoS 0；
+// admin 全量订阅（后端/前端），站点用户订阅
+// /greenseer/v1/<site_id>/server/+/report/+
+inline constexpr std::string_view kServerReportTopicFilter =
+    "/greenseer/v1/+/server/+/report/+";
+
 // 从请求主题 /greenseer/v1/<site_id>/server/<target>/request 中解析 target
 // 段（server_id 或 vip）；格式不符返回 nullopt。
 inline std::optional<std::string> ServerRequestTopicTarget(
@@ -57,6 +64,39 @@ inline std::optional<std::string> ServerRequestTopicTarget(
     return std::nullopt;
   }
   return std::string(parts[2]);
+}
+
+// 判断主题是否为报告主题
+//   /greenseer/v1/<site_id>/server/<server_id>/report/<kind>
+// 与 kServerReportTopicFilter 同属主题契约，禁止单边修改。
+inline bool IsServerReportTopic(std::string_view topic) {
+  constexpr std::string_view kPrefix = "/greenseer/v1/";
+  if (topic.size() <= kPrefix.size() ||
+      topic.substr(0, kPrefix.size()) != kPrefix) {
+    return false;
+  }
+  // 去掉前缀后为 <site_id>/server/<server_id>/report/<kind>，共 5 段
+  std::vector<std::string_view> parts =
+      absl::StrSplit(topic.substr(kPrefix.size()), '/');
+  return parts.size() == 5 && parts[1] == "server" && parts[3] == "report" &&
+         !parts[0].empty() && !parts[2].empty() && !parts[4].empty();
+}
+
+// 从报告主题中提取 <site_id> 段（WS 推送按场地过滤用）；
+// 非报告主题/段数不符返回 nullopt。与 IsServerReportTopic 同属主题契约。
+inline std::optional<std::string_view> ServerReportTopicSite(
+    std::string_view topic) {
+  constexpr std::string_view kPrefix = "/greenseer/v1/";
+  if (topic.size() <= kPrefix.size() ||
+      topic.substr(0, kPrefix.size()) != kPrefix) {
+    return std::nullopt;
+  }
+  std::vector<std::string_view> parts =
+      absl::StrSplit(topic.substr(kPrefix.size()), '/');
+  if (parts.size() != 5 || parts[1] != "server" || parts[3] != "report") {
+    return std::nullopt;
+  }
+  return parts[0];
 }
 
 }  // namespace greenseer::net::mqtt

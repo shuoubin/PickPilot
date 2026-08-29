@@ -9,14 +9,13 @@
     "build": "tsc -b && vite build --emptyOutDir",
     "lint": "eslint .",
     "preview": "vite preview",
-    "proto:gen": "mkdir -p src/proto && pbjs -t static-module -w es6 -p ../protos -o src/proto/greenseer.js $(find ../protos -maxdepth 1 -name '*.proto' ! -name '*_http.proto' | sort) && pbts -o src/proto/greenseer.d.ts src/proto/greenseer.js"
+    "proto:gen": "mkdir -p src/proto && pbjs -t static-module -w es6 -p ../protos -o src/proto/greenseer.js $(find ../protos -maxdepth 1 -name '*.proto' \\( ! -name '*_http.proto' -o -name '*_status_http.proto' \\) | sort) && pbts -o src/proto/greenseer.d.ts src/proto/greenseer.js"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
     "@ant-design/v5-patch-for-react-19": "^1.0.3",
     "@tanstack/react-query": "^5.90.2",
     "antd": "^5.27.4",
-    "mqtt": "^5.10.0",
     "protobufjs": "^8.7.2",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"

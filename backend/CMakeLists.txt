@@ -20,6 +20,7 @@ add_executable(RobotManager
     src/api/server_api.cpp
     src/api/workstation_api.cpp
     src/api/container_api.cpp
+    src/api/report_ws_api.cpp
 )
 
 # paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上

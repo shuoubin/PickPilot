@@ -9,6 +9,7 @@
 
 #include "auth/auth_helper.hpp"
 #include "mongocxx/uri-fwd.hpp"
+#include "server_status_mqtt.pb.h"
 #include "user_http.pb.h"
 
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
@@ -32,7 +33,8 @@ Server::Server(const std::string &mongodb_uri, int port,
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_),
       workstation_api_(*app_, responder_, workstation_dao_, site_dao_,
                        mqtt_client_, update_version_dao_),
-      container_api_(*app_, responder_, mqtt_client_) {
+      container_api_(*app_, responder_, mqtt_client_),
+      report_ws_api_(*app_, responder_) {
   app_->port(port);
 }
 
@@ -42,12 +44,19 @@ void Server::Start() {
   }
 
   BootstrapAdminIfNeeded();
+  // 报告转发钩子必须先于 Start()：起连后 retained 报告立即涌入，
+  // 快照缓存即时预热；漏设则要等下一次上报才可见（最多 3s）。
+  mqtt_client_.SetReportHandler(
+      [this](const std::string &topic, const ServerReport &report) {
+        report_ws_api_.Broadcast(topic, report);
+      });
   mqtt_client_.Start();
   user_api_.Register();
   site_api_.Register();
   server_api_.Register();
   workstation_api_.Register();
   container_api_.Register();
+  report_ws_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }

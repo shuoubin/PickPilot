@@ -5,10 +5,12 @@
 #include <crow/http_request.h>
 
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
+#include "crow/http_response.h"
 #include "db/user_dao.hpp"
 #include "http/proto_json.hpp"
 #include "user_http.pb.h"
@@ -158,11 +160,26 @@ crow::status UserApi::DeleteUserHandler(const AuthContext &auth,
 void UserApi::Register() {
   CROW_ROUTE((app_), "/api/auth/login")
       .methods("POST"_method)([this](const crow::request &req) {
+        // 登录成功额外种 HttpOnly cookie，供 WebSocket 握手认证
+        // （浏览器原生 WebSocket 无法设置 Authorization header）
+        std::string cookie_token;
         return PostHandler<LoginHttpRequest, LoginHttpResponse>(
             responder_, req,
-            [this](const LoginHttpRequest &request,
-                   LoginHttpResponse &response) {
-              return LoginHandler(request, response);
+            [this, &cookie_token](const LoginHttpRequest &request,
+                                  LoginHttpResponse &response) {
+              const auto status = LoginHandler(request, response);
+              if (status == crow::status::OK) {
+                cookie_token = response.token();
+              }
+              return status;
+            },
+            [&cookie_token](crow::response &res) {
+              if (!cookie_token.empty()) {
+                res.add_header("Set-Cookie", std::string(kAuthCookieName) +
+                                                 "=" + cookie_token +
+                                                 "; Path=/; HttpOnly; "
+                                                 "SameSite=Lax");
+              }
             });
       });
 

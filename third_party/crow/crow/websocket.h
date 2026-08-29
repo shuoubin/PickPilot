@@ -657,6 +657,10 @@ namespace crow // NOTE: Already documented in "crow/app.h"
                         } else {
                             // no message will crash substr
                             message_start = 0;
+                            // 客户端未带状态码时不能把保留值 1005 回写进线
+                            // （RFC 6455 §7.4.1，严格客户端会报协议错误），
+                            // 回以正常关闭码
+                            status_code = CloseStatusCode::NormalClosure;
                         }
 
                         if (!has_sent_close_)

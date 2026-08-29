@@ -2,9 +2,10 @@ import { greenseer } from "../proto/greenseer.js";
 import type { LiveServer, LiveServerState, ServerInfo } from "../types/server";
 
 // 模块级 store（useSyncExternalStore 兼容）：
-// MQTT 上报按 topic 解析 server_id，合并进 Map<serverId, LiveServerState>；
-// 每次上报生成新的 snapshot，组件通过 useSyncExternalStore 订阅，
-// 再用 mergeLiveServer 把实时数据覆盖到服务器列表行上。
+// 后端 WS 推送（ServerStatusPush）按 topic 解析 server_id，合并进
+// Map<serverId, LiveServerState>；每次推送生成新的 snapshot，组件通过
+// useSyncExternalStore 订阅，再用 mergeLiveServer 把实时数据覆盖到
+// 服务器列表行上。
 const TOPIC_PATTERN =
   /^\/greenseer\/v1\/[^/]+\/server\/([^/]+)\/report\/(?:status|cpu|memory|disk|containers)$/;
 
@@ -49,7 +50,7 @@ export function getSnapshot(): LiveSnapshot {
   return snapshot;
 }
 
-// 将 MQTT live 状态合并进 HTTP 服务器行；无 live 状态时原样返回
+// 将实时状态合并进 HTTP 服务器行；无 live 状态时原样返回
 export function mergeLiveServer(
   server: ServerInfo,
   states: ReadonlyMap<string, LiveServerState>,
@@ -58,61 +59,80 @@ export function mergeLiveServer(
   return live ? { ...server, ...live } : server;
 }
 
-export function applyMessage(topic: string, payload: Uint8Array): void {
+// WS 推送入口：topic 沿用 /greenseer/v1/<site>/server/<server_id>/report/<kind>
+// 解析 server_id；push 为 ServerStatusPush（proto3 JSON 经 fromObject 解码）。
+export function applyPush(
+  topic: string,
+  push: greenseer.ServerStatusPush,
+): void {
   const match = TOPIC_PATTERN.exec(topic);
   if (!match) {
     return;
   }
   const serverId = match[1];
 
-  let report: greenseer.ServerReport;
-  try {
-    report = greenseer.ServerReport.decode(payload);
-  } catch {
-    return;
-  }
-
   const state = liveStates.get(serverId) ?? {};
-  if (report.serverInfo) {
-    const info = report.serverInfo;
-    if (typeof info.status === "number") {
-      state.status = info.status;
+  switch (push.payload) {
+    case "serverInfo": {
+      const info = push.serverInfo;
+      if (info) {
+        if (typeof info.status === "number") {
+          state.status = info.status;
+        }
+        if (info.agentVersion != null) {
+          state.agentVersion = info.agentVersion;
+        }
+        if (info.vips != null) {
+          state.vips = info.vips;
+        }
+      }
+      break;
     }
-    if (info.agentVersion != null) {
-      state.agentVersion = info.agentVersion;
+    case "cpuReport":
+      if (push.cpuReport && typeof push.cpuReport.usage === "number") {
+        state.cpuUsage = push.cpuReport.usage;
+      }
+      break;
+    case "memoryReport": {
+      const report = push.memoryReport;
+      if (report) {
+        const total = toNumber(report.totalBytes);
+        const used = toNumber(report.usedBytes);
+        if (total != null) {
+          state.memoryTotalBytes = total;
+        }
+        if (used != null) {
+          state.memoryUsedBytes = used;
+        }
+      }
+      break;
     }
-    if (info.vips != null) {
-      state.vips = info.vips;
+    case "diskReport": {
+      const report = push.diskReport;
+      if (report) {
+        const total = toNumber(report.totalBytes);
+        const used = toNumber(report.usedBytes);
+        if (total != null) {
+          state.diskTotalBytes = total;
+        }
+        if (used != null) {
+          state.diskUsedBytes = used;
+        }
+      }
+      break;
     }
-  } else if (report.cpuReport && typeof report.cpuReport.usage === "number") {
-    state.cpuUsage = report.cpuReport.usage;
-  } else if (report.memoryReport) {
-    const total = toNumber(report.memoryReport.totalBytes);
-    const used = toNumber(report.memoryReport.usedBytes);
-    if (total != null) {
-      state.memoryTotalBytes = total;
-    }
-    if (used != null) {
-      state.memoryUsedBytes = used;
-    }
-  } else if (report.diskReport) {
-    const total = toNumber(report.diskReport.totalBytes);
-    const used = toNumber(report.diskReport.usedBytes);
-    if (total != null) {
-      state.diskTotalBytes = total;
-    }
-    if (used != null) {
-      state.diskUsedBytes = used;
-    }
-  } else if (report.containersReport) {
-    // 容器状态列表整体替换（retained 上报即该服务器当前全量 necessi 容器）
-    state.containers = (report.containersReport.containers ?? []).flatMap(
-      (container) =>
-        typeof container.name === "string" &&
-        typeof container.status === "number"
-          ? [{ name: container.name, status: container.status }]
-          : [],
-    );
+    case "containersReport":
+      // 容器状态列表整体替换（后端缓存的最新上报即该服务器当前全量容器）
+      state.containers = (push.containersReport?.containers ?? []).flatMap(
+        (container) =>
+          typeof container.name === "string" &&
+          typeof container.status === "number"
+            ? [{ name: container.name, status: container.status }]
+            : [],
+      );
+      break;
+    default:
+      break;
   }
   liveStates.set(serverId, state);
   notify();

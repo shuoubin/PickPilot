@@ -23,7 +23,6 @@
 #include "mqtt/result_code.hpp"
 #include "server_http.pb.h"
 #include "server_mqtt.pb.h"
-#include "server_status_mqtt.pb.h"
 #include "server_util.pb.h"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"

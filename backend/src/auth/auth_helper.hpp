@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "auth_context.hpp"
 
 namespace greenseer {
@@ -22,6 +24,28 @@ inline std::optional<AuthContext> ParseAuthContext(const crow::request &req) {
     return std::nullopt;
   }
   return AuthHelper::ParseAuthHeader(auth_header);
+}
+
+// 登录接口种下的认证 cookie 名（见 user_api.cpp 的 Set-Cookie）
+inline constexpr std::string_view kAuthCookieName = "greenseer_token";
+
+// 从 Cookie header 提取 greenseer_token 并验证（供 WebSocket onaccept 使用）：
+// 浏览器原生 WebSocket 无法设置 Authorization header，靠同源 cookie 认证。
+inline std::optional<AuthContext> ParseAuthCookie(const crow::request &req) {
+  const auto cookie = req.get_header_value("Cookie");
+  if (cookie.empty()) {
+    return std::nullopt;
+  }
+  const std::string prefix = std::string(kAuthCookieName) + "=";
+  const size_t pos = cookie.find(prefix);
+  if (pos == std::string::npos) {
+    return std::nullopt;
+  }
+  const size_t start = pos + prefix.size();
+  const size_t end = cookie.find(';', start);
+  const std::string token = cookie.substr(
+      start, end == std::string::npos ? std::string::npos : end - start);
+  return AuthHelper::VerifyToken(token);
 }
 
 // admin 返回 nullopt（不过滤）；场地用户返回自己的 site_id 用于列表过滤

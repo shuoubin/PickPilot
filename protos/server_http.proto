@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package greenseer;
 
-import 'server_status_mqtt.proto';
 import 'server_util.proto';
 
 // 前后端 HTTP schema：请求/响应消息以 HttpRequest/HttpResponse 结尾

@@ -9,13 +9,10 @@ export default defineConfig({
     host: true,
     port: 3000,
     proxy: {
+      // ws:true 让 /api/ws/* 的 WebSocket 升级请求也转发到后端
       "/api": {
         target: "http://localhost:8080",
         changeOrigin: true,
-      },
-      // MQTT over WebSocket：dev 时转发到本地 broker 的 WS 端口
-      "/mqtt": {
-        target: "ws://localhost:8083",
         ws: true,
       },
     },
