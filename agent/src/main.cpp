@@ -215,7 +215,7 @@ int main(int argc, char **argv) {
           absl::GetFlag(FLAGS_resource_report_interval_seconds)));
 
   // 磁盘清理：本地部署通过阈值触发，按日期目录从旧到新删除数据
-  greenseer::DataCleaner data_cleaner(
+  const greenseer::DataCleaner data_cleaner(
       absl::GetFlag(FLAGS_necessi_data_path),
       absl::GetFlag(FLAGS_disk_cleanup_threshold),
       std::chrono::seconds(absl::GetFlag(FLAGS_disk_check_interval_seconds)));
