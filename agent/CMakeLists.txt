@@ -2,6 +2,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
 add_executable(AgentNode
     src/main.cpp
+    src/data_cleaner.cpp
     src/system/system_usage.cpp
     src/vip/vip_state.cpp
     src/mqtt/mqtt_publisher.cpp
