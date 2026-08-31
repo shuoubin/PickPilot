@@ -4,13 +4,14 @@ MongoDB Change Streams sync agent for greenseer. Each site runs one instance tha
 
 ## Synced collections
 
-| Collection         | Strategy                                            |
-| ------------------ | --------------------------------------------------- |
-| `calibration_data` | Replace by `_id` (source `_id` preserved on target) |
-| `grab_data_detail` | Replace by `_id` (source `_id` preserved on target) |
-| `picture_summary`  | Replace by `_id` (source `_id` preserved on target) |
-| `params_manager`   | Replace by `_id` (source `_id` preserved on target) |
-| `workstation_info` | Replace by `_id` (source `_id` preserved on target) |
+| Collection           | Strategy                                            |
+| -------------------- | --------------------------------------------------- |
+| `calibration_data`   | Replace by `_id` (source `_id` preserved on target) |
+| `grab_data_detail`   | Replace by `_id` (source `_id` preserved on target) |
+| `picture_summary`    | Replace by `_id` (source `_id` preserved on target) |
+| `params_manager`     | Replace by `_id` (source `_id` preserved on target) |
+| `workstation_info`   | Replace by `_id` (source `_id` preserved on target) |
+| `failed_daily_stats` | Replace by `_id` (source `_id` preserved on target) |
 
 On startup the agent verifies the default `_id` index exists on each target
 collection (MongoDB creates it automatically; the check is idempotent).

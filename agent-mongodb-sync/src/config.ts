@@ -65,7 +65,7 @@ function parseSyncMinTimestamp(value: string | undefined): string | undefined {
 
 export function loadConfig(): AppConfig {
   const defaultCollections =
-    "calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info";
+    "calibration_data,grab_data_detail,params_manager,picture_summary,workstation_info,failed_daily_stats";
 
   return {
     siteId: requireEnv("SITE_ID"),
@@ -98,7 +98,7 @@ export function loadConfig(): AppConfig {
     dataCleanEnabled: parseBool(process.env.DATA_CLEAN_ENABLED, true),
     dataCleanCollections: (
       process.env.DATA_CLEAN_COLLECTIONS ??
-      "grab_data_detail,picture_summary,packages_info_items"
+      "grab_data_detail,picture_summary,packages_info_items ,failed_daily_stats"
     )
       .split(",")
       .map((item) => item.trim())

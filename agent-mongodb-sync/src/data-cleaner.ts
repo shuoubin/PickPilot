@@ -12,6 +12,7 @@ const CLEAN_COLLECTION_TIMESTAMP_FIELDS: Record<string, string> = {
   grab_data_detail: "current_stamp_str",
   picture_summary: "timestamp",
   packages_info_items: "timestamp",
+  failed_daily_stats: "timestamp",
 };
 
 export interface DataCleanerConfig {
