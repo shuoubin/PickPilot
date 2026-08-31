@@ -3,9 +3,6 @@
 .tag-rules:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ # trigger pipeline when commit tag pushed and tag is a valid version(vX.X.X)
-.agent-sync-tag-rules:
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^agent-sync-v[0-9]+\.[0-9]+\.[0-9]+$/
 .merge-request-rules:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "web" # we can also trigger on web UI
@@ -13,7 +10,6 @@
 workflow:
   rules:
     - !reference [.tag-rules, rules]
-    - !reference [.agent-sync-tag-rules, rules]
     - !reference [.merge-request-rules, rules]
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS # if current branch has open merge request, pipeline will be skipped
       when: never
@@ -26,7 +22,7 @@ stages:
   - release-image
   - release
 
-# MR / Web 全量构建校验（含 agent-mongodb-sync）
+# MR / Web 全量构建校验
 build-and-check:
   stage: build-and-check
   tags:
@@ -48,8 +44,6 @@ build-and-check:
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build
-    - npm --prefix agent-mongodb-sync ci
-    - npm --prefix agent-mongodb-sync run build
     # Trivy 0.72+ downloads a policy bundle on first config scan. Trunk runs many
     # trivy invocations in parallel, which races on that download and corrupts the
     # shared cache. Warm the bundle with one serial scan, then skip re-downloads.
@@ -68,6 +62,3 @@ include:
   - local: .gitlab/ci/main-release.yml
     rules:
       - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
-  - local: .gitlab/ci/agent-sync.yml
-    rules:
-      - if: $CI_COMMIT_TAG =~ /^agent-sync-v[0-9]+\.[0-9]+\.[0-9]+$/
