@@ -45,7 +45,10 @@ interface WorkstationTableProps {
   serverId?: string;
   size?: TableProps<WorkstationInfo>["size"];
   showSiteAndVip?: boolean;
+  /** 写操作（更新/删除容器/删除工位），仅管理员 */
   canWrite?: boolean;
+  /** 容器启停（启动/停止/重启），登录用户即可，含场地用户 */
+  canControlContainers?: boolean;
 }
 
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
@@ -55,6 +58,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   size,
   showSiteAndVip = false,
   canWrite = false,
+  canControlContainers = false,
 }) => {
   const columns: TableColumnsType<WorkstationInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
@@ -97,7 +101,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
         );
       },
     },
-    ...(canWrite
+    ...(canWrite || canControlContainers
       ? [
           {
             title: "操作",
@@ -112,6 +116,8 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
                   workstation={record}
                   container={container}
                   serverId={serverId}
+                  canWrite={canWrite}
+                  canControlContainers={canControlContainers}
                 />
               );
             },
@@ -201,10 +207,14 @@ const WorkstationRowActions = ({
   workstation,
   container,
   serverId,
+  canWrite,
+  canControlContainers,
 }: {
   workstation: WorkstationInfo;
   container?: ContainerInfo;
   serverId?: string;
+  canWrite: boolean;
+  canControlContainers: boolean;
 }) => {
   const startMutation = useApiMutation({
     mutationFn: startContainer,
@@ -244,7 +254,7 @@ const WorkstationRowActions = ({
 
   return (
     <Space>
-      {canOperateContainer ? (
+      {canControlContainers && canOperateContainer ? (
         <>
           <Button
             type="primary"
@@ -277,7 +287,7 @@ const WorkstationRowActions = ({
           </Popconfirm>
         </>
       ) : null}
-      {serverId ? (
+      {canWrite && serverId ? (
         <UpdateNecessiButton
           workstation={workstation}
           serverId={serverId}
@@ -285,36 +295,38 @@ const WorkstationRowActions = ({
           disabled={containerPending || isContainerRunning}
         />
       ) : null}
-      <Collapse
-        ghost
-        bordered={false}
-        size="small"
-        defaultActiveKey={[]}
-        items={[
-          {
-            key: "danger",
-            label: "危险操作",
-            children: (
-              <Space direction="vertical" size="small">
-                {canOperateContainer ? (
-                  <Popconfirm
-                    title="删除确认"
-                    description="确定要删除容器吗?"
-                    okText="是"
-                    cancelText="否"
-                    onConfirm={() => removeMutation.mutate(request)}
-                  >
-                    <Button danger loading={containerPending}>
-                      删除容器
-                    </Button>
-                  </Popconfirm>
-                ) : null}
-                <DeleteWorkstationButton workstation={workstation} />
-              </Space>
-            ),
-          },
-        ]}
-      />
+      {canWrite ? (
+        <Collapse
+          ghost
+          bordered={false}
+          size="small"
+          defaultActiveKey={[]}
+          items={[
+            {
+              key: "danger",
+              label: "危险操作",
+              children: (
+                <Space direction="vertical" size="small">
+                  {canOperateContainer ? (
+                    <Popconfirm
+                      title="删除确认"
+                      description="确定要删除容器吗?"
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={() => removeMutation.mutate(request)}
+                    >
+                      <Button danger loading={containerPending}>
+                        删除容器
+                      </Button>
+                    </Popconfirm>
+                  ) : null}
+                  <DeleteWorkstationButton workstation={workstation} />
+                </Space>
+              ),
+            },
+          ]}
+        />
+      ) : null}
     </Space>
   );
 };

@@ -57,6 +57,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       user,
       isAuthenticated: user != null,
       isAdmin: user?.role === UserRole.ADMIN,
+      canWrite: user?.role === UserRole.ADMIN,
+      canControlContainers: user != null,
       login,
       logout,
     }),

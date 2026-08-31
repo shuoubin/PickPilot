@@ -41,7 +41,7 @@ import {
 } from "../utils/vipValidation";
 
 const ServerManagementPage: React.FC = () => {
-  const { isAdmin } = useAuth();
+  const { canWrite, canControlContainers } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [versionsServer, setVersionsServer] = useState<LiveServer | null>(null);
   const [settingsServer, setSettingsServer] = useState<LiveServer | null>(null);
@@ -210,7 +210,7 @@ const ServerManagementPage: React.FC = () => {
         ),
       },
     ];
-    if (isAdmin) {
+    if (canWrite) {
       base.push({
         title: "操作",
         key: "action",
@@ -224,7 +224,7 @@ const ServerManagementPage: React.FC = () => {
       });
     }
     return base;
-  }, [isAdmin, openSettings]);
+  }, [canWrite, openSettings]);
 
   if (error) {
     return <ListErrorAlert prefix="加载服务器列表失败" error={error} />;
@@ -241,7 +241,7 @@ const ServerManagementPage: React.FC = () => {
 
   return (
     <>
-      {isAdmin ? (
+      {canWrite ? (
         <div style={{ marginBottom: 16 }}>
           <Button type="primary" onClick={() => setDrawerOpen(true)}>
             添加服务器
@@ -261,7 +261,8 @@ const ServerManagementPage: React.FC = () => {
               containers={allContainers}
               serverId={record.server.id}
               size="small"
-              canWrite={isAdmin}
+              canWrite={canWrite}
+              canControlContainers={canControlContainers}
             />
           ),
         }}
@@ -275,7 +276,8 @@ const ServerManagementPage: React.FC = () => {
             containers={allContainers}
             size="small"
             showSiteAndVip
-            canWrite={isAdmin}
+            canWrite={canWrite}
+            canControlContainers={canControlContainers}
           />
         </div>
       ) : null}
