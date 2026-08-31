@@ -22,6 +22,7 @@
 
 #include "agent_config.hpp"
 #include "command/command_handler.hpp"
+#include "data_cleaner.hpp"
 #include "docker/container_util.hpp"
 #include "mongocxx/instance-fwd.hpp"
 #include "mongocxx/pool-fwd.hpp"
@@ -61,6 +62,12 @@ ABSL_FLAG(std::string, keepalived_config_path,
           "Keepalived config file path inside agent container");
 ABSL_FLAG(std::string, necessi_container_prefix, "necessi_",
           "Prefix for necessi workload containers");
+ABSL_FLAG(std::string, necessi_data_path, "/data/necessi/data",
+          "Data directory monitored for disk cleanup");
+ABSL_FLAG(double, disk_cleanup_threshold, 0.8,
+          "Disk usage threshold in (0, 1] to trigger cleanup");
+ABSL_FLAG(int, disk_check_interval_seconds, 60,
+          "Interval in seconds between disk usage checks");
 
 namespace {
 
@@ -78,6 +85,18 @@ void ValidateFlags() {
   if (absl::GetFlag(FLAGS_resource_report_interval_seconds) <= 0) {
     LOG(ERROR) << "--resource_report_interval_seconds must be > 0";
     std::exit(1);
+  }
+  const auto threshold = absl::GetFlag(FLAGS_disk_cleanup_threshold);
+  if (threshold <= 0.0 || threshold > 1.0) {
+    LOG(WARNING) << "Invalid disk_cleanup_threshold: " << threshold
+                 << ", using default 0.8";
+    absl::SetFlag(&FLAGS_disk_cleanup_threshold, 0.8);
+  }
+  if (absl::GetFlag(FLAGS_disk_check_interval_seconds) <= 0) {
+    LOG(WARNING) << "Invalid disk_check_interval_seconds: "
+                 << absl::GetFlag(FLAGS_disk_check_interval_seconds)
+                 << ", using default 60";
+    absl::SetFlag(&FLAGS_disk_check_interval_seconds, 60);
   }
 }
 
@@ -194,6 +213,12 @@ int main(int argc, char **argv) {
       },
       std::chrono::seconds(
           absl::GetFlag(FLAGS_resource_report_interval_seconds)));
+
+  // 磁盘清理：本地部署通过阈值触发，按日期目录从旧到新删除数据
+  const greenseer::DataCleaner data_cleaner(
+      absl::GetFlag(FLAGS_necessi_data_path),
+      absl::GetFlag(FLAGS_disk_cleanup_threshold),
+      std::chrono::seconds(absl::GetFlag(FLAGS_disk_check_interval_seconds)));
 
   // 立即各上报一次，不等第一个周期
   status_timer.Wake();

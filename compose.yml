@@ -84,6 +84,9 @@ services:
       - --agent_ip=${AGENT_NODE_IP}
       - --server_id=${SERVER_ID}
       - --site_id=${SITE_ID}
+      - --necessi_data_path=/data/necessi/data
+      - --disk_cleanup_threshold=${DISK_CLEANUP_THRESHOLD:-0.8}
+      - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
       - --vip_state_dir=/run/agent-vip
       - --host_sleeping_marker_path=/data/greenseer/host-sleeping
       - --keepalived_container_name=greenseer-keepalived
