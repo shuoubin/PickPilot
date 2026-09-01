@@ -2,27 +2,46 @@
 
 #include <absl/log/log.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
 #include "crow/app.h"
 #include "crow/http_request.h"
 #include "crow/websocket.h"
+#include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/topic_util.hpp"
+#include "necessi_container_name.hpp"
 #include "server_status_http.pb.h"
 #include "server_status_mqtt.pb.h"
+#include "server_util.pb.h"
+#include "workstation_http.pb.h"
 
 namespace greenseer {
 
 namespace {
+
+// 容器名前缀（与 agent 默认 --necessi_container_prefix 一致；后端无
+// 该 flag，解析视图时固定使用）
+constexpr std::string_view kNecessiContainerPrefix = "necessi_";
+// 工位列表的 DB 读取 TTL（Broadcast 在 paho 回调线程同步查询）
+constexpr std::chrono::seconds kWorkstationCacheTtl = std::chrono::seconds(10);
+
+// 工位容器视图推送使用的合成主题：走同一 ServerReportTopic 契约，
+// 保证 MatchesFilter 按 site_id 段过滤一致
+std::string WorkstationViewTopic(std::string_view site_id) {
+  return net::mqtt::ServerReportTopic(site_id, "workstations", "workstations");
+}
 
 // admin 全量；场地用户仅本场地；site_id 缺失/空 → 不匹配任何主题
 // （不是"全放行"，避免空值等同通配的坑）。
@@ -86,8 +105,9 @@ std::string BuildPushJson(ProtoJsonResponder &responder,
 
 }  // namespace
 
-ReportWsApi::ReportWsApi(crow::SimpleApp &app, ProtoJsonResponder &responder)
-    : app_(app), responder_(responder) {}
+ReportWsApi::ReportWsApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
+                         WorkstationDao &workstation_dao)
+    : app_(app), responder_(responder), workstation_dao_(workstation_dao) {}
 
 void ReportWsApi::Register() {
   CROW_WEBSOCKET_ROUTE((app_), "/api/ws/reports")
@@ -147,6 +167,16 @@ void ReportWsApi::OnOpen(crow::websocket::connection &conn) {
       conn.send_text(json);
       ++replay_frames;
     }
+    // 工位容器视图重放：与快照重放同锁串行，保证晚于此连接的实时帧
+    // 不会被旧视图插队
+    for (const auto &[site, json] : workstation_view_snapshot_) {
+      const std::string topic = WorkstationViewTopic(site);
+      if (!MatchesFilter(*auth, topic)) {
+        continue;
+      }
+      conn.send_text(json);
+      ++replay_frames;
+    }
     registry_.emplace(&conn, std::move(*auth));  // 所有权迁入 registry_
   }
   LOG(INFO) << "Report WS opened, remote_ip=" << conn.get_remote_ip()
@@ -180,6 +210,36 @@ void ReportWsApi::Broadcast(const std::string &topic,
     return;  // 空 oneof 上报：不缓存、不推送
   }
   snapshot_[topic] = json;
+
+  // 更新工位容器视图的解析输入并触发重算
+  const auto site = net::mqtt::ServerReportTopicSite(topic);
+  const auto server_id = net::mqtt::ServerReportTopicServerId(topic);
+  if (site.has_value() && server_id.has_value()) {
+    switch (report.payload_case()) {
+      case ServerReport::kServerInfo: {
+        ServerLive &live = server_live_[*server_id];
+        live.status = report.server_info().status();
+        live.vips.assign(report.server_info().vips().begin(),
+                         report.server_info().vips().end());
+        break;
+      }
+      case ServerReport::kContainersReport: {
+        auto &containers = server_containers_[*server_id];
+        containers.clear();
+        for (const auto &container : report.containers_report().containers()) {
+          containers.emplace_back(container.name(), container.status());
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    if (report.payload_case() == ServerReport::kServerInfo ||
+        report.payload_case() == ServerReport::kContainersReport) {
+      RecomputeWorkstationViews(*site);
+    }
+  }
+
   if (registry_.empty()) {
     return;  // 无在线连接：仅缓存，等连接到来时重放
   }
@@ -190,6 +250,80 @@ void ReportWsApi::Broadcast(const std::string &topic,
       // websocket.h：send_data → post(WeakWrappedMessage)），连接已销毁
       // 则为 no-op；持锁调用保证调用点连接必然存活（见 OnClose 的
       // 销毁顺序注释），paho 回调线程上调用安全。
+      conn->send_text(json);
+    }
+  }
+}
+
+void ReportWsApi::RecomputeWorkstationViews(std::string_view site_id) {
+  const std::string site(site_id);
+  const auto now = std::chrono::steady_clock::now();
+
+  // 工位列表（TTL 10s）：agent 写站点本地库 → agent-mongodb-sync 同步上云，
+  // 新工位可能有同步延迟，缓存短周期刷新
+  auto ws_time_it = workstation_cache_time_.find(site);
+  if (ws_time_it == workstation_cache_time_.end() ||
+      now - ws_time_it->second > kWorkstationCacheTtl) {
+    ListWorkstationsHttpResponse workstations;
+    if (!workstation_dao_.List(workstations, site_id)) {
+      LOG(ERROR) << "Failed to list workstations for site " << site_id
+                 << ", skip workstation container views";
+      return;
+    }
+    workstation_cache_[site] = std::move(workstations);
+    workstation_cache_time_[site] = now;
+  }
+  const ListWorkstationsHttpResponse &workstations = workstation_cache_[site];
+
+  // 持有者解析：status==ONLINE 且 vip ∈ 运行时 vips（对齐 develop 的
+  // GetByVip——只看运行时持有，不依赖 DB vip_configs，配置过期/迁移
+  // 窗口期不影响容器归属）；vip 唯一，首个匹配即持有者
+  std::map<std::string, std::string> vip_to_server;
+  for (const auto &[server_id, live] : server_live_) {
+    if (live.status != SERVER_STATE_ONLINE) {
+      continue;
+    }
+    for (const auto &vip : live.vips) {
+      vip_to_server.emplace(vip, server_id);
+    }
+  }
+
+  ServerStatusPush push;
+  push.set_topic(WorkstationViewTopic(site_id));
+  auto *dst = push.mutable_workstation_container_report();
+  dst->set_site_id(site);
+  for (const auto &workstation : workstations.workstations()) {
+    auto *view = dst->add_views();
+    view->set_workstation_id(workstation.workstation_id());
+    const auto holder_it = vip_to_server.find(workstation.vip());
+    if (holder_it == vip_to_server.end()) {
+      continue;  // 无 ONLINE 持有者：container_name 留空 → 前端渲染 "-"
+    }
+    const auto containers_it = server_containers_.find(holder_it->second);
+    if (containers_it == server_containers_.end()) {
+      continue;  // 持有者尚未上报容器（接管后首个 5s）
+    }
+    for (const auto &[name, status] : containers_it->second) {
+      if (IsNecessiContainerForWorkstation(name, kNecessiContainerPrefix,
+                                           workstation.name())) {
+        view->set_container_name(name);
+        view->set_container_status(status);
+        break;
+      }
+    }
+  }
+
+  // 结果无变化不推送（每 5s 的容器帧会触发重算，避免无意义流量）
+  const std::string json = responder_.Json(push);
+  std::string &cached = workstation_view_snapshot_[site];
+  if (cached == json) {
+    return;
+  }
+  cached = json;
+  LOG(INFO) << "Workstation container views updated for site " << site
+            << ", views=" << dst->views_size();
+  for (const auto &[conn, auth] : registry_) {
+    if (MatchesFilter(auth, push.topic())) {
       conn->send_text(json);
     }
   }

@@ -5,6 +5,7 @@ add_executable(AgentNode
     src/data_cleaner.cpp
     src/system/system_usage.cpp
     src/vip/vip_state.cpp
+    src/vip/vip_takeover.cpp
     src/mqtt/mqtt_publisher.cpp
     src/docker/docker_client.cpp
     src/docker/container_util.cpp

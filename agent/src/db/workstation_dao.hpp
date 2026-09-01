@@ -40,6 +40,10 @@ class WorkstationDao {
   // bulk_write update_one upsert，键 = (workstation_id, node_name, param_key)
   bool UpsertParameters(const std::string &workstation_id,
                         const std::vector<WorkstationParameter> &parameters);
+  // 按 vip 查询未软删除工位名（VIP 接管启动容器用）；DB 异常返回 false，
+  // 无匹配返回 true 且 names 为空。同时兼容旧字段 name。
+  bool ListWorkstationsByVip(const std::string &vip,
+                             std::vector<std::string> &names);
 
  private:
   mongocxx::pool &pool_;

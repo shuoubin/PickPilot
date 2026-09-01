@@ -99,4 +99,22 @@ inline std::optional<std::string_view> ServerReportTopicSite(
   return parts[0];
 }
 
+// 从报告主题中提取 <server_id> 段（后端解析工位容器视图用）；
+// 非报告主题/段数不符返回 nullopt。返回 std::string（复制），
+// 避免持有临时 substr 的 string_view。
+inline std::optional<std::string> ServerReportTopicServerId(
+    std::string_view topic) {
+  constexpr std::string_view kPrefix = "/greenseer/v1/";
+  if (topic.size() <= kPrefix.size() ||
+      topic.substr(0, kPrefix.size()) != kPrefix) {
+    return std::nullopt;
+  }
+  std::vector<std::string_view> parts =
+      absl::StrSplit(topic.substr(kPrefix.size()), '/');
+  if (parts.size() != 5 || parts[1] != "server" || parts[3] != "report") {
+    return std::nullopt;
+  }
+  return std::string(parts[2]);
+}
+
 }  // namespace greenseer::net::mqtt

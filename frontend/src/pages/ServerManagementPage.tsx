@@ -31,6 +31,8 @@ import {
   serverStatusLabel,
 } from "../types/server";
 import type { LiveServer, VipConfig } from "../types/server";
+import type { ContainerInfo } from "../types/container";
+import type { WorkstationInfo } from "../types/workstation";
 import { formatProgressPercent, orDash } from "../utils/format";
 import { groupWorkstationsByServer } from "../utils/groupWorkstationsByServer";
 import type { ServerWithWorkstations } from "../utils/groupWorkstationsByServer";
@@ -72,16 +74,27 @@ const ServerManagementPage: React.FC = () => {
     );
   }, [data, workstationsQuery.data, liveSnapshot]);
 
-  // 容器状态按服务器上报，但工位可能因 VIP 漂移分组到其他服务器：
-  // 汇总所有服务器的容器列表，工位表格按容器名精确匹配
-  const allContainers = useMemo(
-    () =>
-      (data?.servers ?? []).flatMap(
-        (server) =>
-          mergeLiveServer(server, liveSnapshot.states).containers ?? [],
-      ),
-    [data, liveSnapshot],
-  );
+  // 工位容器视图由后端按 VIP 归属解析推送（对齐 develop 的 GetByVip
+  // 分层：后端解析、前端纯展示），不再跨服务器聚合按名匹配——旧持有者
+  // 的残留列表因此不可达。按 site_id + workstation_id 取视图，有容器
+  // 则生成 ContainerInfo 供表格解析，无视图 → 空列表 → 表格显示 "-"
+  const buildWorkstationContainers = (
+    workstations: WorkstationInfo[],
+  ): ContainerInfo[] => {
+    const containers: ContainerInfo[] = [];
+    for (const ws of workstations) {
+      const view = liveSnapshot.workstationContainers
+        .get(ws.site_id)
+        ?.get(ws.workstation_id);
+      if (view && view.containerName) {
+        containers.push({
+          name: view.containerName,
+          status: view.containerStatus,
+        });
+      }
+    }
+    return containers;
+  };
 
   const settingsMutation = useApiMutation({
     mutationFn: updateServerSettings,
@@ -258,7 +271,7 @@ const ServerManagementPage: React.FC = () => {
           expandedRowRender: (record) => (
             <WorkstationTable
               workstations={record.workstations}
-              containers={allContainers}
+              containers={buildWorkstationContainers(record.workstations)}
               serverId={record.server.id}
               size="small"
               canWrite={canWrite}
@@ -273,7 +286,7 @@ const ServerManagementPage: React.FC = () => {
           <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
           <WorkstationTable
             workstations={orphans}
-            containers={allContainers}
+            containers={buildWorkstationContainers(orphans)}
             size="small"
             showSiteAndVip
             canWrite={canWrite}

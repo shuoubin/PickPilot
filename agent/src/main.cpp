@@ -34,6 +34,7 @@
 #include "system/system_usage.hpp"
 #include "threading/timer_thread.hpp"
 #include "vip/vip_state.hpp"
+#include "vip/vip_takeover.hpp"
 
 ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
 ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
@@ -168,29 +169,19 @@ int main(int argc, char **argv) {
   // 预热 CPU 采样，保证第一次 resource 上报就有有效值
   greenseer::SystemUsageCollector::CollectCpuUsage();
 
-  greenseer::TimerThread status_timer(
-      [&] {
-        // 每周期读一次活跃 VIP：先对账命令订阅集（server_id 主题 + 活跃 VIP
-        // 主题），再复用同一结果填状态上报
-        const auto active_vips =
-            greenseer::ReadActiveVipsFromStateDir(vip_state_dir);
-        publisher.SyncSubscriptions(active_vips);
-        greenseer::ServerStatusReport report;
-        report.set_ip(agent_ip);
-        report.set_agent_version(GREENSSER_VERSION);
-        report.set_status(IsHostSleeping(sleeping_marker)
-                              ? greenseer::SERVER_STATE_SLEEPING
-                              : greenseer::SERVER_STATE_ONLINE);
-        for (const auto &vip : active_vips) {
-          report.add_vips(vip);
-        }
-        publisher.PublishStatusReport(report);
-      },
-      std::chrono::seconds(
-          absl::GetFlag(FLAGS_status_report_interval_seconds)));
+  // VIP 接管：status_timer 每周期对账，新出现的 VIP 拉起其工位停止态容器。
+  // 在 timers 之前构造，析构晚于 timers（status lambda 按引用捕获它）
+  greenseer::VipTakeover vip_takeover(config, pool);
 
+  // 声明在 status_timer 之前：status lambda 需要捕获它，接管启动容器后
+  // Wake 刷新容器状态上报
   greenseer::TimerThread containers_status_timer(
       [&] {
+        // 休眠中跳过上报：容器已全部停止（EXITED），列表对展示无意义，
+        // 且避免每 5s 重复保留过期列表
+        if (IsHostSleeping(sleeping_marker)) {
+          return;
+        }
         // 枚举失败时跳过发布：retain 会覆盖上次真实状态，空列表会造成
         // 「没有容器」的假象
         if (const auto necessi_containers = greenseer::ListNecessiContainers(
@@ -200,6 +191,30 @@ int main(int argc, char **argv) {
       },
       std::chrono::seconds(
           absl::GetFlag(FLAGS_containers_status_report_interval_seconds)));
+
+  greenseer::TimerThread status_timer(
+      [&] {
+        // 每周期读一次活跃 VIP：先对账命令订阅集（server_id 主题 + 活跃 VIP
+        // 主题），再做 VIP 接管对账，最后复用同一结果填状态上报
+        const auto active_vips =
+            greenseer::ReadActiveVipsFromStateDir(vip_state_dir);
+        publisher.SyncSubscriptions(active_vips);
+        const bool host_sleeping = IsHostSleeping(sleeping_marker);
+        if (vip_takeover.Check(active_vips, host_sleeping)) {
+          containers_status_timer.Wake();
+        }
+        greenseer::ServerStatusReport report;
+        report.set_ip(agent_ip);
+        report.set_agent_version(GREENSSER_VERSION);
+        report.set_status(host_sleeping ? greenseer::SERVER_STATE_SLEEPING
+                                        : greenseer::SERVER_STATE_ONLINE);
+        for (const auto &vip : active_vips) {
+          report.add_vips(vip);
+        }
+        publisher.PublishStatusReport(report);
+      },
+      std::chrono::seconds(
+          absl::GetFlag(FLAGS_status_report_interval_seconds)));
 
   greenseer::TimerThread resource_timer(
       [&] {

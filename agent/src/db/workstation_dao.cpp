@@ -17,6 +17,7 @@
 #include "mongocxx/model/update_one-fwd.hpp"
 #include "mongocxx/model/write-fwd.hpp"
 #include "mongocxx/options/bulk_write-fwd.hpp"
+#include "mongocxx/options/find-fwd.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "time/timestamp.hpp"
 #include "workstation_mqtt.pb.h"
@@ -217,6 +218,42 @@ bool WorkstationDao::UpsertParameters(
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "UpsertWorkstationParameters failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::ListWorkstationsByVip(const std::string &vip,
+                                           std::vector<std::string> &names) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    mongocxx::options::find opts;
+    opts.projection(make_document(kvp(kKeyWorkstationName, 1),
+                                  kvp(kKeyWorkstationNameOld, 1)));
+
+    // {$ne: true} 同时匹配字段缺失与 false（Mongo 语义），一条过滤即排除软删除
+    auto cursor = cl_workstation_info.find(
+        make_document(
+            kvp(kKeyWorkstationVip, vip),
+            kvp(kKeyWorkstationDeleted, make_document(kvp("$ne", true))))
+            .view(),
+        opts);
+
+    names.clear();
+    for (const auto &doc : cursor) {
+      auto iter = doc.find(kKeyWorkstationName);
+      if (iter == doc.end()) {
+        iter = doc.find(kKeyWorkstationNameOld);  // 旧字段 name 回退，同 Get()
+      }
+      if (iter == doc.end() || iter->type() != bsoncxx::type::k_string) {
+        continue;
+      }
+      names.emplace_back(iter->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "ListWorkstationsByVip failed: " << e.what();
     return false;
   }
 }

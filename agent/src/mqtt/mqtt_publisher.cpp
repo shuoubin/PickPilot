@@ -220,6 +220,8 @@ void MqttPublisher::Stop() {
   // 显式发布 OFFLINE：SIGTERM 干净断线不会触发 LWT，容器重启也要让
   // 订阅端立即看到 OFFLINE
   Publish(ReportTopic("status"), MakeOfflineReport(agent_ip_));
+  // 干净停机时清空保留的容器上报，避免订阅端/后连客户端拿到过期容器列表
+  PublishContainerStatusReport({});
   try {
     client_->disconnect()->wait_for(std::chrono::seconds(5));
   } catch (const mqtt::exception &e) {

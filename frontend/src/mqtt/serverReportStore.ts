@@ -11,17 +11,41 @@ const TOPIC_PATTERN =
 
 type Listener = () => void;
 
+// 后端解析后的工位容器视图（按 VIP 归属到当前 ONLINE 持有者）：
+// 外层按 site_id、内层按 workstation_id，随 WorkstationContainerReport
+// 推送整体替换。前端工位表格直接消费，不再跨服务器聚合匹配。
+export interface WorkstationContainerView {
+  containerName: string;
+  containerStatus: number;
+}
+
 export interface LiveSnapshot {
   states: ReadonlyMap<string, LiveServerState>;
+  workstationContainers: ReadonlyMap<
+    string,
+    ReadonlyMap<string, WorkstationContainerView>
+  >;
   version: number;
 }
 
 const liveStates = new Map<string, LiveServerState>();
+const workstationContainers = new Map<
+  string,
+  ReadonlyMap<string, WorkstationContainerView>
+>();
 const listeners = new Set<Listener>();
-let snapshot: LiveSnapshot = { states: liveStates, version: 0 };
+let snapshot: LiveSnapshot = {
+  states: liveStates,
+  workstationContainers,
+  version: 0,
+};
 
 function notify(): void {
-  snapshot = { states: liveStates, version: snapshot.version + 1 };
+  snapshot = {
+    states: liveStates,
+    workstationContainers,
+    version: snapshot.version + 1,
+  };
   listeners.forEach((listener) => listener());
 }
 
@@ -65,6 +89,30 @@ export function applyPush(
   topic: string,
   push: greenseer.ServerStatusPush,
 ): void {
+  // 工位容器视图：后端按 VIP 归属解析后的推送，按 site 整体替换
+  // （topic 为后端合成，不走下方 server 维度解析）
+  if (push.payload === "workstationContainerReport") {
+    const report = push.workstationContainerReport;
+    if (report && typeof report.siteId === "string") {
+      const views = new Map<string, WorkstationContainerView>();
+      for (const view of report.views ?? []) {
+        if (typeof view.workstationId === "string") {
+          views.set(view.workstationId, {
+            containerName:
+              typeof view.containerName === "string" ? view.containerName : "",
+            containerStatus:
+              typeof view.containerStatus === "number"
+                ? view.containerStatus
+                : 7,
+          });
+        }
+      }
+      workstationContainers.set(report.siteId, views);
+      notify();
+    }
+    return;
+  }
+
   const match = TOPIC_PATTERN.exec(topic);
   if (!match) {
     return;

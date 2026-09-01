@@ -20,7 +20,22 @@ message ServerStatusPush {
     ServerMemoryInfo memory_report = 4;
     ServerDiskInfo disk_report = 5;
     ContainerStatusInfo containers_report = 6;
+    // 后端解析后的工位容器视图：按工位 VIP 归属到当前 ONLINE 持有者，
+    // 前端工位表格直接消费，不再自行跨服务器聚合匹配
+    WorkstationContainerReport workstation_container_report = 7;
   }
+}
+
+// 工位容器视图（后端解析结果）：container_name 为空表示当前无容器，
+// 前端渲染 "-"；container_status 语义沿用 ContainerState 数值。
+message WorkstationContainerView {
+  string workstation_id = 1;
+  string container_name = 2;
+  int32 container_status = 3;
+}
+message WorkstationContainerReport {
+  string site_id = 1;
+  repeated WorkstationContainerView views = 2;
 }
 
 message ServerStatusInfo {
