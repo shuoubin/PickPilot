@@ -19,6 +19,7 @@ message ServerInfo {
 
 message ListServersHttpResponse {
   repeated ServerInfo servers = 1;
+  string version = 2;
 }
 
 message CreateServerHttpRequest {

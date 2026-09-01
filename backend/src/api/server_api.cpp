@@ -82,6 +82,7 @@ ServerApi::ServerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
 
 crow::status ServerApi::ListServerHandler(const AuthContext &auth,
                                           ListServersHttpResponse &res) {
+  res.set_version(GREENSSER_VERSION);
   if (!server_dao_.List(res, SiteFilterFor(auth))) {
     return crow::status::INTERNAL_SERVER_ERROR;
   }

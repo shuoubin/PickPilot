@@ -69,6 +69,7 @@ export interface ServerInfo {
 
 export interface GetServerResponse {
   servers: ServerInfo[];
+  version?: string;
 }
 
 export interface CreateServerRequest {

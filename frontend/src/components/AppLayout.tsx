@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   CloudSyncOutlined,
   DesktopOutlined,
@@ -8,6 +9,8 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import { Button, Layout, Menu, Space, Tag, theme, Typography } from "antd";
+import { queryKeys } from "../api/queryKeys";
+import { getServers } from "../api/serverApi";
 import { useAuth } from "../context/AuthContext";
 import { roleLabel } from "../types/user";
 import ServerManagementPage from "../pages/ServerManagementPage";
@@ -63,6 +66,12 @@ const AppLayout = () => {
   const {
     token: { colorBgContainer, borderRadiusLG },
   } = theme.useToken();
+
+  // 版本号：与服务器列表共用缓存键，页脚展示
+  const { data: serverData } = useQuery({
+    queryKey: queryKeys.servers,
+    queryFn: getServers,
+  });
 
   const visiblePages = useMemo(
     () => MENU_PAGES.filter((item) => !item.adminOnly || isAdmin),
@@ -141,7 +150,8 @@ const AppLayout = () => {
           {currentPage}
         </Content>
         <Footer style={{ textAlign: "center" }}>
-          Greenseer © 2025-2026 Created by Shanghai Yincheng Team
+          Greenseer {serverData?.version ? `${serverData.version}` : ""} ©
+          2025-2026 Created by Shanghai Yincheng Team
         </Footer>
       </Layout>
     </Layout>
