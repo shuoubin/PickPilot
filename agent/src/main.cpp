@@ -203,7 +203,9 @@ int main(int argc, char **argv) {
         // 「没有容器」的假象
         if (const auto necessi_containers = greenseer::ListNecessiContainers(
                 config.necessi_container_prefix)) {
-          publisher.PublishContainerStatusReport(*necessi_containers);
+          auto containers = *necessi_containers;
+          greenseer::CollectContainerResourceUsage(containers);
+          publisher.PublishContainerStatusReport(containers);
         }
       },
       std::chrono::seconds(

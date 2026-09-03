@@ -70,8 +70,15 @@ class ReportWsApi {
 
   // ---- 工位容器视图解析状态 ----
   std::map<std::string, ServerLive> server_live_;
-  std::map<std::string, std::vector<std::pair<std::string, int32_t>>>
-      server_containers_;
+  // server_id → 最近一次 containers 上报（含资源用量；非运行态/采集失败为 0）
+  struct ContainerStateInfo {
+    std::string name;
+    int32_t status = 0;
+    double cpu_percent = 0.0;
+    uint64_t memory_used_bytes = 0;
+    uint64_t memory_limit_bytes = 0;
+  };
+  std::map<std::string, std::vector<ContainerStateInfo>> server_containers_;
   // DB 读取 TTL 缓存（paho 回调线程同步查询，靠 TTL 摊薄）
   std::map<std::string, ListWorkstationsHttpResponse> workstation_cache_;
   std::map<std::string, std::chrono::steady_clock::time_point>

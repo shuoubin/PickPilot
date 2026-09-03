@@ -94,6 +94,9 @@ const ServerManagementPage: React.FC = () => {
         containers.push({
           name: view.containerName,
           status: view.containerStatus,
+          cpuPercent: view.containerCpuPercent,
+          memoryUsedBytes: view.containerMemoryUsedBytes,
+          memoryLimitBytes: view.containerMemoryLimitBytes,
         });
       }
     }

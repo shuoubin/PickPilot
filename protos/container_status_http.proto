@@ -13,6 +13,10 @@ status 为 int32，语义沿用 agent 侧 docker ContainerState：
 message ContainerInfo {
   string name = 1;
   int32 status = 2;
+  // 语义同 container_status_mqtt.proto：非运行态或采集失败为 0
+  double cpu_percent = 3;
+  uint64 memory_used_bytes = 4;
+  uint64 memory_limit_bytes = 5;
 }
 message ContainerStatusInfo {
   repeated ContainerInfo containers = 1;

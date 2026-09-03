@@ -12,6 +12,9 @@ const std::string kDockerEndpointStart = "/containers/{id}/start";
 const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
 const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
 const std::string kDockerEndpointContainerUpdate = "/containers/{id}/update";
+// stream=false：单次返回一个 JSON 对象（CPU 差值 + 内存用量），
+// 兼容现有缓冲式响应读取，无需流式解析
+const std::string kDockerEndpointStats = "/containers/{id}/stats?stream=false";
 
 const std::string kDockerEndpointContainerCreate =
     "/containers/create?name={name}";
@@ -48,6 +51,14 @@ struct InspectContainerResult {
   int code = 500;
   std::string message;
   ContainerState status = CONTAINER_STATE_UNSPECIFIED;
+};
+
+struct ContainerStatsResult {
+  int code = 500;
+  std::string message;
+  double cpu_percent = 0.0;
+  uint64_t memory_used_bytes = 0;
+  uint64_t memory_limit_bytes = 0;
 };
 
 struct ContainerConfigResult {
@@ -109,6 +120,9 @@ class DockerClient {
   // 返回 inspect 原始 JSON（克隆容器配置用）
   void InspectContainerConfig(const std::string &name,
                               ContainerConfigResult &result);
+  // 一次性容器资源统计（stream=false 返回单 JSON 对象）；
+  // 解析失败/容器非运行态保持 0，调用方按 code 判断 HTTP 成败
+  void ContainerStats(const std::string &name, ContainerStatsResult &result);
   void UpdateRestartPolicy(const std::string &name, const std::string &policy,
                            SimpleContainerResult &result);
   void StartContainer(const std::string &name, SimpleContainerResult &result);

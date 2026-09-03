@@ -93,6 +93,9 @@ std::string BuildPushJson(ProtoJsonResponder &responder,
         auto *item = dst->add_containers();
         item->set_name(container.name());
         item->set_status(container.status());
+        item->set_cpu_percent(container.cpu_percent());
+        item->set_memory_used_bytes(container.memory_used_bytes());
+        item->set_memory_limit_bytes(container.memory_limit_bytes());
       }
       break;
     }
@@ -200,7 +203,9 @@ void ReportWsApi::Broadcast(const std::string &topic,
         auto &containers = server_containers_[*server_id];
         containers.clear();
         for (const auto &container : report.containers_report().containers()) {
-          containers.emplace_back(container.name(), container.status());
+          containers.push_back(ContainerStateInfo{
+              container.name(), container.status(), container.cpu_percent(),
+              container.memory_used_bytes(), container.memory_limit_bytes()});
         }
         break;
       }
@@ -277,11 +282,14 @@ void ReportWsApi::RecomputeWorkstationViews(std::string_view site_id) {
     if (containers_it == server_containers_.end()) {
       continue;  // 持有者尚未上报容器（接管后首个 5s）
     }
-    for (const auto &[name, status] : containers_it->second) {
-      if (IsNecessiContainerForWorkstation(name, kNecessiContainerPrefix,
-                                           workstation.name())) {
-        view->set_container_name(name);
-        view->set_container_status(status);
+    for (const auto &container : containers_it->second) {
+      if (IsNecessiContainerForWorkstation(
+              container.name, kNecessiContainerPrefix, workstation.name())) {
+        view->set_container_name(container.name);
+        view->set_container_status(container.status);
+        view->set_container_cpu_percent(container.cpu_percent);
+        view->set_container_memory_used_bytes(container.memory_used_bytes);
+        view->set_container_memory_limit_bytes(container.memory_limit_bytes);
         break;
       }
     }

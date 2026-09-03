@@ -17,6 +17,10 @@ type Listener = () => void;
 export interface WorkstationContainerView {
   containerName: string;
   containerStatus: number;
+  // 容器资源用量：非运行态/采集失败为 0，limit==0 表示无资源数据
+  containerCpuPercent: number;
+  containerMemoryUsedBytes: number;
+  containerMemoryLimitBytes: number;
 }
 
 export interface LiveSnapshot {
@@ -104,6 +108,14 @@ export function applyPush(
               typeof view.containerStatus === "number"
                 ? view.containerStatus
                 : 7,
+            containerCpuPercent:
+              typeof view.containerCpuPercent === "number"
+                ? view.containerCpuPercent
+                : 0,
+            containerMemoryUsedBytes:
+              toNumber(view.containerMemoryUsedBytes) ?? 0,
+            containerMemoryLimitBytes:
+              toNumber(view.containerMemoryLimitBytes) ?? 0,
           });
         }
       }
@@ -175,7 +187,18 @@ export function applyPush(
         (container) =>
           typeof container.name === "string" &&
           typeof container.status === "number"
-            ? [{ name: container.name, status: container.status }]
+            ? [
+                {
+                  name: container.name,
+                  status: container.status,
+                  cpuPercent:
+                    typeof container.cpuPercent === "number"
+                      ? container.cpuPercent
+                      : 0,
+                  memoryUsedBytes: toNumber(container.memoryUsedBytes) ?? 0,
+                  memoryLimitBytes: toNumber(container.memoryLimitBytes) ?? 0,
+                },
+              ]
             : [],
       );
       break;

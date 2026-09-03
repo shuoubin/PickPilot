@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -289,6 +290,53 @@ void DockerClient::InspectContainerConfig(const std::string &name,
   } else {
     const crow::json::rvalue data = crow::json::load(response);
     result.message = data["message"].s();
+  }
+}
+
+void DockerClient::ContainerStats(const std::string &name,
+                                  ContainerStatsResult &result) {
+  const std::string endpoint = UrlFormat(kDockerEndpointStats, {{"id", name}});
+
+  std::string response;
+  // stats 是 5s 上报周期的旁路数据：单容器上限 5s，挂起容器不能拖垮上报
+  const int http_status_code = PerformRequest(endpoint, "GET", "", &response,
+                                              /*auth_base64=*/{},
+                                              /*timeout_seconds=*/5);
+  result.code = http_status_code;
+  if (http_status_code != crow::status::OK) {
+    return;  // 404/409（列表与 stats 之间容器已停止）等 → 发布 0
+  }
+  try {
+    const crow::json::rvalue data = crow::json::load(response);
+    const auto &cpu_stats = data["cpu_stats"];
+    const auto &precpu_stats = data["precpu_stats"];
+
+    // 有符号差值：容器在两次采样间重启（precpu > cpu）时返回 0%，
+    // 避免 uint64 回绕产生巨大假百分比；首帧差值为 0 同样得 0
+    const auto cpu_delta =
+        static_cast<int64_t>(cpu_stats["cpu_usage"]["total_usage"].u()) -
+        static_cast<int64_t>(precpu_stats["cpu_usage"]["total_usage"].u());
+    const auto system_delta =
+        static_cast<int64_t>(cpu_stats["system_cpu_usage"].u()) -
+        static_cast<int64_t>(precpu_stats["system_cpu_usage"].u());
+
+    uint64_t online_cpus = cpu_stats["online_cpus"].u();
+    if (online_cpus == 0) {
+      // 兼容旧版 docker：无 online_cpus 时按 percpu_usage 条目数推断
+      online_cpus = cpu_stats["cpu_usage"]["percpu_usage"].size();
+    }
+    // docker CLI 同款公式；多核时百分比可超过 100
+    if (cpu_delta > 0 && system_delta > 0 && online_cpus > 0) {
+      result.cpu_percent = static_cast<double>(cpu_delta) /
+                           static_cast<double>(system_delta) *
+                           static_cast<double>(online_cpus) * 100.0;
+    }
+    result.memory_used_bytes = data["memory_stats"]["usage"].u();
+    result.memory_limit_bytes = data["memory_stats"]["limit"].u();
+  } catch (const std::exception &e) {
+    // 字段缺失/类型不符（crow 开启错误检查会抛异常）：按无数据处理
+    LOG(WARNING) << "Failed to parse docker stats for " << name << ": "
+                 << e.what();
   }
 }
 

@@ -331,10 +331,13 @@ void MqttPublisher::PublishContainerStatusReport(
     const std::vector<greenseer::NecessiContainer> &containers) {
   ServerReport envelope;
   auto *container_report = envelope.mutable_containers_report();
-  for (const auto &[name, status] : containers) {
+  for (const auto &container : containers) {
     auto *info = container_report->add_containers();
-    info->set_name(name);
-    info->set_status(static_cast<int32_t>(status));
+    info->set_name(container.name);
+    info->set_status(static_cast<int32_t>(container.status));
+    info->set_cpu_percent(container.cpu_percent);
+    info->set_memory_used_bytes(container.memory_used_bytes);
+    info->set_memory_limit_bytes(container.memory_limit_bytes);
   }
   Publish(ReportTopic("containers"), envelope);
 }

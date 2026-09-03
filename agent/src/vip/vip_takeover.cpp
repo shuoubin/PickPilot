@@ -50,16 +50,18 @@ bool VipTakeover::Check(const std::vector<std::string> &active_vips,
       }
 
       for (const auto &workstation_name : workstation_names) {
-        for (const auto &[name, state] : *containers) {
-          if (IsNecessiContainerForWorkstation(name, necessi_container_prefix_,
+        for (const auto &container : *containers) {
+          if (IsNecessiContainerForWorkstation(container.name,
+                                               necessi_container_prefix_,
                                                workstation_name) &&
-              IsStoppedLike(state)) {
-            if (StartContainerByName(name)) {
-              LOG(INFO) << "VIP takeover: started " << name << " for " << vip;
+              IsStoppedLike(container.status)) {
+            if (StartContainerByName(container.name)) {
+              LOG(INFO) << "VIP takeover: started " << container.name << " for "
+                        << vip;
               started_any = true;
             } else {
-              LOG(ERROR) << "VIP takeover: failed to start " << name << " for "
-                         << vip;
+              LOG(ERROR) << "VIP takeover: failed to start " << container.name
+                         << " for " << vip;
             }
           }
         }

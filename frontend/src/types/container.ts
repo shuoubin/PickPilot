@@ -42,6 +42,11 @@ export function hasContainer(
 export interface ContainerInfo {
   name: string;
   status: number;
+  /** 容器 CPU 百分比（0~100+，多核可超 100）；非运行态/采集失败为 0 */
+  cpuPercent?: number;
+  /** 容器内存用量/限制（字节）；无资源数据为 0 */
+  memoryUsedBytes?: number;
+  memoryLimitBytes?: number;
 }
 
 /** start/stop/restart/remove 容器命令请求（backend 按 site_id+vip 经 MQTT

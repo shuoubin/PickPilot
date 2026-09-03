@@ -28,10 +28,14 @@ message ServerStatusPush {
 
 // 工位容器视图（后端解析结果）：container_name 为空表示当前无容器，
 // 前端渲染 "-"；container_status 语义沿用 ContainerState 数值。
+// cpu/mem 语义同 container_status_mqtt.proto：无数据（非运行态/采集失败）为 0
 message WorkstationContainerView {
   string workstation_id = 1;
   string container_name = 2;
   int32 container_status = 3;
+  double container_cpu_percent = 4;
+  uint64 container_memory_used_bytes = 5;
+  uint64 container_memory_limit_bytes = 6;
 }
 message WorkstationContainerReport {
   string site_id = 1;

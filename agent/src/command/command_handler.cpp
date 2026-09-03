@@ -806,9 +806,10 @@ void CommandHandler::HandleDeleteWorkstation(const ServerMqttRequest &request,
     const auto containers =
         ListNecessiContainers(config_.necessi_container_prefix);
     if (containers.has_value()) {
-      for (const auto &[name, state] : *containers) {
-        if (IsNecessiContainerForWorkstation(
-                name, config_.necessi_container_prefix, workstation_name)) {
+      for (const auto &container : *containers) {
+        if (IsNecessiContainerForWorkstation(container.name,
+                                             config_.necessi_container_prefix,
+                                             workstation_name)) {
           result->set_status_code(crow::status::CONFLICT);
           result->set_message("工位下有容器，不允许删除");
           return;
@@ -862,20 +863,21 @@ void CommandHandler::HandleUpdateNecessi(const ServerMqttRequest &request,
   const auto containers =
       ListNecessiContainers(config_.necessi_container_prefix);
   if (containers.has_value()) {
-    for (const auto &[name, state] : *containers) {
-      if (!IsNecessiContainerForWorkstation(
-              name, config_.necessi_container_prefix, workstation_name)) {
+    for (const auto &container : *containers) {
+      if (!IsNecessiContainerForWorkstation(container.name,
+                                            config_.necessi_container_prefix,
+                                            workstation_name)) {
         continue;
       }
       previous_version = ExtractVersionFromContainerName(
-          name, config_.necessi_container_prefix);
+          container.name, config_.necessi_container_prefix);
       auto &docker = DockerClient::GetInstance(config_.docker_host);
-      if (!IsStoppedLike(state)) {
+      if (!IsStoppedLike(container.status)) {
         SimpleContainerResult stop_result;
-        docker.StopContainer(name, stop_result);
+        docker.StopContainer(container.name, stop_result);
       }
       SimpleContainerResult remove_result;
-      docker.RemoveContainer(name, remove_result);
+      docker.RemoveContainer(container.name, remove_result);
       if (remove_result.code != crow::status::NO_CONTENT) {
         http_response->set_status_code(remove_result.code);
         http_response->set_message(remove_result.message.empty()

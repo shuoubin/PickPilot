@@ -30,12 +30,27 @@ import type {
   DefaultContainerRequest,
 } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
-import { orDash } from "../utils/format";
+import { formatProgressPercent, orDash } from "../utils/format";
 import {
   extractVersionFromContainerName,
   findContainerForWorkstation,
 } from "../utils/necessiContainerName";
 import UpdateNecessiModal from "./UpdateNecessiModal";
+import UsageProgress, { PercentBar } from "./UsageProgress";
+
+/** 资源用量可用：容器存在、运行态且采集成功（内存 limit>0）；
+ *  非运行态/采集失败（发布 0）或无容器时不展示资源列 */
+function hasContainerUsage(
+  container?: ContainerInfo,
+): container is ContainerInfo {
+  if (!hasContainer(container)) {
+    return false;
+  }
+  const runningLike =
+    container.status === ContainerStatus.RUNNING ||
+    container.status === ContainerStatus.RESTARTING;
+  return runningLike && (container.memoryLimitBytes ?? 0) > 0;
+}
 
 interface WorkstationTableProps {
   workstations: WorkstationInfo[];
@@ -97,6 +112,39 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
               container.status === ContainerStatus.RUNNING ? "success" : "error"
             }
             text={containerStatusLabel(container.status)}
+          />
+        );
+      },
+    },
+    {
+      // 与服务器表格 CPU 列同款排版：仅进度条；无数据（非运行态/采集失败/
+      // 无容器）显示 "-"
+      title: "CPU使用率",
+      key: "container_cpu",
+      render: (_, record) => {
+        const container = findContainerForWorkstation(containers, record.name);
+        if (!hasContainerUsage(container)) {
+          return "-";
+        }
+        return (
+          <PercentBar
+            percent={formatProgressPercent((container.cpuPercent ?? 0) / 100)}
+          />
+        );
+      },
+    },
+    {
+      title: "内存使用率",
+      key: "container_memory",
+      render: (_, record) => {
+        const container = findContainerForWorkstation(containers, record.name);
+        if (!hasContainerUsage(container)) {
+          return "-";
+        }
+        return (
+          <UsageProgress
+            used={container.memoryUsedBytes}
+            total={container.memoryLimitBytes}
           />
         );
       },
