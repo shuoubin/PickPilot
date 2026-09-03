@@ -21,12 +21,15 @@
 
 namespace greenseer {
 
-// /api/ws/reports WebSocket 路由：MQTT 报告实时转发 + 每主题最新快照缓存 +
-// 新连接重放 + 角色/场地过滤。额外承担「工位容器视图」解析：按工位 VIP
-// 归属到当前 ONLINE 持有者（只看运行时 vips，对齐 develop 的 GetByVip
-// 语义），推送给前端直接消费（后端解析、前端纯展示）。
+// /api/ws/reports WebSocket 路由：MQTT 报告实时转发 + 角色/场地过滤。
+// 额外承担「工位容器视图」解析：按工位 VIP 归属到当前 ONLINE 持有者
+// （只看运行时 vips，对齐 develop 的 GetByVip 语义），推送给前端直接
+// 消费（后端解析、前端纯展示）。
 // 数据流：MqttClient 报告钩子（paho 回调线程）→ Broadcast()
-//   → 快照缓存 + 按过滤条件 dispatch（asio io 线程）→ 浏览器。
+//   → 按过滤条件 dispatch（asio io 线程）→ 浏览器。
+// 无快照缓存、无重放：agent 上报帧直接转发，前端连接后的初始状态由
+// agent 周期上报补全（cpu/memory/disk 3s、containers 5s、status 15s，
+// 均 retain；后端 MQTT 重连后 broker 也会立即补发 retained 最新帧）。
 // 认证：onaccept 用 cookie JWT（ParseAuthCookie）；AuthContext 经 userdata
 //   从 accept 传递到 onopen，onopen 中迁入 registry_（值语义持有），
 //   此后 registry_ 负责其生命周期（onclose 时随条目析构）。
@@ -58,23 +61,17 @@ class ReportWsApi {
   ProtoJsonResponder &responder_;
   WorkstationDao &workstation_dao_;
 
-  // 一把锁同时保护 registry_、snapshot_ 与解析状态：
+  // 一把锁同时保护 registry_ 与解析状态：
   // Broadcast 持锁遍历 registry_ 并 dispatch，onclose 持锁 erase——
   // 连接销毁（remove_websocket）恒发生在 onclose 返回之后，故持锁期间
   // registry_ 中的连接对象必然存活（详见 report_ws_api.cpp 注释）。
   std::mutex mutex_;
   std::unordered_map<crow::websocket::connection *, AuthContext> registry_;
-  // 每主题最新推送帧（topic → ServerStatusPush 的 proto3 JSON），
-  // 新连接重放用；起连即被 retained 报告灌满。std::map 保证重放顺序
-  // 确定（按主题字典序）。
-  std::map<std::string, std::string> snapshot_;
 
   // ---- 工位容器视图解析状态 ----
   std::map<std::string, ServerLive> server_live_;
   std::map<std::string, std::vector<std::pair<std::string, int32_t>>>
       server_containers_;
-  // site_id → 最近一次推送的视图帧 JSON（变化检测 + OnOpen 重放）
-  std::map<std::string, std::string> workstation_view_snapshot_;
   // DB 读取 TTL 缓存（paho 回调线程同步查询，靠 TTL 摊薄）
   std::map<std::string, ListWorkstationsHttpResponse> workstation_cache_;
   std::map<std::string, std::chrono::steady_clock::time_point>

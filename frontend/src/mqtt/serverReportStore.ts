@@ -170,7 +170,7 @@ export function applyPush(
       break;
     }
     case "containersReport":
-      // 容器状态列表整体替换（后端缓存的最新上报即该服务器当前全量容器）
+      // 容器状态列表整体替换（上报帧即该服务器当前全量容器）
       state.containers = (push.containersReport?.containers ?? []).flatMap(
         (container) =>
           typeof container.name === "string" &&

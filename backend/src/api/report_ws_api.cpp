@@ -3,7 +3,6 @@
 #include <absl/log/log.h>
 
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -149,38 +148,14 @@ void ReportWsApi::OnOpen(crow::websocket::connection &conn) {
     return;
   }
   const int role = static_cast<int>(auth->role);
-
-  size_t replay_frames = 0;
   {
     std::lock_guard const lock(mutex_);
-    // 快照重放 + 入 registry + 发送，全部在持锁临界区内完成。
-    // 为什么必须在锁内 send_text：send_text 只是 asio::post 入队，
-    // 若在锁外发送，可能被并发 Broadcast 的帧插队，导致旧快照晚于新实时帧
-    // 到达（旧值覆盖新值——status 的 ONLINE/OFFLINE 会持续错误直到下次变化）。
-    // 持锁期间完成的 post 保证任何晚于此连接的 Broadcast 帧都排在其后
-    // （同一 io_context 队列 FIFO）；早于此连接的 Broadcast 帧其值已包含在
-    // 快照拷贝中（同一把锁串行化），内容一致，重复无害。
-    for (const auto &[topic, json] : snapshot_) {
-      if (!MatchesFilter(*auth, topic)) {
-        continue;
-      }
-      conn.send_text(json);
-      ++replay_frames;
-    }
-    // 工位容器视图重放：与快照重放同锁串行，保证晚于此连接的实时帧
-    // 不会被旧视图插队
-    for (const auto &[site, json] : workstation_view_snapshot_) {
-      const std::string topic = WorkstationViewTopic(site);
-      if (!MatchesFilter(*auth, topic)) {
-        continue;
-      }
-      conn.send_text(json);
-      ++replay_frames;
-    }
     registry_.emplace(&conn, std::move(*auth));  // 所有权迁入 registry_
   }
+  // 无快照重放：前端初始状态由 agent 周期上报补全（cpu/memory/disk 3s、
+  // containers 5s、status 15s，均 retain）
   LOG(INFO) << "Report WS opened, remote_ip=" << conn.get_remote_ip()
-            << ", role=" << role << ", replay_frames=" << replay_frames;
+            << ", role=" << role;
 }
 
 void ReportWsApi::OnClose(crow::websocket::connection &conn,
@@ -204,14 +179,12 @@ void ReportWsApi::OnClose(crow::websocket::connection &conn,
 void ReportWsApi::Broadcast(const std::string &topic,
                             const ServerReport &report) {
   std::lock_guard const lock(mutex_);
-  // 快照缓存总是更新（新连接重放依赖），与过滤无关
   const std::string json = BuildPushJson(responder_, topic, report);
   if (json.empty()) {
-    return;  // 空 oneof 上报：不缓存、不推送
+    return;  // 空 oneof 上报：不推送
   }
-  snapshot_[topic] = json;
 
-  // 更新工位容器视图的解析输入并触发重算
+  // 更新工位容器视图的解析输入（与推送无关，无论有无连接都维护）
   const auto site = net::mqtt::ServerReportTopicSite(topic);
   const auto server_id = net::mqtt::ServerReportTopicServerId(topic);
   if (site.has_value() && server_id.has_value()) {
@@ -236,14 +209,15 @@ void ReportWsApi::Broadcast(const std::string &topic,
     }
     if (report.payload_case() == ServerReport::kServerInfo ||
         report.payload_case() == ServerReport::kContainersReport) {
-      RecomputeWorkstationViews(*site);
+      // 无在线连接跳过视图重算（视图无缓存无重放，连接出现后由
+      // 下一次上报帧补全）
+      if (!registry_.empty()) {
+        RecomputeWorkstationViews(*site);
+      }
     }
   }
 
-  if (registry_.empty()) {
-    return;  // 无在线连接：仅缓存，等连接到来时重放
-  }
-
+  // 直接转发给在线连接（无快照缓存：registry 为空时循环即空转）
   for (const auto &[conn, auth] : registry_) {
     if (MatchesFilter(auth, topic)) {
       // send_text 内部 post 到 io_context 并带弱引用守卫（crow
@@ -313,15 +287,9 @@ void ReportWsApi::RecomputeWorkstationViews(std::string_view site_id) {
     }
   }
 
-  // 结果无变化不推送（每 5s 的容器帧会触发重算，避免无意义流量）
+  // 每次重算直接推送：无快照缓存也无变化检测，前端按 site 整体替换
+  // （容器帧每 5s 触发重算，视图帧幂等）
   const std::string json = responder_.Json(push);
-  std::string &cached = workstation_view_snapshot_[site];
-  if (cached == json) {
-    return;
-  }
-  cached = json;
-  LOG(INFO) << "Workstation container views updated for site " << site
-            << ", views=" << dst->views_size();
   for (const auto &[conn, auth] : registry_) {
     if (MatchesFilter(auth, push.topic())) {
       conn->send_text(json);
