@@ -76,7 +76,11 @@ services:
       args:
         - RUNTIME_IMAGE=${REGISTRY_IMAGE:-registry.jihulab.com/yincheng/greenseer}/agent-node-runtime
         - RUNTIME_VERSION=${RUNTIME_VERSION:-latest}
-    container_name: agent-node
+    # 自更新部署契约：容器名带版本号，与镜像 tag 一致（agent 据此得知
+    # 自身容器名；更新时创建 agent-node-<新版本> 与旧容器共存完成交接）。
+    # 历史部署的无版本号容器名 agent-node 统一按旧版容器处理，新 agent
+    # 上线后由 groom 兜底停掉。
+    container_name: agent-node-${VERSION:-latest}
     entrypoint:
       - /app/bin/AgentNode
       - --mqtt_broker_host=${MQTT_BROKER_HOST:-emqx}

@@ -33,6 +33,12 @@ class CommandHandler {
                                 ServerMqttResponse &response) const;
   void HandlePullNecessiVersion(const ServerMqttRequest &request,
                                 ServerMqttResponse &response) const;
+  void HandleUpdateAgent(const ServerMqttRequest &request,
+                         ServerMqttResponse &response) const;
+  void HandleGetAgentConfig(const ServerMqttRequest &request,
+                            ServerMqttResponse &response) const;
+  void HandleListAgentVersions(const ServerMqttRequest &request,
+                               ServerMqttResponse &response) const;
   void HandleUpdateVipConfig(const ServerMqttRequest &request,
                              ServerMqttResponse &response);
   void HandleServerSleep(const ServerMqttRequest &request,

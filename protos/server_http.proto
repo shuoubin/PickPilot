@@ -91,3 +91,71 @@ message ServerWakeHttpResponse {
   string message = 1;
   ServerState status = 4;
 }
+
+// ====================================================
+// Agent 版本更新（agent 自更新）：版本列表只含远程 registry tag；
+// 更新命令经 MQTT update_agent 下发，overrides 为启动参数覆盖
+// （留空 = 新容器继承旧配置）
+message ListAgentVersionsHttpRequest {
+  string id = 1;
+}
+
+// 远程 registry tag 与 agent 本地镜像的合并列表（NecessiVersion.is_local
+// 区分来源；本地预置镜像支持离线更新）
+message ListAgentVersionsHttpResponse {
+  repeated NecessiVersion versions = 1;
+  string message = 501;
+}
+
+message UpdateAgentHttpRequest {
+  string id = 1;
+  string version = 2;
+  // 新容器配置覆盖：空列表 = 继承旧容器克隆配置，非空 = 完整替换
+  repeated string env = 3;
+  repeated string entrypoint = 4;
+  repeated string volumes = 5;
+  bool use_local_image = 6;  // 镜像来源（本地/远程）
+}
+
+message UpdateAgentHttpResponse {
+  string message = 501;
+}
+
+// 查询 agent 当前启动配置（更新弹窗预填）：返回旧容器的实际 docker
+// 配置（entrypoint 为完整启动命令）；agent 离线时查询失败
+message GetAgentConfigHttpRequest {
+  string id = 1;
+}
+
+message GetAgentConfigHttpResponse {
+  repeated string env = 1;
+  repeated string entrypoint = 2;
+  repeated string volumes = 3;
+  string message = 501;
+}
+
+// agent 更新记录（云端 necessi.agent_update_version 集合，
+// update 命令成功回复后由后端写入）
+message AgentUpdateRecord {
+  string id = 1;
+  string server_id = 2;
+  string version = 3;
+  string previous_version = 4;
+  int64 update_time = 5;        // epoch 毫秒
+  string result = 6;            // acknowledged | confirmed | failed
+  string config_overrides = 7;  // 覆盖参数 JSON 快照（审计）
+}
+
+message QueryAgentUpdateVersionRequest {
+  string server_id = 1;
+  int64 start_time = 2;
+  int64 end_time = 3;
+  uint32 page_size = 4;
+  uint32 page_offset = 5;
+}
+
+message QueryAgentUpdateVersionResponse {
+  repeated AgentUpdateRecord records = 1;
+  uint64 total_count = 2;
+  string message = 501;
+}

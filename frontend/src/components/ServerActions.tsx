@@ -11,13 +11,15 @@ interface ServerActionsProps {
   server: LiveServer;
   onOpenVersions: (server: LiveServer) => void;
   onOpenSettings: (server: LiveServer) => void;
+  onOpenUpdateAgent: (server: LiveServer) => void;
 }
 
-// 服务器行操作列：添加工位、版本、设置、休眠/唤醒/删除
+// 服务器行操作列：添加工位、版本、更新Agent、设置、休眠/唤醒/删除
 export default function ServerActions({
   server,
   onOpenVersions,
   onOpenSettings,
+  onOpenUpdateAgent,
 }: ServerActionsProps) {
   const status = server.status ?? ServerStatus.OFFLINE;
 
@@ -47,6 +49,13 @@ export default function ServerActions({
       <NewWorkstationComponent server={server} />
       <Button size="small" onClick={() => onOpenVersions(server)}>
         版本
+      </Button>
+      <Button
+        size="small"
+        disabled={status === ServerStatus.OFFLINE}
+        onClick={() => onOpenUpdateAgent(server)}
+      >
+        更新Agent
       </Button>
       <Button
         size="small"

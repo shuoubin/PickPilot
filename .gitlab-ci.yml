@@ -40,7 +40,13 @@ build-and-check:
     TRUNK_CACHE: $CI_PROJECT_DIR/.trunk_cache
     TRUNK_TELEMETRY: "OFF"
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGREENSSER_VERSION="${CI_COMMIT_TAG#v:-dev}"
+    # tag 流水线用去掉 v 前缀的版本号，MR/Web 流水线用 -dev。注意 bash 里
+    # ${CI_COMMIT_TAG#v:-dev} 不会按预期求值（MR 时 CI_COMMIT_TAG 为空会得到
+    # 空版本号，导致构建产物和 compile_commands.json 中的宏为空串）
+    - |
+      VERSION="${CI_COMMIT_TAG#v}"
+      VERSION="${VERSION:--dev}"
+      cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGREENSSER_VERSION="${VERSION}"
     - cmake --build build -- -j$(nproc)
     - npm --prefix frontend ci
     - npm --prefix frontend run build

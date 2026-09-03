@@ -1,9 +1,12 @@
 #include "server_api.hpp"
 
+#include <absl/log/log.h>
 #include <crow/app.h>
 #include <crow/common.h>
 #include <crow/http_request.h>
+#include <crow/json.h>
 #include <crow/utility.h>
+#include <google/protobuf/repeated_ptr_field.h>
 
 #include <chrono>
 #include <cstdint>
@@ -14,6 +17,7 @@
 
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
+#include "db/agent_update_dao.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "http/proto_json.hpp"
@@ -39,6 +43,53 @@ constexpr std::chrono::milliseconds kDeployVipTimeout =
     std::chrono::seconds(60);
 constexpr std::chrono::milliseconds kSleepWakeTimeout =
     std::chrono::seconds(120);
+constexpr std::chrono::milliseconds kUpdateAgentTimeout =
+    std::chrono::seconds(600);
+constexpr std::chrono::milliseconds kGetAgentConfigTimeout =
+    std::chrono::seconds(60);
+// 本地镜像列表是 agent 侧一次 docker 调用，短超时即可（agent 旧版/离线时
+// 快速降级为远程分组 + 提示，避免版本列表卡一分钟）
+constexpr std::chrono::milliseconds kListAgentVersionsTimeout =
+    std::chrono::seconds(10);
+constexpr uint32_t kMaxAgentUpdateVersionPageSize = 100;
+
+// 配置三列表的轻校验（深层合法性由 daemon 在 create 时裁决，错误经
+// agent 回复透传）：env 需为 KEY=VALUE，volumes 需为 host:container。
+// 返回空串表示通过，否则为错误消息
+// NOLINTBEGIN(bugprone-easily-swappable-parameters)
+std::string ValidateAgentConfigLists(
+    const google::protobuf::RepeatedPtrField<std::string> &env,
+    const google::protobuf::RepeatedPtrField<std::string> &volumes) {
+  for (const auto &entry : env) {
+    if (entry.find('=') == std::string::npos) {
+      return "env 配置项格式无效（需为 KEY=VALUE）：" + entry;
+    }
+  }
+  for (const auto &entry : volumes) {
+    if (entry.find(':') == std::string::npos) {
+      return "volumes 配置项格式无效（需为 宿主机:容器）：" + entry;
+    }
+  }
+  return {};
+}
+// NOLINTEND(bugprone-easily-swappable-parameters)
+
+// 配置快照（审计用）：{"use_local_image": bool, "env": [...],
+// "entrypoint": [...], "volumes": [...]}
+std::string AgentConfigListsToJson(
+    const google::protobuf::RepeatedPtrField<std::string> &env,
+    const google::protobuf::RepeatedPtrField<std::string> &entrypoint,
+    const google::protobuf::RepeatedPtrField<std::string> &volumes,
+    bool use_local_image) {
+  crow::json::wvalue snapshot;
+  snapshot["use_local_image"] = use_local_image;
+  snapshot["env"] = std::vector<std::string>(env.begin(), env.end());
+  snapshot["entrypoint"] =
+      std::vector<std::string>(entrypoint.begin(), entrypoint.end());
+  snapshot["volumes"] =
+      std::vector<std::string>(volumes.begin(), volumes.end());
+  return snapshot.dump();
+}
 
 struct ResolvedServer {
   ServerInfo info;
@@ -73,12 +124,13 @@ bool CanAccessServer(const AuthContext &auth, const ServerInfo &server) {
 
 ServerApi::ServerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
                      ServerDao &server_dao, SiteDao &site_dao,
-                     MqttClient &mqtt_client)
+                     MqttClient &mqtt_client, AgentUpdateDao &agent_update_dao)
     : app_(app),
       responder_(responder),
       server_dao_(server_dao),
       site_dao_(site_dao),
-      mqtt_client_(mqtt_client) {}
+      mqtt_client_(mqtt_client),
+      agent_update_dao_(agent_update_dao) {}
 
 crow::status ServerApi::ListServerHandler(const AuthContext &auth,
                                           ListServersHttpResponse &res) {
@@ -375,6 +427,204 @@ crow::status ServerApi::ServerWakeHandler(const AuthContext & /*auth*/,
   return crow::status::OK;
 }
 
+crow::status ServerApi::ListAgentVersionsHandler(
+    const AuthContext & /*auth*/, const ListAgentVersionsHttpRequest &req,
+    ListAgentVersionsHttpResponse &res) {
+  std::string remote_message;
+  bool remote_failed = false;
+  std::vector<std::string> remote_versions;
+  if (!RegistryClient::ListAgentRemoteVersions(remote_versions)) {
+    remote_failed = true;
+    remote_message = "获取远程镜像列表失败";
+  }
+
+  // version -> is_local；本地存在的镜像覆盖为 true
+  std::map<std::string, bool> versions;
+  for (auto &version : remote_versions) {
+    versions.emplace(std::move(version), false);
+  }
+
+  // 本地镜像：MQTT 下发 list_agent_versions 到该服务器（预置镜像/离线场景）
+  std::string local_message;
+  bool local_failed = false;
+  const auto resolved = ResolveServer(server_dao_, req.id());
+  if (resolved.status != crow::status::OK) {
+    local_failed = true;
+    local_message = resolved.message;
+  } else {
+    ServerMqttRequest mqtt_request;
+    mqtt_request.mutable_list_agent_versions();
+    auto reply = mqtt_client_.Request(resolved.info.site_id(), req.id(),
+                                      mqtt_request, kListAgentVersionsTimeout);
+    if (!reply) {
+      local_failed = true;
+      local_message = "获取本地镜像列表超时";
+    } else if (reply->payload_case() !=
+               ServerMqttResponse::kListAgentVersions) {
+      local_failed = true;
+      local_message = "agent响应异常";
+    } else {
+      const auto &local = reply->list_agent_versions();
+      if (local.http_response().status_code() != crow::status::OK) {
+        local_failed = true;
+        local_message = local.http_response().message().empty()
+                            ? "获取本地镜像列表失败"
+                            : local.http_response().message();
+      } else {
+        for (const auto &version : local.version()) {
+          versions[version] = true;
+        }
+      }
+    }
+  }
+
+  if (remote_failed && local_failed) {
+    res.set_message(remote_message + ";" + local_message);
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  if (remote_failed) {
+    res.set_message(remote_message);
+  } else if (local_failed) {
+    res.set_message(local_message);
+  }
+  for (const auto &[version, is_local] : versions) {
+    auto *item = res.add_versions();
+    item->set_version(version);
+    item->set_is_local(is_local);
+  }
+  return crow::status::OK;
+}
+
+crow::status ServerApi::UpdateAgentHandler(const AuthContext & /*auth*/,
+                                           const UpdateAgentHttpRequest &req,
+                                           UpdateAgentHttpResponse &res) {
+  if (req.id().empty()) {
+    res.set_message("字段id不能为空");
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.version().empty() || !IsStringMatchVersionPattern(req.version())) {
+    res.set_message("版本号格式无效");
+    return crow::status::BAD_REQUEST;
+  }
+  // 配置三列表轻校验（深层合法性由 daemon 在 create 时裁决，
+  // 错误经 agent 回复透传）
+  const std::string config_error =
+      ValidateAgentConfigLists(req.env(), req.volumes());
+  if (!config_error.empty()) {
+    res.set_message(config_error);
+    return crow::status::BAD_REQUEST;
+  }
+  const auto resolved = ResolveServer(server_dao_, req.id());
+  if (resolved.status != crow::status::OK) {
+    res.set_message(resolved.message);
+    return resolved.status;
+  }
+
+  const std::string auth_json = RegistryClient::MakeDockerAuthJson();
+  const std::string auth_base64 =
+      crow::utility::base64encode(auth_json, auth_json.size());
+  ServerMqttRequest mqtt_request;
+  auto *update = mqtt_request.mutable_update_agent();
+  update->set_version(req.version());
+  update->set_auth_json(auth_base64);
+  for (const auto &entry : req.env()) {
+    update->add_env(entry);
+  }
+  for (const auto &entry : req.entrypoint()) {
+    update->add_entrypoint(entry);
+  }
+  for (const auto &entry : req.volumes()) {
+    update->add_volumes(entry);
+  }
+  update->set_use_local_image(req.use_local_image());
+
+  auto reply = mqtt_client_.Request(resolved.info.site_id(), req.id(),
+                                    mqtt_request, kUpdateAgentTimeout);
+  if (!reply) {
+    res.set_message("下发版本更新命令超时");
+    return crow::status::BAD_GATEWAY;
+  }
+  if (reply->payload_case() != ServerMqttResponse::kUpdateAgent) {
+    res.set_message("agent响应异常");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  const auto &result = reply->update_agent();
+  if (result.http_response().status_code() != crow::status::OK) {
+    res.set_message(result.http_response().message().empty()
+                        ? "agent更新失败"
+                        : result.http_response().message());
+    return crow::status::BAD_GATEWAY;
+  }
+
+  // 写更新记录（含配置快照）；记录失败时更新已生效，降级返回错误
+  if (!agent_update_dao_.Insert(
+          req.id(), req.version(), result.previous_version(),
+          AgentConfigListsToJson(req.env(), req.entrypoint(), req.volumes(),
+                                 req.use_local_image()))) {
+    LOG(ERROR) << "Agent updated but failed to save update record: "
+               << req.id();
+    res.set_message("更新已生效，但保存更新记录失败");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  res.set_message(result.http_response().message());
+  return crow::status::OK;
+}
+
+crow::status ServerApi::GetAgentConfigHandler(
+    const AuthContext & /*auth*/, const GetAgentConfigHttpRequest &req,
+    GetAgentConfigHttpResponse &res) {
+  const auto resolved = ResolveServer(server_dao_, req.id());
+  if (resolved.status != crow::status::OK) {
+    res.set_message(resolved.message);
+    return resolved.status;
+  }
+
+  ServerMqttRequest mqtt_request;
+  mqtt_request.mutable_get_agent_config();
+  auto reply = mqtt_client_.Request(resolved.info.site_id(), req.id(),
+                                    mqtt_request, kGetAgentConfigTimeout);
+  if (!reply) {
+    res.set_message("获取agent当前配置超时");
+    return crow::status::BAD_GATEWAY;
+  }
+  if (reply->payload_case() != ServerMqttResponse::kGetAgentConfig) {
+    res.set_message("agent响应异常");
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  for (const auto &entry : reply->get_agent_config().env()) {
+    res.add_env(entry);
+  }
+  for (const auto &entry : reply->get_agent_config().entrypoint()) {
+    res.add_entrypoint(entry);
+  }
+  for (const auto &entry : reply->get_agent_config().volumes()) {
+    res.add_volumes(entry);
+  }
+  return crow::status::OK;
+}
+
+crow::status ServerApi::QueryAgentUpdateVersionsHandler(
+    const AuthContext & /*auth*/, const QueryAgentUpdateVersionRequest &req,
+    QueryAgentUpdateVersionResponse &res) {
+  if (req.page_size() == 0 ||
+      req.page_size() > kMaxAgentUpdateVersionPageSize) {
+    res.set_message("page_size 必须在 1~100 之间");
+    return crow::status::BAD_REQUEST;
+  }
+  if ((req.start_time() > 0) != (req.end_time() > 0)) {
+    res.set_message("start_time 与 end_time 必须成对出现");
+    return crow::status::BAD_REQUEST;
+  }
+  if (req.start_time() > 0 && req.start_time() > req.end_time()) {
+    res.set_message("start_time 不能晚于 end_time");
+    return crow::status::BAD_REQUEST;
+  }
+  if (!agent_update_dao_.List(req, res)) {
+    return crow::status::INTERNAL_SERVER_ERROR;
+  }
+  return crow::status::OK;
+}
+
 void ServerApi::Register() {
   CROW_ROUTE((app_), "/api/servers")
   ([this](const crow::request &req) {
@@ -466,6 +716,54 @@ void ServerApi::Register() {
                    const ServerWakeHttpRequest &request,
                    ServerWakeHttpResponse &response) {
               return ServerWakeHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/server/agent/versions")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedAdminPostHandler<ListAgentVersionsHttpRequest,
+                                             ListAgentVersionsHttpResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const ListAgentVersionsHttpRequest &request,
+                   ListAgentVersionsHttpResponse &response) {
+              return ListAgentVersionsHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/server/agent/current-config")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedAdminPostHandler<GetAgentConfigHttpRequest,
+                                             GetAgentConfigHttpResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const GetAgentConfigHttpRequest &request,
+                   GetAgentConfigHttpResponse &response) {
+              return GetAgentConfigHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/server/agent/update")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedAdminPostHandler<UpdateAgentHttpRequest,
+                                             UpdateAgentHttpResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const UpdateAgentHttpRequest &request,
+                   UpdateAgentHttpResponse &response) {
+              return UpdateAgentHandler(auth, request, response);
+            });
+      });
+
+  CROW_ROUTE((app_), "/api/server/agent/update-versions")
+      .methods("POST"_method)([this](const crow::request &req) {
+        return AuthenticatedAdminPostHandler<QueryAgentUpdateVersionRequest,
+                                             QueryAgentUpdateVersionResponse>(
+            responder_, req,
+            [this](const AuthContext &auth,
+                   const QueryAgentUpdateVersionRequest &request,
+                   QueryAgentUpdateVersionResponse &response) {
+              return QueryAgentUpdateVersionsHandler(auth, request, response);
             });
       });
 }

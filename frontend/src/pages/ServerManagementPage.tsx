@@ -16,6 +16,7 @@ import RuntimeVipCards from "../components/RuntimeVipCards";
 import ServerActions from "../components/ServerActions";
 import ServerSettingsModal from "../components/ServerSettingsModal";
 import ServerVersionsModal from "../components/ServerVersionsModal";
+import UpdateAgentModal from "../components/UpdateAgentModal";
 import UsageProgress, { PercentBar } from "../components/UsageProgress";
 import WorkstationTable from "../components/WorkstationTable";
 import { useAuth } from "../context/AuthContext";
@@ -46,6 +47,9 @@ const ServerManagementPage: React.FC = () => {
   const { canWrite, canControlContainers } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [versionsServer, setVersionsServer] = useState<LiveServer | null>(null);
+  const [updateAgentServer, setUpdateAgentServer] = useState<LiveServer | null>(
+    null,
+  );
   const [settingsServer, setSettingsServer] = useState<LiveServer | null>(null);
   const [settingsForm] = Form.useForm();
 
@@ -231,6 +235,7 @@ const ServerManagementPage: React.FC = () => {
           <ServerActions
             server={record.server}
             onOpenVersions={setVersionsServer}
+            onOpenUpdateAgent={setUpdateAgentServer}
             onOpenSettings={openSettings}
           />
         ),
@@ -305,6 +310,12 @@ const ServerManagementPage: React.FC = () => {
         serverName={versionsServer?.name ?? ""}
         open={versionsServer != null}
         onClose={() => setVersionsServer(null)}
+      />
+
+      <UpdateAgentModal
+        server={updateAgentServer}
+        open={updateAgentServer != null}
+        onClose={() => setUpdateAgentServer(null)}
       />
 
       <ServerSettingsModal

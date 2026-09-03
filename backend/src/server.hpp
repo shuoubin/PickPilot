@@ -5,6 +5,7 @@
 #include "api/site_api.hpp"
 #include "api/user_api.hpp"
 #include "api/workstation_api.hpp"
+#include "db/agent_update_dao.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "db/update_version_dao.hpp"
@@ -34,6 +35,7 @@ class Server {
   ServerDao server_dao_;
   WorkstationDao workstation_dao_;
   UpdateVersionDao update_version_dao_;
+  AgentUpdateDao agent_update_dao_;
   MqttClient mqtt_client_;
   ProtoJsonResponder responder_;
   UserApi user_api_;

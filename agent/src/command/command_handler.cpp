@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -33,6 +35,7 @@
 #include "server_mqtt.pb.h"
 #include "server_util.pb.h"
 #include "threading/timer_thread.hpp"
+#include "update/agent_update.hpp"
 #include "util.pb.h"
 #include "validation/version_util.hpp"
 #include "vip/vip_state.hpp"
@@ -54,6 +57,13 @@ constexpr std::string_view kNecessiContainerPath = "/workspaces/necessi";
 constexpr int32_t kNecessiMemoryMb = 10240;
 constexpr int32_t kNecessiShmSizeMb = 1024;
 constexpr std::string_view kNecessiRestartPolicy = "unless-stopped";
+
+// agent 自更新的软交接检查参数（新容器启动后的确认轮询）
+constexpr int kAgentUpdateVerifyIntervalSeconds = 2;
+constexpr int kAgentUpdateVerifyMaxAttempts = 5;
+// 连续观察到 RUNNING 的采样次数（防止启动即崩的容器在首个采样点仍处于
+// RUNNING 造成误判；间隔 2s 连续两次即要求稳定运行至少 2s）
+constexpr int kAgentUpdateVerifyMinRunningChecks = 2;
 
 bool HasActiveVipConfig(
     const google::protobuf::RepeatedPtrField<VipConfig> &configs) {
@@ -204,6 +214,15 @@ void CommandHandler::Handle(const CommandTask &task) {
     case ServerMqttRequest::kPullNecessiVersion:
       HandlePullNecessiVersion(request, response);
       break;
+    case ServerMqttRequest::kUpdateAgent:
+      HandleUpdateAgent(request, response);
+      break;
+    case ServerMqttRequest::kGetAgentConfig:
+      HandleGetAgentConfig(request, response);
+      break;
+    case ServerMqttRequest::kListAgentVersions:
+      HandleListAgentVersions(request, response);
+      break;
     case ServerMqttRequest::kUpdateVipConfig:
       HandleUpdateVipConfig(request, response);
       break;
@@ -281,6 +300,212 @@ void CommandHandler::HandlePullNecessiVersion(
   if (create_result.code != crow::status::OK) {
     result->set_message("拉取镜像失败");
   }
+}
+
+void CommandHandler::HandleUpdateAgent(const ServerMqttRequest &request,
+                                       ServerMqttResponse &response) const {
+  auto *result = response.mutable_update_agent();
+  auto *http_response = result->mutable_http_response();
+  const auto &update_request = request.update_agent();
+
+  if (!IsStringMatchVersionPattern(update_request.version())) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("更新失败：版本号格式无效");
+    return;
+  }
+  // GREENSSER_VERSION 为编译期版本号宏；trunk 在无 compile_commands.json 时
+  // 合成的编译命令（或空版本构建）会把它展开为空串，触发 size-empty 误报。
+  // 此处语义是与当前版本比较，不可替换为 empty()
+  // NOLINTNEXTLINE(readability-container-size-empty)
+  if (update_request.version() == GREENSSER_VERSION) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("更新失败：已在该版本");
+    return;
+  }
+
+  // 1. 镜像获取：按来源决策。本地来源只认本机已有镜像（预置/离线部署），
+  //    缺失即报错不拉取；远程来源只从 registry 拉取，失败即报错不降级。
+  //    两种失败均不触碰运行态
+  const std::string local_tag =
+      std::string(kAgentImagePrefix) + ":" + update_request.version();
+  if (update_request.use_local_image()) {
+    ListImageResult list_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .ListImage(local_tag, list_result);
+    if (list_result.code != crow::status::OK || list_result.tags.empty()) {
+      http_response->set_status_code(crow::status::BAD_REQUEST);
+      http_response->set_message("更新失败：本地镜像不存在：" + local_tag);
+      return;
+    }
+    LOG(INFO) << "Using local image: " << local_tag;
+  } else {
+    CreateImageResult create_image_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .CreateImage(std::string(kAgentImagePrefix), update_request.version(),
+                     update_request.auth_json(), create_image_result);
+    if (create_image_result.code != crow::status::OK) {
+      http_response->set_status_code(create_image_result.code);
+      http_response->set_message(create_image_result.message.empty()
+                                     ? "更新失败：拉取镜像失败"
+                                     : "更新失败：" +
+                                           create_image_result.message);
+      return;
+    }
+  }
+
+  // 2. 解析自身容器（版本化名优先，无版本号旧名回退）并克隆配置，仅替换
+  //    镜像、按 overrides 覆盖启动参数（新容器名带版本号，不与旧容器冲突）
+  const std::string self_name = ResolveSelfAgentContainerName(
+      config_.docker_host, config_.agent_container_prefix);
+  if (self_name.empty()) {
+    http_response->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
+    http_response->set_message(
+        "更新失败：未找到自身容器（裸二进制运行不支持自更新）");
+    return;
+  }
+  ContainerConfigResult inspect_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .InspectContainerConfig(self_name, inspect_result);
+  if (inspect_result.code != crow::status::OK) {
+    http_response->set_status_code(inspect_result.code);
+    http_response->set_message("更新失败：获取自身容器配置失败");
+    return;
+  }
+  const std::vector<std::string> env(update_request.env().begin(),
+                                     update_request.env().end());
+  const std::vector<std::string> entrypoint(update_request.entrypoint().begin(),
+                                            update_request.entrypoint().end());
+  const std::vector<std::string> volumes(update_request.volumes().begin(),
+                                         update_request.volumes().end());
+  const std::string new_container_name =
+      config_.agent_container_prefix + "-" + update_request.version();
+  const std::string create_config = BuildAgentContainerConfigFromInspect(
+      inspect_result.config_json,
+      std::string(kAgentImagePrefix) + ":" + update_request.version(), env,
+      entrypoint, volumes);
+  if (create_config.empty()) {
+    http_response->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
+    http_response->set_message("更新失败：生成新容器配置失败");
+    return;
+  }
+
+  // 3. 创建并启动新容器。同名旧容器（groom 保留的已停回滚点，或此前
+  //    回退到同一版本号的残留）会占名，先删除；运行中的同名容器不删
+  //    （create 会以 409 失败并透传错误，不误杀）
+  SimpleContainerResult cleanup_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .RemoveContainer(new_container_name, cleanup_result);
+  CreateContainerResult create_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .CreateContainer(new_container_name, create_config, create_result);
+  if (create_result.code != crow::status::CREATED) {
+    http_response->set_status_code(create_result.code);
+    http_response->set_message(create_result.message.empty()
+                                   ? "更新失败：创建新容器失败"
+                                   : "更新失败：创建新容器失败：" +
+                                         create_result.message);
+    return;
+  }
+  SimpleContainerResult start_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .StartContainer(new_container_name, start_result);
+  if (start_result.code != crow::status::NO_CONTENT &&
+      start_result.code != crow::status::NOT_MODIFIED) {
+    // 清理现场，旧 agent 继续运行
+    SimpleContainerResult remove_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .RemoveContainer(new_container_name, remove_result);
+    http_response->set_status_code(start_result.code);
+    http_response->set_message("更新失败：启动新容器失败");
+    return;
+  }
+
+  // 4. 软交接检查：确认新容器稳定 RUNNING。先等一个采样间隔再开始
+  //    （启动即崩的容器会在这段时间退出），且要求连续两次采样均为
+  //    RUNNING；反复崩溃（restart 策略下表现为 RESTARTING）视为失败，
+  //    停删新容器后旧 agent 继续运行
+  int consecutive_running = 0;
+  for (int attempt = 0; attempt < kAgentUpdateVerifyMaxAttempts; ++attempt) {
+    std::this_thread::sleep_for(
+        std::chrono::seconds(kAgentUpdateVerifyIntervalSeconds));
+    InspectContainerResult state_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .InspectContainer(new_container_name, state_result);
+    if (state_result.code == crow::status::OK &&
+        state_result.status == CONTAINER_STATE_RUNNING) {
+      if (++consecutive_running >= kAgentUpdateVerifyMinRunningChecks) {
+        break;
+      }
+    } else {
+      consecutive_running = 0;
+    }
+  }
+  if (consecutive_running < kAgentUpdateVerifyMinRunningChecks) {
+    SimpleContainerResult stop_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .StopContainer(new_container_name, stop_result);
+    SimpleContainerResult remove_result;
+    DockerClient::GetInstance(config_.docker_host)
+        .RemoveContainer(new_container_name, remove_result);
+    http_response->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
+    http_response->set_message("更新失败：新容器未进入运行状态，已回滚");
+    return;
+  }
+
+  // 5. 成功：Reply 由 Handle() 统一调用，这里延后到回复入队后再自杀；
+  //    旧容器残留由新 agent 启动时的 groom 清理
+  result->set_previous_version(GREENSSER_VERSION);
+  result->set_new_version(update_request.version());
+  http_response->set_status_code(crow::status::OK);
+  http_response->set_message("更新成功，正在切换");
+  std::thread([docker_host = config_.docker_host, self_name] {
+    SelfTerminateAfterUpdate(docker_host, self_name);
+  }).detach();
+}
+
+void CommandHandler::HandleGetAgentConfig(const ServerMqttRequest & /*request*/,
+                                          ServerMqttResponse &response) const {
+  auto *result = response.mutable_get_agent_config();
+  std::vector<std::string> env;
+  std::vector<std::string> entrypoint;
+  std::vector<std::string> volumes;
+  CollectAgentContainerConfig(config_.docker_host,
+                              config_.agent_container_prefix, env, entrypoint,
+                              volumes);
+  for (auto &item : env) {
+    result->add_env(std::move(item));
+  }
+  for (auto &item : entrypoint) {
+    result->add_entrypoint(std::move(item));
+  }
+  for (auto &item : volumes) {
+    result->add_volumes(std::move(item));
+  }
+  result->mutable_http_response()->set_status_code(crow::status::OK);
+}
+
+void CommandHandler::HandleListAgentVersions(
+    const ServerMqttRequest & /*request*/, ServerMqttResponse &response) const {
+  auto *result = response.mutable_list_agent_versions();
+  ListImageResult list_result;
+  DockerClient::GetInstance(config_.docker_host)
+      .ListImage(std::string(kAgentImagePrefix), list_result);
+  auto *http_response = result->mutable_http_response();
+  if (list_result.code != crow::status::OK) {
+    http_response->set_status_code(list_result.code);
+    http_response->set_message("获取本地镜像列表失败");
+    return;
+  }
+  for (const auto &tag : list_result.tags) {
+    // RepoTags 形如 <kAgentImagePrefix>:<version>，剥前缀取版本号
+    std::string version = tag.size() > kAgentImagePrefix.size() + 1
+                              ? tag.substr(kAgentImagePrefix.size() + 1)
+                              : std::string{};
+    if (IsStringMatchVersionPattern(version)) {
+      result->add_version(std::move(version));
+    }
+  }
+  http_response->set_status_code(crow::status::OK);
 }
 
 void CommandHandler::HandleUpdateVipConfig(const ServerMqttRequest &request,

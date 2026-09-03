@@ -33,6 +33,7 @@
 #include "server_util.pb.h"
 #include "system/system_usage.hpp"
 #include "threading/timer_thread.hpp"
+#include "update/agent_update.hpp"
 #include "vip/vip_state.hpp"
 #include "vip/vip_takeover.hpp"
 
@@ -63,6 +64,8 @@ ABSL_FLAG(std::string, keepalived_config_path,
           "Keepalived config file path inside agent container");
 ABSL_FLAG(std::string, necessi_container_prefix, "necessi_",
           "Prefix for necessi workload containers");
+ABSL_FLAG(std::string, agent_container_prefix, "agent-node",
+          "Prefix for agent self container names");
 ABSL_FLAG(std::string, necessi_data_path, "/data/necessi/data",
           "Data directory monitored for disk cleanup");
 ABSL_FLAG(double, disk_cleanup_threshold, 0.8,
@@ -153,6 +156,7 @@ int main(int argc, char **argv) {
   config.keepalived_config_path = absl::GetFlag(FLAGS_keepalived_config_path);
   config.necessi_container_prefix =
       absl::GetFlag(FLAGS_necessi_container_prefix);
+  config.agent_container_prefix = absl::GetFlag(FLAGS_agent_container_prefix);
   config.host_sleeping_marker_path = sleeping_marker;
   config.status_report_interval_seconds =
       absl::GetFlag(FLAGS_status_report_interval_seconds);
@@ -165,6 +169,19 @@ int main(int argc, char **argv) {
                  << kIdentityRetryInterval.count() << "s";
     std::this_thread::sleep_for(kIdentityRetryInterval);
   }
+
+  // agent 自更新收尾：启动时清理上次更新的容器残留（已停的保留最近一个
+  // 作回滚点）；30s 后再兜底停掉仍运行的重复实例（崩溃场景双活；正常
+  // 交接旧 agent 已在回复后自杀，不会误伤）
+  greenseer::GroomAgentContainers(config.docker_host,
+                                  config.agent_container_prefix,
+                                  /*stop_running_duplicates=*/false);
+  std::thread([docker_host = config.docker_host,
+               prefix = config.agent_container_prefix] {
+    std::this_thread::sleep_for(std::chrono::seconds(30));
+    greenseer::GroomAgentContainers(docker_host, prefix,
+                                    /*stop_running_duplicates=*/true);
+  }).detach();
 
   // 预热 CPU 采样，保证第一次 resource 上报就有有效值
   greenseer::SystemUsageCollector::CollectCpuUsage();

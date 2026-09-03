@@ -17,6 +17,10 @@ runtimes:
     - python@3.10.8
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
 lint:
+  # 使用 CMake 生成的 compile_commands.json 而非 trunk 合成编译命令，
+  # 保证 GREENSSER_VERSION 等编译期宏与真实构建一致，避免 lint 误报
+  compile_commands_roots:
+    - build
   enabled:
     - trivy@0.72.0
     - checkov@3.2.474

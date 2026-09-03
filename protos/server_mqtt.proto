@@ -12,7 +12,8 @@ import 'workstation_mqtt.proto';
 RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
 ResponseTopic: /greenseer/v1/<site_id>/server/<server_id>/response
   （<server_id> 承载主机级命令：list/pull_necessi_version、
-  update_vip_config、server_sleep、server_wake）
+  update_agent、get_agent_config、update_vip_config、
+  server_sleep、server_wake）
 
 VipRequestTopic: /greenseer/v1/<site_id>/server/<vip>/request
 VipResponseTopic: /greenseer/v1/<site_id>/server/<vip>/response
@@ -39,7 +40,48 @@ message PullNecessiVersionMqttRequest {
 }
 // message PullNecessiVersionMqttResponse = DefaultResponse
 
-// 3. 更新VIP配置
+// 3. 更新 agent 版本（agent 自更新：按旧容器配置克隆出新版本容器并启动，
+//    回复成功后旧 agent 自杀，由新 agent 的 groom 收尾；容器名契约 =
+//    <agent 前缀>-<version>）。
+//    use_local_image 为镜像来源：true = 只认本机已有镜像（预置/离线），
+//    false = 从 registry 拉取；env/entrypoint/volumes 为新容器配置覆盖
+//    （空列表 = 继承旧容器克隆配置，非空 = 完整替换对应字段）
+message UpdateAgentMqttRequest {
+  string version = 1;
+  string auth_json = 3;            // 极狐认证json的base64
+  repeated string env = 4;         // "KEY=VALUE" 列表
+  repeated string entrypoint = 5;  // 完整启动命令（含二进制路径）
+  repeated string volumes = 6;     // "host:container" 绑定挂载列表
+  bool use_local_image = 7;        // 镜像来源（本地/远程）
+}
+
+message UpdateAgentMqttResponse {
+  string previous_version = 1;
+  string new_version = 2;
+  DefaultResponse http_response = 100;
+}
+
+// 4. 查询 agent 当前启动配置（更新弹窗预填用；返回旧容器的实际 docker
+//    配置，entrypoint 为 Entrypoint + Cmd 合并的完整启动命令）
+// message GetAgentConfigMqttRequest = google.protobuf.Empty
+
+message GetAgentConfigMqttResponse {
+  repeated string env = 1;
+  repeated string entrypoint = 2;
+  repeated string volumes = 3;
+  DefaultResponse http_response = 100;
+}
+
+// 5. 查询 agent 本地已有的 agent-node 镜像版本（预置镜像/离线场景，
+//    版本列表的"本地"分组）
+// message ListAgentVersionsMqttRequest = google.protobuf.Empty
+
+message ListAgentVersionsMqttResponse {
+  repeated string version = 1;
+  DefaultResponse http_response = 100;
+}
+
+// 5. 更新VIP配置
 
 message UpdateVipConfigMqttRequest {
   repeated VipConfig vip_configs = 3;
@@ -47,17 +89,17 @@ message UpdateVipConfigMqttRequest {
 
 // message UpdateVipConfigMqttResponse = DefaultResponse
 
-// 4. 休眠
+// 6. 休眠
 // message ServerSleepMqttRequest = google.protobuf.Empty
 
 // message ServerSleepMqttResponse = DefaultResponse
 
-// 5. 唤醒
+// 7. 唤醒
 // message ServerWakeMqttRequest = google.protobuf.Empty
 
 // message ServerWakeMqttResponse = DefaultResponse
 
-// 6. 容器命令（定义见 container_mqtt.proto；create 返回结构化 container_id，
+// 8. 容器命令（定义见 container_mqtt.proto；create 返回结构化 container_id，
 //    其余返回 DefaultResponse）
 
 message ServerMqttRequest {
@@ -67,6 +109,10 @@ message ServerMqttRequest {
     PullNecessiVersionMqttRequest pull_necessi_version = 12;
 
     UpdateVipConfigMqttRequest update_vip_config = 21;
+
+    UpdateAgentMqttRequest update_agent = 31;
+    google.protobuf.Empty get_agent_config = 32;
+    google.protobuf.Empty list_agent_versions = 33;
 
     google.protobuf.Empty server_sleep = 41;
     google.protobuf.Empty server_wake = 42;
@@ -90,6 +136,10 @@ message ServerMqttResponse {
     DefaultResponse pull_necessi_version = 12;
 
     DefaultResponse update_vip_config = 21;
+
+    UpdateAgentMqttResponse update_agent = 31;
+    GetAgentConfigMqttResponse get_agent_config = 32;
+    ListAgentVersionsMqttResponse list_agent_versions = 33;
 
     DefaultResponse server_sleep = 41;
     DefaultResponse server_wake = 42;

@@ -11,6 +11,7 @@ const std::string kDockerEndpointInspect = "/containers/{name}/json";
 const std::string kDockerEndpointStart = "/containers/{id}/start";
 const std::string kDockerEndpointStop = "/containers/{id}/stop?t=15";
 const std::string kDockerEndpointRestart = "/containers/{id}/restart?t=15";
+const std::string kDockerEndpointContainerUpdate = "/containers/{id}/update";
 
 const std::string kDockerEndpointContainerCreate =
     "/containers/create?name={name}";
@@ -47,6 +48,12 @@ struct InspectContainerResult {
   int code = 500;
   std::string message;
   ContainerState status = CONTAINER_STATE_UNSPECIFIED;
+};
+
+struct ContainerConfigResult {
+  int code = 500;
+  std::string message;
+  std::string config_json;
 };
 
 struct SimpleContainerResult {
@@ -99,6 +106,11 @@ class DockerClient {
   void ListContainerState(ContainerListResult &result);
   void InspectContainer(const std::string &name,
                         InspectContainerResult &result);
+  // 返回 inspect 原始 JSON（克隆容器配置用）
+  void InspectContainerConfig(const std::string &name,
+                              ContainerConfigResult &result);
+  void UpdateRestartPolicy(const std::string &name, const std::string &policy,
+                           SimpleContainerResult &result);
   void StartContainer(const std::string &name, SimpleContainerResult &result);
   void StopContainer(const std::string &name, SimpleContainerResult &result);
   void RestartContainer(const std::string &name, SimpleContainerResult &result);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "auth/auth_context.hpp"
+#include "db/agent_update_dao.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "http/proto_json.hpp"
@@ -13,7 +14,8 @@ namespace greenseer {
 class ServerApi {
  public:
   ServerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
-            ServerDao &server_dao, SiteDao &site_dao, MqttClient &mqtt_client);
+            ServerDao &server_dao, SiteDao &site_dao, MqttClient &mqtt_client,
+            AgentUpdateDao &agent_update_dao);
 
   void Register();
 
@@ -43,11 +45,25 @@ class ServerApi {
                                  const ServerWakeHttpRequest &req,
                                  ServerWakeHttpResponse &res);
 
+  crow::status ListAgentVersionsHandler(const AuthContext &auth,
+                                        const ListAgentVersionsHttpRequest &req,
+                                        ListAgentVersionsHttpResponse &res);
+  crow::status UpdateAgentHandler(const AuthContext &auth,
+                                  const UpdateAgentHttpRequest &req,
+                                  UpdateAgentHttpResponse &res);
+  crow::status QueryAgentUpdateVersionsHandler(
+      const AuthContext &auth, const QueryAgentUpdateVersionRequest &req,
+      QueryAgentUpdateVersionResponse &res);
+  crow::status GetAgentConfigHandler(const AuthContext &auth,
+                                     const GetAgentConfigHttpRequest &req,
+                                     GetAgentConfigHttpResponse &res);
+
   crow::SimpleApp &app_;
   ProtoJsonResponder &responder_;
   ServerDao &server_dao_;
   SiteDao &site_dao_;
   MqttClient &mqtt_client_;
+  AgentUpdateDao &agent_update_dao_;
   RegistryClient registry_client_;
 };
 

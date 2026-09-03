@@ -1,4 +1,6 @@
 import type {
+  QueryAgentUpdateVersionRequest,
+  QueryAgentUpdateVersionResponse,
   QueryUpdateVersionRequest,
   QueryUpdateVersionResponse,
   UpdateNecessiRequest,
@@ -18,4 +20,12 @@ export const queryUpdateVersions = (
 ): Promise<QueryUpdateVersionResponse> =>
   postJson("/api/necessi/update-versions", request, {
     fallbackMessage: "查询更新记录失败",
+  });
+
+// agent 版本更新记录（necessi.agent_update_version），仅管理员可见
+export const queryAgentUpdateVersions = (
+  request: QueryAgentUpdateVersionRequest,
+): Promise<QueryAgentUpdateVersionResponse> =>
+  postJson("/api/server/agent/update-versions", request, {
+    fallbackMessage: "查询Agent更新记录失败",
   });

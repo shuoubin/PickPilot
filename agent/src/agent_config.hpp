@@ -20,6 +20,9 @@ struct AgentConfig {
   std::string keepalived_container_name;
   std::string keepalived_config_path;
   std::string necessi_container_prefix;
+  // agent 自更新的容器名前缀（groom 匹配范围与自身容器名解析均用它；
+  // 测试/隔离部署可覆盖，默认与部署契约一致）
+  std::string agent_container_prefix;
   std::string host_sleeping_marker_path;
   // 上报周期（main 的 TimerThread）
   int status_report_interval_seconds = 15;

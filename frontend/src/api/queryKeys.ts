@@ -9,4 +9,9 @@ export const queryKeys = {
   serverVersions: (serverId: string | null) =>
     ["serverVersions", serverId] as const,
   updateVersionData: ["updateVersionData"] as const,
+  agentVersions: (serverId: string | null) =>
+    ["agentVersions", serverId] as const,
+  agentCurrentConfig: (serverId: string | null) =>
+    ["agentCurrentConfig", serverId] as const,
+  agentUpdateVersionData: ["agentUpdateVersionData"] as const,
 };

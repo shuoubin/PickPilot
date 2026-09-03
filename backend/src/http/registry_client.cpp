@@ -27,12 +27,14 @@ namespace greenseer {
 namespace {
 
 constexpr std::string_view kNecessiJihuRegistry = "registry.jihulab.com";
-constexpr std::string_view kUrlJihuAuth =
-    "https://jihulab.com/jwt/"
-    "auth?service=container_registry&scope=repository:yincheng/necessi/"
-    "release:pull";
-constexpr std::string_view kUrlJihuTagList =
-    "https://registry.jihulab.com/v2/yincheng/necessi/release/tags/list";
+constexpr std::string_view kUrlJihuAuthPrefix =
+    "https://jihulab.com/jwt/auth?service=container_registry&scope=repository:";
+constexpr std::string_view kUrlJihuTagListPrefix =
+    "https://registry.jihulab.com/v2/";
+constexpr std::string_view kTagListSuffix = "/tags/list";
+// 极狐仓库中的发布镜像路径（换 token 的 scope 与 tag 列表 URL 共用）
+constexpr std::string_view kNecessiRepoPath = "yincheng/necessi/release";
+constexpr std::string_view kAgentRepoPath = "yincheng/greenseer/agent-node";
 constexpr int64_t kHttpTimeoutSeconds = 10;
 
 using UniquePtrCurl = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
@@ -46,8 +48,10 @@ size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
 
 }  // namespace
 
-// static：实现不依赖任何成员状态（flags 全局配置）
-bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
+// 极狐仓库两步列 tag（同一仓库路径下的发布镜像版本列表）：
+// ① basic auth 换 JWT token（scope 按仓库路径拼）② Bearer token 列 tag
+bool ListVersionsForRepo(const std::string &repo_path,
+                         std::vector<std::string> &versions) {
   UniquePtrCurl const curl{curl_easy_init(), curl_easy_cleanup};
   if (!curl) {
     LOG(ERROR) << "curl_easy_init failed";
@@ -63,7 +67,9 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
 
   std::string response;
 
-  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuAuth.data());
+  const std::string auth_url =
+      std::string(kUrlJihuAuthPrefix) + repo_path + ":pull";
+  curl_easy_setopt(curl.get(), CURLOPT_URL, auth_url.c_str());
   curl_easy_setopt(curl.get(), CURLOPT_USERNAME, username.data());
   curl_easy_setopt(curl.get(), CURLOPT_PASSWORD, password.data());
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
@@ -73,7 +79,7 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
 
   CURLcode ret = curl_easy_perform(curl.get());
   if (ret != CURLE_OK) {
-    LOG(ERROR) << "Request failed: " << kUrlJihuAuth
+    LOG(ERROR) << "Request failed: " << auth_url
                << ", CURL error: " << curl_easy_strerror(ret);
     return false;
   }
@@ -89,7 +95,9 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
 
   curl_easy_reset(curl.get());
   response.clear();
-  curl_easy_setopt(curl.get(), CURLOPT_URL, kUrlJihuTagList.data());
+  const std::string tag_list_url = std::string(kUrlJihuTagListPrefix) +
+                                   repo_path + std::string(kTagListSuffix);
+  curl_easy_setopt(curl.get(), CURLOPT_URL, tag_list_url.c_str());
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION,
                    ImageVersionWriteFunction);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
@@ -99,7 +107,7 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
   ret = curl_easy_perform(curl.get());
   curl_slist_free_all(headers);
   if (ret != CURLE_OK) {
-    LOG(ERROR) << "Request failed: " << kUrlJihuTagList
+    LOG(ERROR) << "Request failed: " << tag_list_url
                << ", CURL error: " << curl_easy_strerror(ret);
     return false;
   }
@@ -117,6 +125,17 @@ bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
     return false;
   }
   return true;
+}
+
+// static：实现不依赖任何成员状态（flags 全局配置）
+bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
+  return ListVersionsForRepo(std::string(kNecessiRepoPath), versions);
+}
+
+// static：实现不依赖任何成员状态（flags 全局配置）
+bool RegistryClient::ListAgentRemoteVersions(
+    std::vector<std::string> &versions) {
+  return ListVersionsForRepo(std::string(kAgentRepoPath), versions);
 }
 
 // static：实现不依赖任何成员状态（flags 全局配置）

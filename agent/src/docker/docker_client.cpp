@@ -276,6 +276,43 @@ void DockerClient::InspectContainer(const std::string &name,
   }
 }
 
+void DockerClient::InspectContainerConfig(const std::string &name,
+                                          ContainerConfigResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointInspect, {{"name", name}});
+
+  std::string response;
+  const int http_status_code = PerformRequest(endpoint, "GET", "", &response);
+  result.code = http_status_code;
+  if (http_status_code == crow::status::OK) {
+    result.config_json = std::move(response);
+  } else {
+    const crow::json::rvalue data = crow::json::load(response);
+    result.message = data["message"].s();
+  }
+}
+
+// 参数顺序固定为容器名/重启策略名，与 docker API update 语义一致
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+void DockerClient::UpdateRestartPolicy(const std::string &name,
+                                       const std::string &policy,
+                                       SimpleContainerResult &result) {
+  const std::string endpoint =
+      UrlFormat(kDockerEndpointContainerUpdate, {{"id", name}});
+
+  crow::json::wvalue body;
+  body["RestartPolicy"]["Name"] = policy;
+
+  std::string response;
+  const int http_status_code =
+      PerformRequest(endpoint, "POST", body.dump(), &response);
+  result.code = http_status_code;
+  if (http_status_code != crow::status::OK) {
+    const crow::json::rvalue data = crow::json::load(response);
+    result.message = data["message"].s();
+  }
+}
+
 void DockerClient::StartContainer(const std::string &name,
                                   SimpleContainerResult &result) {
   const std::string endpoint = UrlFormat(kDockerEndpointStart, {{"id", name}});

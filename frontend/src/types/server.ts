@@ -157,3 +157,34 @@ export interface ServerWakeResponse {
   message?: string;
   status?: ServerStatus;
 }
+
+// ============ Agent 版本更新 ============
+
+/** 远程 registry tag 与 agent 本地镜像的合并版本列表（is_local 区分来源） */
+export interface ListAgentVersionsResponse {
+  versions: NecessiVersion[];
+  message?: string;
+}
+
+/** 新容器配置覆盖：空数组 = 继承旧容器克隆配置，非空 = 完整替换 */
+export interface UpdateAgentRequest {
+  id: string;
+  version: string;
+  env: string[];
+  entrypoint: string[];
+  volumes: string[];
+  /** 镜像来源：true = 只认本机已有镜像（预置/离线），false = 从 registry 拉取 */
+  use_local_image: boolean;
+}
+
+export interface UpdateAgentResponse {
+  message?: string;
+}
+
+/** agent 当前启动配置（更新弹窗预填；entrypoint 为完整启动命令） */
+export interface GetAgentConfigResponse {
+  env: string[];
+  entrypoint: string[];
+  volumes: string[];
+  message?: string;
+}

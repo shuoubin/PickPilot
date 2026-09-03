@@ -10,6 +10,7 @@ add_executable(AgentNode
     src/docker/docker_client.cpp
     src/docker/container_util.cpp
     src/docker/container_request_builder.cpp
+    src/update/agent_update.cpp
     src/command/keepalived_config.cpp
     src/command/command_handler.cpp
     src/command/workstation_param_util.cpp
