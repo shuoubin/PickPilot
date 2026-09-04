@@ -155,8 +155,8 @@ ServerDao::ServerDao(mongocxx::pool &pool) : pool_(pool) {
   try {
     auto client = pool_.acquire();
     auto server_collection = (*client)[kDbNecessi][kClServerInfo];
-    server_collection.create_index(make_document(kvp(kKeyServerIp, 1)),
-                                   mongocxx::options::index{}.unique(true));
+    // IP 允许跨场地重复（各场地同一套 IP 模板），只建普通索引便于查询
+    server_collection.create_index(make_document(kvp(kKeyServerIp, 1)));
   } catch (const std::exception &e) {
     LOG(ERROR) << "Create index failed: " << e.what();
   }
@@ -194,13 +194,6 @@ bool ServerDao::Create(const CreateServerHttpRequest &request,
   try {
     auto client = pool_.acquire();
     auto collection = (*client)[kDbNecessi][kClServerInfo];
-
-    const auto existing =
-        collection.find_one(make_document(kvp(kKeyServerIp, request.ip())));
-    if (existing) {
-      response.set_message("该IP已存在");
-      return false;
-    }
 
     bsoncxx::builder::basic::document to_insert{};
     to_insert.append(kvp(kKeyServerName, request.name()));

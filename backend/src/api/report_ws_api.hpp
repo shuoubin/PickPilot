@@ -51,8 +51,9 @@ class ReportWsApi {
   // 工位/服务器配置读取带 TTL 缓存，避免每个上报帧都打 DB。
   void RecomputeWorkstationViews(std::string_view site_id);
 
-  // server_id → 最新 status/vips（kServerInfo 帧解析）
+  // server_id → 最新 site_id/status/vips（kServerInfo 帧解析）
   struct ServerLive {
+    std::string site_id;
     int status = SERVER_STATE_UNSPECIFIED;
     std::vector<std::string> vips;
   };

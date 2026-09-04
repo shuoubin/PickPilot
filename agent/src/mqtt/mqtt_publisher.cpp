@@ -111,10 +111,12 @@ bool MqttPublisher::Start() {
       net::mqtt::BrokerUri(broker_host_, broker_port_);
   // client_id 带随机后缀：容器化部署时 PID 恒为 1，自更新交接窗口内新旧
   // agent 同 ip 同 pid 会导致 broker 按 client_id 踢掉旧连接、成功回复
-  // 丢失（后端 600s 超时）；随机后缀保证交接窗口内两连接并存
+  // 丢失（后端 600s 超时）；随机后缀保证交接窗口内两连接并存。
+  // 前缀带 site_id/server_id：各场地同一套 IP 模板，跨场地同 IP 时
+  // broker 侧日志仍可按 client_id 区分 agent
   std::random_device random_device;
   const std::string client_id =
-      absl::StrFormat("agent-%s-%d-%04x", agent_ip_,
+      absl::StrFormat("agent-%s-%s-%s-%d-%04x", site_id_, server_id_, agent_ip_,
                       static_cast<int>(::getpid()), random_device() & 0xFFFF);
 
   client_ = std::make_unique<mqtt::async_client>(server_uri, client_id);
@@ -216,8 +218,9 @@ bool MqttPublisher::Start() {
     auto token = client_->connect(options);
     token->wait_for(std::chrono::seconds(10));
     if (token->get_return_code() != 0) {
-      LOG(ERROR) << "MQTT connect failed, return code: "
-                 << token->get_return_code();
+      LOG(ERROR) << "MQTT connect failed, site_id: " << site_id_
+                 << ", server_id: " << server_id_
+                 << ", return code: " << token->get_return_code();
       return false;
     }
   } catch (const mqtt::exception &e) {

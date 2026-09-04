@@ -194,6 +194,7 @@ void ReportWsApi::Broadcast(const std::string &topic,
     switch (report.payload_case()) {
       case ServerReport::kServerInfo: {
         ServerLive &live = server_live_[*server_id];
+        live.site_id = std::string(*site);
         live.status = report.server_info().status();
         live.vips.assign(report.server_info().vips().begin(),
                          report.server_info().vips().end());
@@ -256,10 +257,11 @@ void ReportWsApi::RecomputeWorkstationViews(std::string_view site_id) {
 
   // 持有者解析：status==ONLINE 且 vip ∈ 运行时 vips（对齐 develop 的
   // GetByVip——只看运行时持有，不依赖 DB vip_configs，配置过期/迁移
-  // 窗口期不影响容器归属）；vip 唯一，首个匹配即持有者
+  // 窗口期不影响容器归属）；vip 跨场地可能重复（各场地同一套 VIP 模板），
+  // 先按 site_id 过滤，本场地内首个匹配即持有者
   std::map<std::string, std::string> vip_to_server;
   for (const auto &[server_id, live] : server_live_) {
-    if (live.status != SERVER_STATE_ONLINE) {
+    if (live.status != SERVER_STATE_ONLINE || live.site_id != site) {
       continue;
     }
     for (const auto &vip : live.vips) {

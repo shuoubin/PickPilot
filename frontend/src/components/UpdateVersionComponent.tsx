@@ -366,10 +366,11 @@ const AgentUpdateVersions: React.FC = () => {
     });
   }, [data, serverById]);
 
+  // 各场地同一套 IP 模板，选项同时展示场地与 IP，避免跨场地选错服务器
   const serverOptions = useMemo(
     () =>
       (serversQuery.data?.servers ?? []).map((server) => ({
-        label: server.name,
+        label: `${server.name}（${server.site_name ?? "-"} / ${server.ip ?? "-"}）`,
         value: server.id,
       })),
     [serversQuery.data],
@@ -432,7 +433,7 @@ const AgentUpdateVersions: React.FC = () => {
     <div>
       <Flex gap="small" wrap style={{ marginBottom: 16 }}>
         <Select
-          style={{ width: 220 }}
+          style={{ width: 300 }}
           placeholder="选择服务器"
           allowClear
           value={serverId}

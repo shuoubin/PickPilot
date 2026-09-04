@@ -158,6 +158,8 @@ int main(int argc, char **argv) {
   mongocxx::pool pool(mongocxx::uri(absl::GetFlag(FLAGS_mongodb_uri)));
 
   const std::string agent_ip = absl::GetFlag(FLAGS_agent_ip);
+  const std::string site_id = absl::GetFlag(FLAGS_site_id);
+  const std::string server_id = absl::GetFlag(FLAGS_server_id);
   const std::string vip_state_dir = absl::GetFlag(FLAGS_vip_state_dir);
   const std::string sleeping_marker =
       absl::GetFlag(FLAGS_host_sleeping_marker_path);
@@ -166,8 +168,8 @@ int main(int argc, char **argv) {
   config.mqtt_broker_host = absl::GetFlag(FLAGS_mqtt_broker_host);
   config.mqtt_broker_port = absl::GetFlag(FLAGS_mqtt_broker_port);
   config.agent_ip = agent_ip;
-  config.server_id = absl::GetFlag(FLAGS_server_id);
-  config.site_id = absl::GetFlag(FLAGS_site_id);
+  config.server_id = server_id;
+  config.site_id = site_id;
   config.mongodb_uri = absl::GetFlag(FLAGS_mongodb_uri);
   config.docker_host = absl::GetFlag(FLAGS_docker_host);
   config.vip_state_dir = vip_state_dir;
@@ -198,7 +200,8 @@ int main(int argc, char **argv) {
       });
   while (!publisher.Start()) {
     LOG(WARNING) << "MQTT connect failed, retrying in "
-                 << kIdentityRetryInterval.count() << "s";
+                 << kIdentityRetryInterval.count() << "s"
+                 << ", site_id: " << site_id << ", server_id: " << server_id;
     std::this_thread::sleep_for(kIdentityRetryInterval);
   }
 
