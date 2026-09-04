@@ -24,6 +24,9 @@ ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
 ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
 ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
 ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
+ABSL_FLAG(std::string, feishu_webhook_url, "",
+          "Feishu custom bot webhook URL (empty disables alarm reporting)");
+ABSL_FLAG(std::string, feishu_secret, "", "Feishu custom bot signing secret");
 ABSL_FLAG(std::string, jwt_secret, "greenseer-dev-secret-change-me",
           "JWT signing secret");
 ABSL_FLAG(int, jwt_expiry_hours, 24, "JWT token expiry in hours");
