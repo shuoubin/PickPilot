@@ -28,6 +28,8 @@ export interface CreateWorkstationRequest {
   site_name?: string;
   envs: string[];
   vip: string;
+  /** 路由键：创建命令按 server 主题下发到该服务器 */
+  server_id: string;
   params: Param[];
   description?: string;
   config_json?: string;
@@ -40,8 +42,6 @@ export interface CreateWorkstationResponse {
 
 export interface DeleteWorkstationRequest {
   workstation_id: string;
-  site_id: string;
-  vip: string;
 }
 
 export interface DeleteWorkstationResponse {

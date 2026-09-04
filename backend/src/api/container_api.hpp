@@ -2,19 +2,21 @@
 
 #include "auth/auth_context.hpp"
 #include "container_http.pb.h"
+#include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
 
 namespace greenseer {
 
-// /api/workstation/container/* 路由注册：容器命令按 site_id + vip 经 MQTT VIP
-// 主题路由（不做服务器定位），由 keepalived 实际持有该 VIP 的 agent 执行；
-// 无人订阅时 60s 超时返回 502
+// /api/workstation/container/* 路由注册：容器命令按 workstation_id 经 MQTT
+// 工位主题路由（/greenseer/v1/<site_id>/server/<workstation_id>/request），
+// 后端按 workstation_id 查云端库定位 site_id 做权限校验，由当前托管该工位
+// （keepalived 持有其 VIP）的 agent 订阅执行；无人订阅时 60s 超时返回 502
 class ContainerApi {
  public:
   ContainerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
-               MqttClient &mqtt_client);
+               WorkstationDao &workstation_dao, MqttClient &mqtt_client);
 
   void Register();
 
@@ -30,6 +32,7 @@ class ContainerApi {
 
   crow::SimpleApp &app_;
   ProtoJsonResponder &responder_;
+  WorkstationDao &workstation_dao_;
   MqttClient &mqtt_client_;
 };
 

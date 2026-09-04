@@ -19,10 +19,12 @@
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "agent_config.hpp"
 #include "command/command_handler.hpp"
 #include "data_cleaner.hpp"
+#include "db/workstation_dao.hpp"
 #include "docker/container_util.hpp"
 #include "mongocxx/instance-fwd.hpp"
 #include "mongocxx/pool-fwd.hpp"
@@ -109,6 +111,24 @@ bool IsHostSleeping(const std::string &marker_path) {
   return std::filesystem::exists(marker_path, error);
 }
 
+// 汇总本机活跃 VIP 下、本场地托管的工位 id（工位命令主题订阅用）；任一
+// vip 的 DB 查询失败返回 nullopt，调用方跳过本周期订阅对账，避免误退订
+// 工位主题导致命令无人接收
+std::optional<std::vector<std::string>> CollectHostedWorkstationIds(
+    const std::string &site_id, const std::vector<std::string> &active_vips,
+    greenseer::WorkstationDao &workstation_dao) {
+  std::vector<std::string> ids;
+  for (const auto &vip : active_vips) {
+    std::vector<std::string> vip_ids;
+    if (!workstation_dao.ListWorkstationIdsByVip(vip, site_id, vip_ids)) {
+      LOG(ERROR) << "Failed to resolve workstation ids for vip " << vip;
+      return std::nullopt;
+    }
+    ids.insert(ids.end(), vip_ids.begin(), vip_ids.end());
+  }
+  return ids;
+}
+
 void BlockShutdownSignals() {
   // sigset_t 在 glibc 中定义于内部头 bits/types/sigset_t.h（<signal.h> 已包含）
   // NOLINTNEXTLINE(misc-include-cleaner)
@@ -163,7 +183,19 @@ int main(int argc, char **argv) {
   config.resource_report_interval_seconds =
       absl::GetFlag(FLAGS_resource_report_interval_seconds);
 
+  greenseer::WorkstationDao workstation_dao(pool);
+
   greenseer::MqttPublisher publisher(config);
+  // 托管工位 provider（重连全量重订阅用）：读 VIP 状态目录 + 站点本地库；
+  // 必须在 Start() 前设置（connected_handler 重连时调用）
+  publisher.SetHostedWorkstationProvider(
+      [&workstation_dao, vip_state_dir, site_id = config.site_id] {
+        const auto active_vips =
+            greenseer::ReadActiveVipsFromStateDir(vip_state_dir);
+        const auto ids =
+            CollectHostedWorkstationIds(site_id, active_vips, workstation_dao);
+        return ids.value_or(std::vector<std::string>{});
+      });
   while (!publisher.Start()) {
     LOG(WARNING) << "MQTT connect failed, retrying in "
                  << kIdentityRetryInterval.count() << "s";
@@ -213,11 +245,18 @@ int main(int argc, char **argv) {
 
   greenseer::TimerThread status_timer(
       [&] {
-        // 每周期读一次活跃 VIP：先对账命令订阅集（server_id 主题 + 活跃 VIP
-        // 主题），再做 VIP 接管对账，最后复用同一结果填状态上报
+        // 每周期读一次活跃 VIP：先汇总托管工位并对账命令订阅集（server_id
+        // 主题 + 托管工位主题），再做 VIP 接管对账，最后复用同一结果填状态上报
         const auto active_vips =
             greenseer::ReadActiveVipsFromStateDir(vip_state_dir);
-        publisher.SyncSubscriptions(active_vips);
+        const auto hosted_ids = CollectHostedWorkstationIds(
+            config.site_id, active_vips, workstation_dao);
+        if (hosted_ids) {
+          publisher.SyncSubscriptions(*hosted_ids);
+        } else {
+          LOG(ERROR) << "Skip command subscription reconcile: failed to "
+                        "collect hosted workstation ids";
+        }
         const bool host_sleeping = IsHostSleeping(sleeping_marker);
         if (vip_takeover.Check(active_vips, host_sleeping)) {
           containers_status_timer.Wake();

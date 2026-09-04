@@ -28,7 +28,6 @@
 #include "server_mqtt.pb.h"
 #include "server_status_mqtt.pb.h"
 #include "server_util.pb.h"
-#include "vip/vip_state.hpp"
 
 namespace greenseer {
 
@@ -45,9 +44,10 @@ ServerReport MakeOfflineReport(const std::string &agent_ip) {
   return report;
 }
 
-// 工位/容器命令（51-55、61-62）按 VIP 主题路由，主机级命令按 server_id 主题
-// 路由；跨路由的命令直接丢弃，防止契约违规静默误执行。
-bool IsVipRoutedCommand(ServerMqttRequest::PayloadCase payload_case) {
+// 工位/容器命令（51-55、61-63）按工位主题路由（例外：create_workstation 由
+// 后端按 server 主题下发），主机级命令按 server_id 主题路由；跨路由的命令
+// 直接丢弃，防止契约违规静默误执行。
+bool IsWorkstationCommand(ServerMqttRequest::PayloadCase payload_case) {
   switch (payload_case) {
     case ServerMqttRequest::kCreateContainerMqtt:
     case ServerMqttRequest::kStartContainerMqtt:
@@ -70,8 +70,7 @@ MqttPublisher::MqttPublisher(const AgentConfig &config)
       broker_port_(config.mqtt_broker_port),
       agent_ip_(config.agent_ip),
       site_id_(config.site_id),
-      server_id_(config.server_id),
-      vip_state_dir_(config.vip_state_dir) {}
+      server_id_(config.server_id) {}
 
 std::string MqttPublisher::ReportTopic(std::string_view kind) const {
   return net::mqtt::ServerReportTopic(site_id_, server_id_, kind);
@@ -142,16 +141,19 @@ bool MqttPublisher::Start() {
         Publish(ReportTopic("status"), last_status_);
       }
     }
-    // clean_session 重连后订阅全丢：重读当前活跃 VIP（断线期间 keepalived
-    // notify 可能已变更 VIP，不缓存），全量重订阅命令主题
-    const auto active_vips = ReadActiveVipsFromStateDir(vip_state_dir_);
+    // clean_session 重连后订阅全丢：经 provider 重读托管工位 id（断线期间
+    // keepalived notify 可能已变更 VIP，不缓存），全量重订阅命令主题
+    const std::vector<std::string> hosted_workstation_ids =
+        hosted_workstation_provider_ ? hosted_workstation_provider_()
+                                     : std::vector<std::string>{};
     try {
       const std::lock_guard lock(subscription_mutex_);
       subscribed_topics_.clear();
       client_->subscribe(RequestTopic(), 1);
       subscribed_topics_.insert(RequestTopic());
-      for (const auto &vip : active_vips) {
-        const std::string topic = net::mqtt::ServerRequestTopic(site_id_, vip);
+      for (const auto &workstation_id : hosted_workstation_ids) {
+        const std::string topic =
+            net::mqtt::ServerRequestTopic(site_id_, workstation_id);
         client_->subscribe(topic, 1);
         subscribed_topics_.insert(topic);
       }
@@ -163,8 +165,8 @@ bool MqttPublisher::Start() {
   client_->set_message_callback([this](mqtt::const_message_ptr message) {
     const std::string &topic = message->get_topic();
     std::string response_topic;
-    bool from_vip_topic = false;
-    if (topic == RequestTopic()) {
+    const bool from_server_topic = topic == RequestTopic();
+    if (from_server_topic) {
       response_topic = ResponseTopic();
     } else {
       const auto target = net::mqtt::ServerRequestTopicTarget(topic);
@@ -179,7 +181,6 @@ bool MqttPublisher::Start() {
         }
       }
       response_topic = net::mqtt::ServerResponseTopic(site_id_, *target);
-      from_vip_topic = true;
     }
 
     ServerMqttRequest request;
@@ -188,9 +189,19 @@ bool MqttPublisher::Start() {
       return;
     }
 
-    // 防御性校验：VIP 主题只接受工位/容器命令，server_id 主题只接受主机级
-    // 命令（如旧 backend 未升级时把工位命令发到 server_id 主题，此处丢弃）
-    if (IsVipRoutedCommand(request.payload_case()) != from_vip_topic) {
+    // 防御性校验：server_id 主题只接受主机级命令 + 创建工位（后端按 server
+    // 主题下发创建）；工位主题只接受工位/容器命令（create_workstation 除外，
+    // 它不属于工位主题）。跨路由的命令直接丢弃，防止契约违规静默误执行。
+    if (from_server_topic) {
+      if (IsWorkstationCommand(request.payload_case()) &&
+          request.payload_case() != ServerMqttRequest::kCreateWorkstationMqtt) {
+        LOG(WARNING) << "Dropping MQTT workstation command on server topic: "
+                     << topic << ", payload_case=" << request.payload_case();
+        return;
+      }
+    } else if (!IsWorkstationCommand(request.payload_case()) ||
+               request.payload_case() ==
+                   ServerMqttRequest::kCreateWorkstationMqtt) {
       LOG(WARNING) << "Dropping MQTT command with mismatched route: topic="
                    << topic << ", payload_case=" << request.payload_case();
       return;
@@ -236,14 +247,14 @@ void MqttPublisher::Stop() {
 }
 
 void MqttPublisher::SyncSubscriptions(
-    const std::vector<std::string> &active_vips) {
+    const std::vector<std::string> &hosted_workstation_ids) {
   if (!client_) {
     return;
   }
   std::unordered_set<std::string> expected;
   expected.insert(RequestTopic());
-  for (const auto &vip : active_vips) {
-    expected.insert(net::mqtt::ServerRequestTopic(site_id_, vip));
+  for (const auto &workstation_id : hosted_workstation_ids) {
+    expected.insert(net::mqtt::ServerRequestTopic(site_id_, workstation_id));
   }
 
   std::vector<std::string> to_add;
@@ -346,6 +357,11 @@ void MqttPublisher::SetCommandHandler(
     std::function<void(ServerMqttRequest, std::string response_topic)>
         handler) {
   command_handler_ = std::move(handler);
+}
+
+void MqttPublisher::SetHostedWorkstationProvider(
+    std::function<std::vector<std::string>()> provider) {
+  hosted_workstation_provider_ = std::move(provider);
 }
 
 void MqttPublisher::PublishCommandResponse(const std::string &topic,

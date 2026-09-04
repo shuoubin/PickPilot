@@ -21,6 +21,7 @@ class VipTakeover {
   bool Check(const std::vector<std::string> &active_vips, bool host_sleeping);
 
  private:
+  std::string site_id_;
   std::string necessi_container_prefix_;
   WorkstationDao workstation_dao_;
   std::unordered_set<std::string> last_known_vips_;

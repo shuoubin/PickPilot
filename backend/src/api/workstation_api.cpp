@@ -12,12 +12,14 @@
 #include "api/site_access.hpp"
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
+#include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "db/update_version_dao.hpp"
 #include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "necessi_util.hpp"
+#include "server_http.pb.h"
 #include "server_mqtt.pb.h"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
@@ -38,11 +40,13 @@ constexpr uint32_t kMaxUpdateVersionPageSize = 100;
 WorkstationApi::WorkstationApi(crow::SimpleApp &app,
                                ProtoJsonResponder &responder,
                                WorkstationDao &workstation_dao,
-                               SiteDao &site_dao, MqttClient &mqtt_client,
+                               ServerDao &server_dao, SiteDao &site_dao,
+                               MqttClient &mqtt_client,
                                UpdateVersionDao &update_version_dao)
     : app_(app),
       responder_(responder),
       workstation_dao_(workstation_dao),
+      server_dao_(server_dao),
       site_dao_(site_dao),
       mqtt_client_(mqtt_client),
       update_version_dao_(update_version_dao) {}
@@ -66,6 +70,10 @@ crow::status WorkstationApi::CreateWorkstationHandler(
     res.set_message("创建工位时必须提供有效的vip");
     return crow::status::BAD_REQUEST;
   }
+  if (req.server_id().empty()) {
+    res.set_message("字段server_id不能为空");
+    return crow::status::BAD_REQUEST;
+  }
   if (ContainsNonAscii(req.name())) {
     res.set_message("工位名称不能包含非ASCII字符");
     return crow::status::BAD_REQUEST;
@@ -74,9 +82,18 @@ crow::status WorkstationApi::CreateWorkstationHandler(
     res.set_message("无权访问该场地");
     return crow::status::FORBIDDEN;
   }
+  ServerInfo server_info;
+  if (!server_dao_.GetById(req.server_id(), server_info)) {
+    res.set_message("服务器不存在");
+    return crow::status::NOT_FOUND;
+  }
+  if (server_info.site_id() != req.site_id()) {
+    res.set_message("服务器不属于该场地");
+    return crow::status::FORBIDDEN;
+  }
 
-  // 按 VIP 主题路由，由当前持有该 VIP 的 agent 执行（数据库操作在 agent
-  // 本地库执行）；不做服务器定位，无人订阅时 60s 超时返回 502
+  // 按 server 主题路由，由对应 server 的 agent 执行（数据库操作在 agent
+  // 本地库执行）；服务器离线无人订阅时 60s 超时返回 502
   CreateWorkstationMqttRequest mqtt_req;
   mqtt_req.set_name(req.name());
   mqtt_req.set_vip(req.vip());
@@ -105,8 +122,8 @@ crow::status WorkstationApi::CreateWorkstationHandler(
 
   ServerMqttRequest mqtt_request;
   *mqtt_request.mutable_create_workstation_mqtt() = std::move(mqtt_req);
-  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
-                                    kWorkstationTimeout);
+  auto reply = mqtt_client_.Request(req.site_id(), req.server_id(),
+                                    mqtt_request, kWorkstationTimeout);
   if (!reply) {
     res.set_message("下发工位创建命令超时");
     return crow::status::BAD_GATEWAY;
@@ -134,24 +151,24 @@ crow::status WorkstationApi::DeleteWorkstationHandler(
     res.set_message("工位ID不能为空");
     return crow::status::BAD_REQUEST;
   }
-  if (req.site_id().empty()) {
-    res.set_message("字段site_id不能为空");
-    return crow::status::BAD_REQUEST;
+  // 按 workstation_id 查云端库定位 site_id（旧请求里的 site_id/vip 字段
+  // 已废弃，不再作为路由依据）
+  WorkstationDao::WorkstationInfoDoc info;
+  if (!workstation_dao_.Get(req.workstation_id(), info)) {
+    res.set_message("工位不存在或尚未同步上云，请稍后重试");
+    return crow::status::NOT_FOUND;
   }
-  if (req.vip().empty()) {
-    res.set_message("字段vip不能为空");
-    return crow::status::BAD_REQUEST;
-  }
-  if (!CanAccessSite(auth, req.site_id())) {
+  if (!CanAccessSite(auth, info.site_id)) {
     res.set_message("无权访问该场地");
     return crow::status::FORBIDDEN;
   }
 
+  // 按工位主题路由，由当前托管该工位（持有其 VIP）的 agent 执行
   ServerMqttRequest mqtt_request;
   mqtt_request.mutable_delete_workstation_mqtt()->set_workstation_id(
       req.workstation_id());
-  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
-                                    kWorkstationTimeout);
+  auto reply = mqtt_client_.Request(info.site_id, req.workstation_id(),
+                                    mqtt_request, kWorkstationTimeout);
   if (!reply) {
     res.set_message("下发工位删除命令超时");
     return crow::status::BAD_GATEWAY;
@@ -205,8 +222,8 @@ crow::status WorkstationApi::UpdateNecessiHandler(
   auto *update = mqtt_request.mutable_update_necessi();
   update->set_workstation_id(req.workstation_id());
   update->set_version(version);
-  auto reply = mqtt_client_.Request(info.site_id, info.vip, mqtt_request,
-                                    kWorkstationTimeout);
+  auto reply = mqtt_client_.Request(info.site_id, req.workstation_id(),
+                                    mqtt_request, kWorkstationTimeout);
   if (!reply) {
     res.set_message("下发版本更新命令超时");
     return crow::status::BAD_GATEWAY;

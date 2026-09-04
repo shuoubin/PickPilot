@@ -33,9 +33,9 @@ Server::Server(const std::string &mongodb_uri, int port,
       site_api_(*app_, responder_, site_dao_),
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_,
                   agent_update_dao_),
-      workstation_api_(*app_, responder_, workstation_dao_, site_dao_,
-                       mqtt_client_, update_version_dao_),
-      container_api_(*app_, responder_, mqtt_client_),
+      workstation_api_(*app_, responder_, workstation_dao_, server_dao_,
+                       site_dao_, mqtt_client_, update_version_dao_),
+      container_api_(*app_, responder_, workstation_dao_, mqtt_client_),
       report_ws_api_(*app_, responder_, workstation_dao_) {
   app_->port(port);
 }

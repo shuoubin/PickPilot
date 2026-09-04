@@ -9,7 +9,7 @@ namespace greenseer {
 // 同步后由本 DAO 过滤）
 class WorkstationDao {
  public:
-  // 工位路由信息（deploy 下发 MQTT 命令需要 site_id/vip 定位）
+  // 工位路由信息（删除/更新下发 MQTT 命令需要 site_id 定位并做权限校验）
   struct WorkstationInfoDoc {
     std::string name;
     std::string site_id;

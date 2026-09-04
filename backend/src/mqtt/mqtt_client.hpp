@@ -20,10 +20,11 @@ struct MqttPendingResponse {
 
 // 后端 MQTT 命令通路：发布请求到
 //   /greenseer/v1/<site_id>/server/<target>/request
-// target 有两种语义：server_id（主机级命令，发往指定服务器）与 vip（工位/
-// 容器命令，按主题路由、不做 DB 定位，由 keepalived 实际持有该 VIP 的 agent
-// 订阅执行）。订阅所有 agent 的响应 /greenseer/v1/+/server/+/response，
-// 按 request_id 关联；无人订阅时 60s 超时返回 nullopt（HTTP 侧 502）。
+// target 有两种语义：server_id（主机级命令与创建工位，发往指定服务器）与
+// workstation_id（工位/容器命令，按主题路由、不做服务器定位，由当前托管该
+// 工位（keepalived 实际持有其 VIP）的 agent 订阅执行）。订阅所有 agent 的
+// 响应 /greenseer/v1/+/server/+/response，按 request_id 关联；无人订阅时
+// 60s 超时返回 nullopt（HTTP 侧 502）。
 // 另订阅状态上报 /greenseer/v1/+/server/+/report/+，只解析不消费。
 // Start() 后台重试连接（broker 未就绪不影响 HTTP 服务），断线自动重连并重订阅。
 class MqttClient {

@@ -223,6 +223,7 @@ bool WorkstationDao::UpsertParameters(
 }
 
 bool WorkstationDao::ListWorkstationsByVip(const std::string &vip,
+                                           const std::string &site_id,
                                            std::vector<std::string> &names) {
   try {
     auto client = pool_.acquire();
@@ -232,10 +233,12 @@ bool WorkstationDao::ListWorkstationsByVip(const std::string &vip,
     opts.projection(make_document(kvp(kKeyWorkstationName, 1),
                                   kvp(kKeyWorkstationNameOld, 1)));
 
-    // {$ne: true} 同时匹配字段缺失与 false（Mongo 语义），一条过滤即排除软删除
+    // {$ne: true} 同时匹配字段缺失与 false（Mongo 语义），一条过滤即排除
+    // 软删除；site_id 限定本场地（vip 未来可能跨场地重复，避免误接管他场
+    // 工位容器）
     auto cursor = cl_workstation_info.find(
         make_document(
-            kvp(kKeyWorkstationVip, vip),
+            kvp(kKeyWorkstationVip, vip), kvp(kKeyWorkstationSiteId, site_id),
             kvp(kKeyWorkstationDeleted, make_document(kvp("$ne", true))))
             .view(),
         opts);
@@ -254,6 +257,41 @@ bool WorkstationDao::ListWorkstationsByVip(const std::string &vip,
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListWorkstationsByVip failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::ListWorkstationIdsByVip(const std::string &vip,
+                                             const std::string &site_id,
+                                             std::vector<std::string> &ids) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    mongocxx::options::find opts;
+    opts.projection(make_document(kvp(kKeyWorkstationId, 1)));
+
+    // 过滤条件与 ListWorkstationsByVip 相同并加 site_id 限定本场地
+    // （vip 未来可能跨场地重复，避免误订他场工位主题）：{$ne: true}
+    // 同时匹配字段缺失与 false（Mongo 语义），一条过滤即排除软删除
+    auto cursor = cl_workstation_info.find(
+        make_document(
+            kvp(kKeyWorkstationVip, vip), kvp(kKeyWorkstationSiteId, site_id),
+            kvp(kKeyWorkstationDeleted, make_document(kvp("$ne", true))))
+            .view(),
+        opts);
+
+    ids.clear();
+    for (const auto &doc : cursor) {
+      auto iter = doc.find(kKeyWorkstationId);
+      if (iter == doc.end() || iter->type() != bsoncxx::type::k_string) {
+        continue;
+      }
+      ids.emplace_back(iter->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "ListWorkstationIdsByVip failed: " << e.what();
     return false;
   }
 }

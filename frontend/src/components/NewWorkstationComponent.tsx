@@ -170,6 +170,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
           site_id: values.site_id,
           site_name: selectedSiteName,
           server_name: server.name,
+          server_id: server.id,
           production_code: values.production_code,
           workstation_number: values.workstation_number,
           bottom_scan_pos: values.bottom_scan_pos,

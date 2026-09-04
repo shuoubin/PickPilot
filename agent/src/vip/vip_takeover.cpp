@@ -15,7 +15,8 @@
 namespace greenseer {
 
 VipTakeover::VipTakeover(const AgentConfig &config, mongocxx::pool &db_pool)
-    : necessi_container_prefix_(config.necessi_container_prefix),
+    : site_id_(config.site_id),
+      necessi_container_prefix_(config.necessi_container_prefix),
       workstation_dao_(db_pool) {}
 
 bool VipTakeover::Check(const std::vector<std::string> &active_vips,
@@ -43,7 +44,8 @@ bool VipTakeover::Check(const std::vector<std::string> &active_vips,
       }
 
       std::vector<std::string> workstation_names;
-      if (!workstation_dao_.ListWorkstationsByVip(vip, workstation_names)) {
+      if (!workstation_dao_.ListWorkstationsByVip(vip, site_id_,
+                                                  workstation_names)) {
         LOG(ERROR) << "VIP takeover: failed to resolve workstations for "
                    << vip;
         continue;  // 不标记 known：下周期重试

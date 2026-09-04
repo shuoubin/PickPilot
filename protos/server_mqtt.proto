@@ -13,13 +13,15 @@ RequestTopic: /greenseer/v1/<site_id>/server/<server_id>/request
 ResponseTopic: /greenseer/v1/<site_id>/server/<server_id>/response
   （<server_id> 承载主机级命令：list/pull_necessi_version、
   update_agent、get_agent_config、update_vip_config、
-  server_sleep、server_wake）
+  server_sleep、server_wake；以及创建工位 create_workstation_mqtt，
+  由对应 server 的 agent 订阅执行）
 
-VipRequestTopic: /greenseer/v1/<site_id>/server/<vip>/request
-VipResponseTopic: /greenseer/v1/<site_id>/server/<vip>/response
-  （<vip> 承载工位/容器命令：create/delete_workstation_mqtt、
+WorkstationRequestTopic: /greenseer/v1/<site_id>/server/<workstation_id>/request
+WorkstationResponseTopic:
+/greenseer/v1/<site_id>/server/<workstation_id>/response （<workstation_id>
+承载工位/容器命令：delete_workstation_mqtt、
   create/start/stop/restart/remove_container_mqtt、update_necessi；
-  由 keepalived 实际持有该 VIP（MASTER）的 agent 订阅执行）
+  由当前托管该工位（keepalived 实际持有其 VIP）的 agent 订阅执行）
 
 Qos: 1
 Retain: false  (防止 agent 重连后重放上一条命令)

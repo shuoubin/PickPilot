@@ -13,11 +13,12 @@ namespace greenseer::net::mqtt {
 // MQTT 主题格式是 agent/backend/frontend 三方的线上契约，禁止单边修改。
 // 主题中的 target 段有两种语义：
 //   - <server_id>：主机级命令（list/pull_necessi_version、update_agent、
-//     update_vip_config、server_sleep、server_wake），由对应 server 的
+//     update_vip_config、server_sleep、server_wake）与创建工位命令
+//     （create_workstation，按指定服务器下发），由对应 server 的
 //     agent 订阅执行；
-//   - <vip>：工位/容器命令（create/delete_workstation、container
-//     create/start/stop/restart/remove），由 keepalived 实际持有该 VIP
-//     （MASTER）的 agent 订阅执行。
+//   - <workstation_id>：工位/容器命令（delete_workstation、container
+//     create/start/stop/restart/remove、update_necessi），由当前托管该工位
+//     （keepalived 实际持有其 VIP）的 agent 订阅执行。
 inline std::string ServerRequestTopic(std::string_view site_id,
                                       std::string_view target) {
   return absl::StrFormat("/greenseer/v1/%s/server/%s/request", site_id, target);

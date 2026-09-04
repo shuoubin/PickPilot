@@ -14,7 +14,8 @@ message Param {
 
 message CreateWorkstationHttpRequest {
   string name = 1;
-  string vip = 2;
+  string vip = 2;  // 工位属性（keepalived 配置/接管依赖），非路由键
+  string server_id = 3;  // 路由键：创建命令按 server 主题下发到该服务器
 
   repeated string envs = 20;
   repeated Param params = 21;
@@ -34,10 +35,10 @@ message CreateWorkstationHttpResponse {
 
 // ====================================================
 message DeleteWorkstationHttpRequest {
-  string workstation_id = 1;
-  // MQTT 路由需要:后端按 site_id + vip 定位托管服务器下发命令(仅凭 id 无法路由)
-  string site_id = 2;
-  string vip = 3;
+  string workstation_id =
+      1;  // 路由键：后端查云端库定位 site_id 并按工位主题下发
+  string site_id = 2;  // 已废弃（仅兼容旧前端），后端忽略
+  string vip = 3;      // 已废弃（仅兼容旧前端），后端忽略
 }
 
 message DeleteWorkstationHttpResponse {

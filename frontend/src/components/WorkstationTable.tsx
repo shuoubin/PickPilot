@@ -250,7 +250,8 @@ const UpdateNecessiButton = ({
 // 行内操作组（样式与行为对齐旧 develop 分支 WorkstationActionButtons）：
 // 容器按钮组（启动 primary / 停止·重启 link）+ 更新（link，运行中置灰）+
 // 「危险操作」折叠区（删除容器、删除工位）。
-// 容器命令按 VIP 主题路由，孤儿工位（无 serverId）不显示容器操作入口
+// 容器命令按工位 id 路由（后端下发到托管该工位的 agent），
+// 孤儿工位（无 serverId）不显示容器操作入口
 const WorkstationRowActions = ({
   workstation,
   container,
@@ -296,8 +297,7 @@ const WorkstationRowActions = ({
 
   const request: DefaultContainerRequest = {
     container_id: container?.name ?? "",
-    site_id: workstation.site_id,
-    vip: workstation.vip,
+    workstation_id: workstation.workstation_id,
   };
 
   return (
@@ -399,8 +399,6 @@ const DeleteWorkstationButton = ({
       onConfirm={() =>
         deleteMutation.mutate({
           workstation_id: workstation.workstation_id,
-          site_id: workstation.site_id,
-          vip: workstation.vip,
         })
       }
       okText="是"

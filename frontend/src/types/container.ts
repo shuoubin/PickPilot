@@ -49,12 +49,11 @@ export interface ContainerInfo {
   memoryLimitBytes?: number;
 }
 
-/** start/stop/restart/remove 容器命令请求（backend 按 site_id+vip 经 MQTT
- * 下发到持有该 VIP 的 agent；容器标识用容器名） */
+/** start/stop/restart/remove 容器命令请求（backend 按 workstation_id 经 MQTT
+ * 工位主题下发到当前托管该工位的 agent；容器标识用容器名） */
 export interface DefaultContainerRequest {
   container_id: string;
-  site_id: string;
-  vip: string;
+  workstation_id: string;
 }
 
 export interface DefaultContainerResponse {

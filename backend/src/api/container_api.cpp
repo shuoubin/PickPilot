@@ -12,6 +12,7 @@
 #include "auth/auth_context.hpp"
 #include "container_http.pb.h"
 #include "container_mqtt.pb.h"
+#include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
@@ -50,38 +51,47 @@ ServerMqttRequest BuildDefaultContainerRequest(
   return mqtt_request;
 }
 
-// 校验路由字段（site_id/vip）与场地权限；通过返回 OK，否则返回应回给调用方
+// 校验路由字段（workstation_id）与场地权限：按 workstation_id 查云端库定位
+// site_id 后做权限校验；通过返回 OK 并输出 site_id，否则返回应回给调用方
 // 的状态码（错误信息已填充）
 template <typename Response>
-crow::status ValidateRouteAndAccess(const AuthContext &auth,
-                                    const std::string &site_id,
-                                    const std::string &vip, Response &res) {
-  if (site_id.empty()) {
-    res.set_message("字段site_id不能为空");
+crow::status ValidateWorkstationAndAccess(const AuthContext &auth,
+                                          WorkstationDao &workstation_dao,
+                                          const std::string &workstation_id,
+                                          std::string &site_id, Response &res) {
+  if (workstation_id.empty()) {
+    res.set_message("字段workstation_id不能为空");
     return crow::status::BAD_REQUEST;
   }
-  if (vip.empty()) {
-    res.set_message("字段vip不能为空");
-    return crow::status::BAD_REQUEST;
+  WorkstationDao::WorkstationInfoDoc info;
+  if (!workstation_dao.Get(workstation_id, info)) {
+    res.set_message("工位不存在或尚未同步上云，请稍后重试");
+    return crow::status::NOT_FOUND;
   }
-  if (!CanAccessSite(auth, site_id)) {
+  if (!CanAccessSite(auth, info.site_id)) {
     res.set_message("无权访问该场地");
     return crow::status::FORBIDDEN;
   }
+  site_id = info.site_id;
   return crow::status::OK;
 }
 
 }  // namespace
 
 ContainerApi::ContainerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
+                           WorkstationDao &workstation_dao,
                            MqttClient &mqtt_client)
-    : app_(app), responder_(responder), mqtt_client_(mqtt_client) {}
+    : app_(app),
+      responder_(responder),
+      workstation_dao_(workstation_dao),
+      mqtt_client_(mqtt_client) {}
 
 crow::status ContainerApi::CreateContainerHandler(
     const AuthContext &auth, const CreateContainerHttpRequest &req,
     CreateContainerHttpResponse &res) {
-  if (const auto status =
-          ValidateRouteAndAccess(auth, req.site_id(), req.vip(), res);
+  std::string site_id;
+  if (const auto status = ValidateWorkstationAndAccess(
+          auth, workstation_dao_, req.workstation_id(), site_id, res);
       status != crow::status::OK) {
     return status;
   }
@@ -111,7 +121,7 @@ crow::status ContainerApi::CreateContainerHandler(
 
   ServerMqttRequest mqtt_request;
   *mqtt_request.mutable_create_container_mqtt() = std::move(mqtt_req);
-  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
+  auto reply = mqtt_client_.Request(site_id, req.workstation_id(), mqtt_request,
                                     kContainerTimeout);
   if (!reply) {
     res.set_message("下发容器创建命令超时");
@@ -140,15 +150,16 @@ crow::status ContainerApi::DefaultContainerHandler(
     res.set_message("容器ID不能为空");
     return crow::status::BAD_REQUEST;
   }
-  if (const auto status =
-          ValidateRouteAndAccess(auth, req.site_id(), req.vip(), res);
+  std::string site_id;
+  if (const auto status = ValidateWorkstationAndAccess(
+          auth, workstation_dao_, req.workstation_id(), site_id, res);
       status != crow::status::OK) {
     return status;
   }
 
   ServerMqttRequest mqtt_request =
       BuildDefaultContainerRequest(payload_case, req);
-  auto reply = mqtt_client_.Request(req.site_id(), req.vip(), mqtt_request,
+  auto reply = mqtt_client_.Request(site_id, req.workstation_id(), mqtt_request,
                                     kContainerTimeout);
   if (!reply) {
     res.set_message("下发容器命令超时");

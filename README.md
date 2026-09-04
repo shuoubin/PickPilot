@@ -78,7 +78,7 @@ flowchart TB
 - **RobotManager**：HTTP API（站点/服务器/工位/容器命令）、MongoDB 持久化、MQTT 客户端，托管 React 静态资源
 - **AgentNode**：每台服务器一个，管理 Docker 容器、VIP 上报、磁盘清理；工位创建/删除等数据库操作由 agent 本地读写 MongoDB 完成
 - **MQTT 命令路由**（agent/backend/frontend 三方契约，定义见 `common/mqtt/topic_util.hpp`）：
-  - `/greenseer/v1/<site_id>/server/<server_id>/request|response` — 主机级命令（版本管理、VIP 配置、休眠/唤醒），由对应 server 的 agent 订阅执行
-  - `/greenseer/v1/<site_id>/server/<vip>/request|response` — 工位/容器命令（工位创建/删除、容器 create/start/stop/restart/remove），由 keepalived 实际持有该 VIP（MASTER）的 agent 订阅执行
+  - `/greenseer/v1/<site_id>/server/<server_id>/request|response` — 主机级命令（版本管理、VIP 配置、休眠/唤醒）与创建工位命令，由对应 server 的 agent 订阅执行
+  - `/greenseer/v1/<site_id>/server/<workstation_id>/request|response` — 工位/容器命令（工位删除、容器 create/start/stop/restart/remove、更新 necessi），由当前托管该工位（keepalived 实际持有其 VIP）的 agent 订阅执行
   - `/greenseer/v1/<site_id>/server/<server_id>/report/<kind>` — agent 状态上报（status/cpu/memory/disk，retained），前端经 WebSocket 直连 Broker 订阅（admin 全局 `/greenseer/v1/+/server/+/report/+`，站点用户按 `site_id` 过滤）
 - **工位**：通过 `vip`/`vport` 直连 Agent（详见 Wiki [高可用与VIP](https://jihulab.com/yincheng/greenseer/-/wikis/架构说明/高可用与VIP)）；necessi watchdog 是工位容器内的 `watchdog_node`（HTTP 服务，`backend_port` 默认 18010），随工位经 VIP 直连访问，不再由 RobotManager HTTP 代理

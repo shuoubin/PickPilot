@@ -11,6 +11,7 @@ export interface WorkstationDeriveInput {
   site_id: string;
   site_name: string;
   server_name: string;
+  server_id: string;
   production_code: string;
   workstation_number: number;
   bottom_scan_pos: BottomScanPos;
@@ -197,6 +198,7 @@ export function buildCreateWorkstationRequest(
     site_id: input.site_id,
     site_name: input.site_name,
     vip: derived.vip,
+    server_id: input.server_id,
     envs: derived.envs,
     params: derived.params,
   };
