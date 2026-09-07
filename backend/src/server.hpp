@@ -1,4 +1,6 @@
 #pragma once
+#include "alarm/alarm_reporter.hpp"
+#include "alarm/alarm_rules.hpp"
 #include "api/container_api.hpp"
 #include "api/report_ws_api.hpp"
 #include "api/server_api.hpp"
@@ -44,6 +46,8 @@ class Server {
   WorkstationApi workstation_api_;
   ContainerApi container_api_;
   ReportWsApi report_ws_api_;
+  AlarmReporter alarm_reporter_;
+  AlarmRuleEngine alarm_rule_engine_;
 };
 
 }  // namespace greenseer

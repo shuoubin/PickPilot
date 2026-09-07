@@ -17,6 +17,7 @@ add_executable(RobotManager
     src/http/registry_client.cpp
     src/http/vip_validation.cpp
     src/alarm/alarm_reporter.cpp
+    src/alarm/alarm_rules.cpp
     src/api/user_api.cpp
     src/api/site_api.cpp
     src/api/server_api.cpp

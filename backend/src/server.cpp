@@ -14,6 +14,8 @@
 
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_password);
+ABSL_DECLARE_FLAG(std::string, feishu_webhook_url);
+ABSL_DECLARE_FLAG(std::string, feishu_secret);
 
 namespace greenseer {
 
@@ -36,7 +38,10 @@ Server::Server(const std::string &mongodb_uri, int port,
       workstation_api_(*app_, responder_, workstation_dao_, server_dao_,
                        site_dao_, mqtt_client_, update_version_dao_),
       container_api_(*app_, responder_, workstation_dao_, mqtt_client_),
-      report_ws_api_(*app_, responder_, workstation_dao_) {
+      report_ws_api_(*app_, responder_, workstation_dao_),
+      alarm_reporter_(absl::GetFlag(FLAGS_feishu_webhook_url),
+                      absl::GetFlag(FLAGS_feishu_secret)),
+      alarm_rule_engine_(alarm_reporter_, server_dao_) {
   app_->port(port);
 }
 
@@ -51,6 +56,7 @@ void Server::Start() {
   mqtt_client_.SetReportHandler(
       [this](const std::string &topic, const ServerReport &report) {
         report_ws_api_.Broadcast(topic, report);
+        alarm_rule_engine_.OnServerReport(topic, report);
       });
   mqtt_client_.Start();
   user_api_.Register();
