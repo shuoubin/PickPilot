@@ -185,10 +185,27 @@ void UserApi::Register() {
 
   CROW_ROUTE((app_), "/api/auth/me")
   ([this](const crow::request &req) {
+    // 恢复会话时把 Bearer token 原样种回 HttpOnly cookie：浏览器重开后
+    // session cookie 丢失而 localStorage token 仍在，若 /me 不补种，
+    // WS 握手会因无 cookie 被拒（服务器状态永远无数据、全部显示离线）。
+    // 同时用响应头告知前端本次请求 cookie 缺失（配合前端重连兜底）。
+    const std::string bearer_token = ParseBearerToken(req);
+    const bool cookie_missing = ParseAuthCookieToken(req).empty();
     return AuthenticatedGetHandler<GetCurrentUserHttpResponse>(
         responder_, req,
         [this](const AuthContext &auth, GetCurrentUserHttpResponse &response) {
           return GetCurrentUserHandler(auth, response);
+        },
+        [bearer_token, cookie_missing](crow::response &res) {
+          if (!bearer_token.empty()) {
+            res.add_header("Set-Cookie", std::string(kAuthCookieName) + "=" +
+                                             bearer_token +
+                                             "; Path=/; HttpOnly; "
+                                             "SameSite=Lax");
+          }
+          if (cookie_missing) {
+            res.add_header("X-Auth-Cookie", "missing");
+          }
         });
   });
 

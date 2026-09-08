@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { getCurrentUser } from "../api/authApi";
+import { AuthCookieMissingError, getCurrentUser } from "../api/authApi";
 import { useAuth } from "../context/AuthContext";
 import { greenseer } from "../proto/greenseer.js";
 import { reportWsUrl } from "./backendWsUrl";
@@ -9,15 +9,19 @@ import { applyPush } from "./serverReportStore";
 // 连接后接收后端推送的 ServerStatusPush（proto3 JSON 文本帧）并喂给
 // serverReportStore。认证靠登录接口种的 HttpOnly cookie，浏览器握手时
 // 自动携带。断线按退避重连：5s 起步、翻倍、30s 封顶，连接成功后重置。
-// WS 非主动关闭时先调 /api/auth/me 校验会话，失效则停止重连
-// （401 由全局 unauthorizedHandler 触发登出）。
+// WS 非主动关闭时先调 /api/auth/me 校验会话：
+//   - 401：全局 unauthorizedHandler 触发登出；
+//   - cookie 缺失（浏览器重开后 session cookie 丢失）：/me 已补种，
+//     立即重连一次验证；连续两次缺失（如浏览器禁 cookie）则登出，
+//     避免静默无限重试下服务器状态全部显示离线；
+//   - 其他失败（网络抖动）：继续按退避重连。
 const INITIAL_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 30_000;
 
 export const ReportWsProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     if (!user) {
@@ -28,11 +32,13 @@ export const ReportWsProvider: React.FC<{ children: React.ReactNode }> = ({
     let closedByUser = false;
     let retryMs = INITIAL_RETRY_MS;
     let retryTimer: number | undefined;
+    let lastCloseWasCookieMissing = false;
 
     const connect = () => {
       ws = new WebSocket(reportWsUrl());
       ws.onopen = () => {
         retryMs = INITIAL_RETRY_MS;
+        lastCloseWasCookieMissing = false;
         console.info("ReportWs connected");
       };
       ws.onmessage = (event) => {
@@ -53,13 +59,28 @@ export const ReportWsProvider: React.FC<{ children: React.ReactNode }> = ({
         if (closedByUser) {
           return;
         }
-        // 会话可能已失效（cookie 过期、他处登出）：先校验再决定是否重连
         try {
-          await getCurrentUser();
-        } catch {
-          console.info("ReportWs session invalid, stop reconnecting");
+          await getCurrentUser({ throwOnCookieMissing: true });
+        } catch (error) {
+          if (error instanceof AuthCookieMissingError) {
+            // /me 已在响应里补种 cookie：立即重连验证一次
+            if (lastCloseWasCookieMissing) {
+              console.info("ReportWs auth cookie still missing, logout");
+              logout();
+              return;
+            }
+            lastCloseWasCookieMissing = true;
+            console.info("ReportWs auth cookie missing, reconnecting");
+            connect();
+          } else {
+            // 401 已由全局 unauthorizedHandler 登出；网络抖动继续退避重连
+            console.info("ReportWs session check failed, keep retrying");
+            retryTimer = window.setTimeout(connect, retryMs);
+            retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+          }
           return;
         }
+        lastCloseWasCookieMissing = false;
         retryTimer = window.setTimeout(connect, retryMs);
         retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
       };
@@ -77,7 +98,7 @@ export const ReportWsProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       ws?.close();
     };
-  }, [user]);
+  }, [user, logout]);
 
   return <>{children}</>;
 };

@@ -29,22 +29,42 @@ inline std::optional<AuthContext> ParseAuthContext(const crow::request &req) {
 // 登录接口种下的认证 cookie 名（见 user_api.cpp 的 Set-Cookie）
 inline constexpr std::string_view kAuthCookieName = "greenseer_token";
 
-// 从 Cookie header 提取 greenseer_token 并验证（供 WebSocket onaccept 使用）：
-// 浏览器原生 WebSocket 无法设置 Authorization header，靠同源 cookie 认证。
-inline std::optional<AuthContext> ParseAuthCookie(const crow::request &req) {
+// 提取 Bearer token 原值（不做校验），供需要原样回种 cookie 的接口使用
+inline std::string ParseBearerToken(const crow::request &req) {
+  constexpr std::string_view kBearerPrefix = "Bearer ";
+  const auto auth_header = req.get_header_value("Authorization");
+  if (auth_header.size() <= kBearerPrefix.size() ||
+      auth_header.compare(0, kBearerPrefix.size(), kBearerPrefix) != 0) {
+    return "";
+  }
+  return auth_header.substr(kBearerPrefix.size());
+}
+
+// 从 Cookie header 提取 greenseer_token 原值（不做校验），
+// 供判断 cookie 是否缺失使用
+inline std::string ParseAuthCookieToken(const crow::request &req) {
   const auto cookie = req.get_header_value("Cookie");
   if (cookie.empty()) {
-    return std::nullopt;
+    return "";
   }
   const std::string prefix = std::string(kAuthCookieName) + "=";
   const size_t pos = cookie.find(prefix);
   if (pos == std::string::npos) {
-    return std::nullopt;
+    return "";
   }
   const size_t start = pos + prefix.size();
   const size_t end = cookie.find(';', start);
-  const std::string token = cookie.substr(
+  return cookie.substr(
       start, end == std::string::npos ? std::string::npos : end - start);
+}
+
+// 从 Cookie header 提取 greenseer_token 并验证（供 WebSocket onaccept 使用）：
+// 浏览器原生 WebSocket 无法设置 Authorization header，靠同源 cookie 认证。
+inline std::optional<AuthContext> ParseAuthCookie(const crow::request &req) {
+  const std::string token = ParseAuthCookieToken(req);
+  if (token.empty()) {
+    return std::nullopt;
+  }
   return AuthHelper::VerifyToken(token);
 }
 

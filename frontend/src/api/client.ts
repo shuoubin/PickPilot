@@ -27,6 +27,8 @@ interface RequestOptions {
   notFoundMessage?: string;
   /** 允许成功响应（如 204 NO_CONTENT）无响应体时返回 undefined */
   emptyBodyOk?: boolean;
+  /** 响应头检查回调（如 X-Auth-Cookie），抛出则请求以该错误拒绝 */
+  onResponse?: (response: Response) => void;
 }
 
 // 统一请求层：自动附带 Bearer token、401 触发全局登出、
@@ -46,6 +48,7 @@ export async function request<T>(
   if (response.status === 401 && unauthorizedHandler) {
     unauthorizedHandler();
   }
+  options?.onResponse?.(response);
 
   const text = await response.text();
   let data: unknown = null;

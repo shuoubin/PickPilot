@@ -85,19 +85,23 @@ crow::response GetHandler(
   return responder.Response(response, status_code);
 }
 
-// 登录即可 GET
+// 登录即可 GET；decorate 可选（认证成功后装饰响应，如补种 cookie）
 template <typename Response>
 crow::response AuthenticatedGetHandler(
     ProtoJsonResponder &responder, const crow::request &req,
-    const std::function<crow::status(const AuthContext &, Response &)>
-        &handler) {
+    const std::function<crow::status(const AuthContext &, Response &)> &handler,
+    const std::function<void(crow::response &)> &decorate = nullptr) {
   const auto auth = ParseAuthContext(req);
   if (!auth.has_value()) {
     return crow::response(crow::status::UNAUTHORIZED);
   }
   Response response;
   const crow::status status_code = handler(*auth, response);
-  return responder.Response(response, status_code);
+  crow::response res = responder.Response(response, status_code);
+  if (decorate) {
+    decorate(res);
+  }
+  return res;
 }
 
 // 登录即可 POST
