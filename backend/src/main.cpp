@@ -24,6 +24,11 @@ ABSL_FLAG(std::string, mqtt_broker_host, "127.0.0.1", "MQTT broker host");
 ABSL_FLAG(uint16_t, mqtt_broker_port, 1883, "MQTT broker port");
 ABSL_FLAG(std::string, necessi_jihu_username, "", "Jihulab user name");
 ABSL_FLAG(std::string, necessi_jihu_password, "", "Jihulab user password");
+// agent-node 镜像仓库凭据：necessi 账号无 agent-node 仓库权限，需单独账号
+ABSL_FLAG(std::string, greenseer_jihu_username, "",
+          "Jihulab user name for agent-node registry");
+ABSL_FLAG(std::string, greenseer_jihu_password, "",
+          "Jihulab user password for agent-node registry");
 ABSL_FLAG(std::string, feishu_webhook_url, "",
           "Feishu custom bot webhook URL (empty disables alarm reporting)");
 ABSL_FLAG(std::string, feishu_secret, "", "Feishu custom bot signing secret");

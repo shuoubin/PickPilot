@@ -21,6 +21,8 @@
 
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_password);
+ABSL_DECLARE_FLAG(std::string, greenseer_jihu_username);
+ABSL_DECLARE_FLAG(std::string, greenseer_jihu_password);
 
 namespace greenseer {
 
@@ -49,8 +51,12 @@ size_t ImageVersionWriteFunction(void *contents, size_t size, size_t nmemb,
 }  // namespace
 
 // 极狐仓库两步列 tag（同一仓库路径下的发布镜像版本列表）：
-// ① basic auth 换 JWT token（scope 按仓库路径拼）② Bearer token 列 tag
+// ① basic auth 换 JWT token（scope 按仓库路径拼）② Bearer token 列 tag。
+// 账号按仓库传入：necessi 仓库用 necessi 账号，agent-node 仓库用 greenseer 账号
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool ListVersionsForRepo(const std::string &repo_path,
+                         const std::string &username,
+                         const std::string &password,
                          std::vector<std::string> &versions) {
   UniquePtrCurl const curl{curl_easy_init(), curl_easy_cleanup};
   if (!curl) {
@@ -58,8 +64,6 @@ bool ListVersionsForRepo(const std::string &repo_path,
     return false;
   }
 
-  const auto username = absl::GetFlag(FLAGS_necessi_jihu_username);
-  const auto password = absl::GetFlag(FLAGS_necessi_jihu_password);
   if (username.empty() || password.empty()) {
     LOG(ERROR) << "JihuLab username and password are not set";
     return false;
@@ -129,23 +133,43 @@ bool ListVersionsForRepo(const std::string &repo_path,
 
 // static：实现不依赖任何成员状态（flags 全局配置）
 bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
-  return ListVersionsForRepo(std::string(kNecessiRepoPath), versions);
+  return ListVersionsForRepo(
+      std::string(kNecessiRepoPath), absl::GetFlag(FLAGS_necessi_jihu_username),
+      absl::GetFlag(FLAGS_necessi_jihu_password), versions);
 }
 
 // static：实现不依赖任何成员状态（flags 全局配置）
 bool RegistryClient::ListAgentRemoteVersions(
     std::vector<std::string> &versions) {
-  return ListVersionsForRepo(std::string(kAgentRepoPath), versions);
+  return ListVersionsForRepo(
+      std::string(kAgentRepoPath), absl::GetFlag(FLAGS_greenseer_jihu_username),
+      absl::GetFlag(FLAGS_greenseer_jihu_password), versions);
 }
+
+namespace {
+
+// 构造 docker pull 用的 auth json（base64 前形态）；serveraddress 固定极狐仓库
+std::string MakeDockerAuthJsonFor(const std::string &username,
+                                  const std::string &password) {
+  using bsoncxx::builder::basic::kvp;
+  const auto doc = bsoncxx::builder::basic::make_document(
+      kvp("username", username), kvp("password", password),
+      kvp("serveraddress", kNecessiJihuRegistry.data()));
+  return bsoncxx::to_json(doc);
+}
+
+}  // namespace
 
 // static：实现不依赖任何成员状态（flags 全局配置）
 std::string RegistryClient::MakeDockerAuthJson() {
-  using bsoncxx::builder::basic::kvp;
-  const auto doc = bsoncxx::builder::basic::make_document(
-      kvp("username", absl::GetFlag(FLAGS_necessi_jihu_username)),
-      kvp("password", absl::GetFlag(FLAGS_necessi_jihu_password)),
-      kvp("serveraddress", kNecessiJihuRegistry.data()));
-  return bsoncxx::to_json(doc);
+  return MakeDockerAuthJsonFor(absl::GetFlag(FLAGS_necessi_jihu_username),
+                               absl::GetFlag(FLAGS_necessi_jihu_password));
+}
+
+// static：实现不依赖任何成员状态（flags 全局配置）
+std::string RegistryClient::MakeGreenseerDockerAuthJson() {
+  return MakeDockerAuthJsonFor(absl::GetFlag(FLAGS_greenseer_jihu_username),
+                               absl::GetFlag(FLAGS_greenseer_jihu_password));
 }
 
 }  // namespace greenseer

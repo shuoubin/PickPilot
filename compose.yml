@@ -35,6 +35,8 @@ services:
       - --mqtt_broker_port=${MQTT_BROKER_PORT:-1883}
       - --necessi_jihu_username=${NECESSI_JIHU_USERNAME:-}
       - --necessi_jihu_password=${NECESSI_JIHU_PASSWORD:-}
+      - --greenseer_jihu_username=${GREENSSER_JIHU_USERNAME:-}
+      - --greenseer_jihu_password=${GREENSSER_JIHU_PASSWORD:-}
       - --feishu_webhook_url=${FEISHU_WEBHOOK_URL:-}
       - --feishu_secret=${FEISHU_SECRET:-}
       - --jwt_secret=${JWT_SECRET:-greenseer-dev-secret-change-me}

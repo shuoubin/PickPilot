@@ -13,7 +13,10 @@ class RegistryClient {
   static bool ListRemoteVersions(std::vector<std::string> &versions);
   // 从极狐仓库拉取 agent-node 发布镜像远程版本列表；失败返回 false
   static bool ListAgentRemoteVersions(std::vector<std::string> &versions);
+  // necessi 仓库凭据构造 docker pull 用的 auth 配置
   static std::string MakeDockerAuthJson();
+  // agent-node 仓库凭据构造 docker pull 用的 auth 配置（greenseer 独立账号）
+  static std::string MakeGreenseerDockerAuthJson();
 };
 
 }  // namespace greenseer

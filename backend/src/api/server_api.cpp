@@ -520,7 +520,7 @@ crow::status ServerApi::UpdateAgentHandler(const AuthContext & /*auth*/,
     return resolved.status;
   }
 
-  const std::string auth_json = RegistryClient::MakeDockerAuthJson();
+  const std::string auth_json = RegistryClient::MakeGreenseerDockerAuthJson();
   const std::string auth_base64 =
       crow::utility::base64encode(auth_json, auth_json.size());
   ServerMqttRequest mqtt_request;
