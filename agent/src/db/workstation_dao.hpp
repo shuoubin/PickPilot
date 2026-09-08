@@ -22,11 +22,20 @@ struct WorkstationParameter {
 // params_manager）。本地库写入后由 agent-mongodb-sync 同步上云，云端不直写。
 class WorkstationDao {
  public:
+  // Create 结果：重名与一般失败分开，便于上层返回明确的错误消息
+  enum class CreateStatus {
+    kOk,  // 创建成功，workstation_id 已填充
+    kDuplicateName,  // 同场地已存在同名工位（软删除 tombstone 不占用名字）
+    kError,  // 数据库错误
+  };
+
   explicit WorkstationDao(mongocxx::pool &pool);
 
-  // 生成 bsoncxx::oid 作为 _id 并插入 workstation_info
-  bool Create(const CreateWorkstationMqttRequest &request,
-              std::string &workstation_id);
+  // 生成 bsoncxx::oid 作为 _id 并插入 workstation_info。工位名称在场地内
+  // 唯一（软删除 tombstone 不占用名字）：插入前查重（兼容旧 name 字段），
+  // 并发竞态由构造时创建的 (site_id, workstation_name) 部分唯一索引兜底。
+  CreateStatus Create(const CreateWorkstationMqttRequest &request,
+                      std::string &workstation_id);
   // 按 _id(oid) 查询工位名与 envs（版本更新编排用）；不存在返回 false
   bool Get(const std::string &workstation_id, std::string &name,
            std::vector<std::string> &envs);

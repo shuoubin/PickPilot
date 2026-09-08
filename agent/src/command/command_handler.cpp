@@ -755,7 +755,14 @@ void CommandHandler::HandleCreateWorkstation(const ServerMqttRequest &request,
 
   // 工位数据库操作在 agent 本地库执行，agent-mongodb-sync 同步上云
   std::string workstation_id;
-  if (!workstation_dao_.Create(create_request, workstation_id)) {
+  const auto create_status =
+      workstation_dao_.Create(create_request, workstation_id);
+  if (create_status == WorkstationDao::CreateStatus::kDuplicateName) {
+    http_response->set_status_code(crow::status::BAD_REQUEST);
+    http_response->set_message("创建失败：该场地已存在同名工位");
+    return;
+  }
+  if (create_status != WorkstationDao::CreateStatus::kOk) {
     http_response->set_status_code(crow::status::BAD_REQUEST);
     http_response->set_message("插入新工位失败");
     return;

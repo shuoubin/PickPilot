@@ -92,6 +92,21 @@ crow::status WorkstationApi::CreateWorkstationHandler(
     return crow::status::FORBIDDEN;
   }
 
+  // vip 必须是该服务器已配置的工作站 VIP（配置校验已限定末位 10/11），
+  // 否则创建的工位无人托管：agent 只按实际持有的 VIP 订阅工位命令主题，
+  // 前端工位号过滤（1/2 → .10、3/4 → .11）可被绕过，这里做权威校验
+  bool vip_in_server_config = false;
+  for (const auto &config : server_info.vip_configs()) {
+    if (!config.virtual_ip().empty() && config.virtual_ip() == req.vip()) {
+      vip_in_server_config = true;
+      break;
+    }
+  }
+  if (!vip_in_server_config) {
+    res.set_message("工位VIP不在该服务器的VIP配置中，无法创建工位");
+    return crow::status::BAD_REQUEST;
+  }
+
   // 按 server 主题路由，由对应 server 的 agent 执行（数据库操作在 agent
   // 本地库执行）；服务器离线无人订阅时 60s 超时返回 502
   CreateWorkstationMqttRequest mqtt_req;

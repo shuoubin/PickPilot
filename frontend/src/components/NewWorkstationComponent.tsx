@@ -27,6 +27,7 @@ import { resolveServerWorkstationVips } from "../utils/serverVip";
 import {
   DEFAULT_MONGO_DB_URL,
   buildCreateWorkstationRequest,
+  deriveVip,
   deriveWorkstationFields,
   getProductionCodeOptions,
 } from "../utils/workstationDefaults";
@@ -50,6 +51,21 @@ const WORKSTATION_NUMBER_OPTIONS = [1, 2, 3, 4].map((n) => ({
   value: n,
   label: String(n),
 }));
+
+// 工位号可用性：1/2 → .10、3/4 → .11（deriveVip 推导），仅当推导出的 VIP
+// 被服务器实际持有时该工位号可选，避免创建出无人托管的孤儿工位
+const getAvailableWorkstationNumbers = (
+  productionCode: string | undefined,
+  heldVips: string[],
+): number[] => {
+  if (!productionCode) {
+    return [];
+  }
+  const heldVipSet = new Set(heldVips);
+  return WORKSTATION_NUMBER_OPTIONS.map((option) => option.value).filter(
+    (number) => heldVipSet.has(deriveVip(productionCode, number)),
+  );
+};
 
 const BOTTOM_SCAN_OPTIONS = [
   { value: "HEAD", label: "前端 (HEAD)" },
@@ -110,6 +126,20 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
     return "";
   }, [siteId, sites, server.site_id, server.site_name]);
 
+  // 工位号选项按当前网段 + 服务器实际持有的 VIP 过滤，标签附带推导 VIP
+  const workstationNumberOptions = useMemo(() => {
+    if (!productionCode) {
+      return [];
+    }
+    return getAvailableWorkstationNumbers(
+      productionCode,
+      heldWorkstationVips,
+    ).map((number) => ({
+      value: number,
+      label: `${number}（VIP ${deriveVip(productionCode, number)}）`,
+    }));
+  }, [productionCode, heldWorkstationVips]);
+
   const derived = useMemo(() => {
     if (
       !productionCode ||
@@ -147,10 +177,14 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
   });
 
   const showDrawer = () => {
+    const productionCode = productionCodeOptions[0]?.productionCode;
     form.setFieldsValue({
       site_id: server.site_id,
-      production_code: productionCodeOptions[0]?.productionCode,
-      workstation_number: 1,
+      production_code: productionCode,
+      workstation_number: getAvailableWorkstationNumbers(
+        productionCode,
+        heldWorkstationVips,
+      )[0],
       mongo_db_url: DEFAULT_MONGO_DB_URL,
       bottom_scan_pos: "TAIL",
     });
@@ -162,6 +196,16 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
       const values = await form.validateFields();
       if (!selectedSiteName) {
         message.error("请选择场地");
+        return;
+      }
+      // 兜底校验：推导 VIP 必须被服务器实际持有，防止绕过选项过滤
+      // 创建出无人托管的孤儿工位
+      const derivedVip = deriveVip(
+        values.production_code,
+        values.workstation_number,
+      );
+      if (!heldWorkstationVips.includes(derivedVip)) {
+        message.error(`工位 VIP ${derivedVip} 未被该服务器持有，无法创建`);
         return;
       }
       mutation.mutate(
@@ -257,6 +301,16 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
                     value: opt.productionCode,
                     label: opt.label,
                   }))}
+                  onChange={(productionCode: string) => {
+                    // 切换网段后可用工位号随之变化，重置为新网段下第一个可用工位号
+                    form.setFieldValue(
+                      "workstation_number",
+                      getAvailableWorkstationNumbers(
+                        productionCode,
+                        heldWorkstationVips,
+                      )[0],
+                    );
+                  }}
                 />
               </Form.Item>
             </Col>
@@ -270,7 +324,7 @@ const NewWorkstationComponent: React.FC<NewWorkstationComponentProps> = ({
               >
                 <Select
                   placeholder="请选择工位号"
-                  options={WORKSTATION_NUMBER_OPTIONS}
+                  options={workstationNumberOptions}
                 />
               </Form.Item>
             </Col>
