@@ -331,8 +331,22 @@ void DockerClient::ContainerStats(const std::string &name,
                            static_cast<double>(system_delta) *
                            static_cast<double>(online_cpus) * 100.0;
     }
-    result.memory_used_bytes = data["memory_stats"]["usage"].u();
+    // 内存用量按 docker CLI 同款 working set 口径：原始 usage 含 page cache，
+    // cgroup v1 减 stats.cache、v2 减 stats.inactive_file（字段不存在则退回
+    // 原始 usage，兼容老版本 docker）。v1 的 cache 含 shmem（tmpfs），
+    // working set 会轻微低估，推理容器基本不用 tmpfs，可接受
+    const uint64_t usage = data["memory_stats"]["usage"].u();
     result.memory_limit_bytes = data["memory_stats"]["limit"].u();
+    uint64_t working_set = usage;
+    if (data["memory_stats"]["stats"].has("cache")) {
+      const uint64_t cache = data["memory_stats"]["stats"]["cache"].u();
+      working_set = usage > cache ? usage - cache : 0;
+    } else if (data["memory_stats"]["stats"].has("inactive_file")) {
+      const uint64_t inactive_file =
+          data["memory_stats"]["stats"]["inactive_file"].u();
+      working_set = usage > inactive_file ? usage - inactive_file : 0;
+    }
+    result.memory_used_bytes = working_set;
   } catch (const std::exception &e) {
     // 字段缺失/类型不符（crow 开启错误检查会抛异常）：按无数据处理
     LOG(WARNING) << "Failed to parse docker stats for " << name << ": "

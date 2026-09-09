@@ -23,8 +23,10 @@ message WorkstationContainerInfo {
   // 容器 CPU 使用百分比（docker stats 公式，多核可 >100）；
   // 非运行态或采集失败为 0
   double cpu_percent = 4;
-  // 容器内存用量/限制（字节）；非运行态或采集失败为 0，
-  // limit==0 表示无资源数据，前端隐藏资源展示
+  // 容器内存用量/限制（字节）：used 为 working set 口径
+  // （usage - cache/inactive_file，docker stats 同款）；
+  // 无内存限制的容器 limit 上报宿主机总内存；
+  // 非运行态或采集失败为 0，limit==0 表示无资源数据，前端隐藏资源展示
   uint64 memory_used_bytes = 5;
   uint64 memory_limit_bytes = 6;
 }
