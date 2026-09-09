@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -26,6 +28,111 @@ using crow::json::wvalue;
 
 // MQTT 回复入队到 paho 异步线程发出之间的缓冲时间
 constexpr std::chrono::seconds kReplyFlushDelay = std::chrono::seconds(2);
+
+// 校验容器 ID 形态（12 位短 ID / 64 位完整 ID 的十六进制串）
+bool IsHexContainerId(std::string_view container_id) {
+  return (container_id.size() == 12 || container_id.size() == 64) &&
+         container_id.find_first_not_of("0123456789abcdef") ==
+             std::string_view::npos;
+}
+
+// 容器内取自身 ID，途径 a：/etc/hostname（或 HOSTNAME 环境变量）。
+// bridge 网络下 docker 默认把容器短 ID 设为 hostname（生产 compose 形态）；
+// host 网络容器继承宿主 hostname（非 hex，自然被校验过滤）。
+std::string HostnameContainerId() {
+  std::ifstream hostname_file("/etc/hostname");
+  if (hostname_file) {
+    std::string hostname;
+    std::getline(hostname_file, hostname);
+    if (IsHexContainerId(hostname)) {
+      return hostname;
+    }
+  }
+  if (const char *env = std::getenv("HOSTNAME"); env != nullptr) {
+    if (IsHexContainerId(env)) {
+      return env;
+    }
+  }
+  return {};
+}
+
+// 容器内取自身 ID，途径 b：/proc/self/cgroup。cgroupfs 驱动为
+// .../docker/<64hex>，systemd 驱动为 .../docker-<64hex>.scope；
+// cgroup 命名空间隔离的部署此路径为 "/"，自然落空。
+std::string CgroupContainerId() {
+  std::ifstream cgroup_file("/proc/self/cgroup");
+  if (!cgroup_file) {
+    return {};
+  }
+  std::string line;
+  while (std::getline(cgroup_file, line)) {
+    const auto extract = [&line](const std::string &marker,
+                                 const std::string &suffix) {
+      size_t const pos = line.find(marker);
+      if (pos == std::string::npos) {
+        return std::string{};
+      }
+      size_t const begin = pos + marker.size();
+      size_t const end =
+          suffix.empty() ? line.size() : line.find(suffix, begin);
+      if (end == std::string::npos) {
+        return std::string{};
+      }
+      return line.substr(begin, end - begin);
+    };
+    std::string container_id = extract("/docker/", "");
+    if (container_id.empty()) {
+      container_id = extract("docker-", ".scope");
+    }
+    if (IsHexContainerId(container_id)) {
+      return container_id;
+    }
+  }
+  return {};
+}
+
+// 容器内取自身 ID，途径 c：/proc/self/mountinfo 的 upperdir 路径段。
+// 经典 overlay2 下目录名即容器 ID；docker >=25 containerd 存储下为层
+// ID（inspect 反查 404 会被过滤，不会误认）。
+std::string MountinfoContainerId() {
+  std::ifstream mountinfo_file("/proc/self/mountinfo");
+  if (!mountinfo_file) {
+    return {};
+  }
+  std::string line;
+  while (std::getline(mountinfo_file, line)) {
+    size_t const pos = line.find("upperdir=");
+    if (pos == std::string::npos) {
+      continue;
+    }
+    // 从 upperdir 路径中扫描 / 分隔的段，命中 hex 容器 ID 形态即返回
+    size_t cursor = line.find('/', pos);
+    while (cursor != std::string::npos && cursor < line.size()) {
+      size_t const next = line.find('/', cursor + 1);
+      const std::string segment = line.substr(
+          cursor + 1,
+          (next == std::string::npos ? line.size() : next) - cursor - 1);
+      if (IsHexContainerId(segment)) {
+        return segment;
+      }
+      cursor = next;
+    }
+  }
+  return {};
+}
+
+// 容器内取自身容器 ID：按 hostname → cgroup → mountinfo 依次探测，
+// 全部落空返回空串。假阳性（如 host 网络的层 ID）由后续 inspect 反查
+// （404）过滤。
+std::string SelfContainerId() {
+  if (std::string container_id = HostnameContainerId(); !container_id.empty()) {
+    return container_id;
+  }
+  if (std::string container_id = CgroupContainerId(); !container_id.empty()) {
+    return container_id;
+  }
+  return MountinfoContainerId();
+}
 
 // 复制 rvalue 字符串数组；源不存在或非数组时返回 nullopt
 std::optional<std::vector<std::string>> CopyStringList(const rvalue &src) {
@@ -132,17 +239,21 @@ void CloneConfigSection(const rvalue &inspect, wvalue &config) {
   }
 
   // 网络接入：按 NetworkSettings.Networks 重建 NetworkingConfig（含别名）。
-  // host/none/container 网络模式不允许携带 NetworkingConfig（daemon 报
-  // "invalid config for network host"）；其余模式（bridge/命名网络）按
-  // Networks 条目重建。注意 host 模式容器的 Networks 里仍有 "host" 条目，
-  // 不能只看 Networks 是否为空
+  // 非命名网络模式（default/bridge/host/none/container）不允许携带
+  // NetworkingConfig（daemon 报 "invalid config for network xxx"）；
+  // 命名网络（compose 项目网络）才按 Networks 条目重建。注意 host 模式
+  // 容器的 Networks 里仍有 "host" 条目，不能只看 Networks 是否为空
   const std::string network_mode = [&] {
     const rvalue value = SafeGet(host, "NetworkMode");
     return value ? std::string(value.s()) : std::string{};
   }();
-  const bool no_networking_config = network_mode == "host" ||
-                                    network_mode == "none" ||
-                                    network_mode.rfind("container:", 0) == 0;
+  // 非命名网络模式（default/bridge/host/none/container）不允许携带
+  // NetworkingConfig（daemon 报 "invalid config for network xxx"），
+  // 只有命名网络（compose 项目网络）才按 Networks 条目重建
+  const bool no_networking_config =
+      network_mode.empty() || network_mode == "default" ||
+      network_mode == "bridge" || network_mode == "host" ||
+      network_mode == "none" || network_mode.rfind("container:", 0) == 0;
   const rvalue networks =
       SafeGet(SafeGet(inspect, "NetworkSettings"), "Networks");
   if (!no_networking_config && networks &&
@@ -188,6 +299,30 @@ std::string SelfAgentContainerName(const std::string &prefix) {
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 std::string ResolveSelfAgentContainerName(const std::string &docker_host,
                                           const std::string &prefix) {
+  // 优先按容器内自取 ID 反查真实容器名：与容器命名/版本号完全解耦
+  // （生产上 robot-manager 先更新、各 agent 版本异构，按版本号推导
+  // 名字必然错位）。假阳性 ID 的 inspect 为 404，自然被过滤。
+  const std::string self_id = SelfContainerId();
+  if (!self_id.empty()) {
+    ContainerConfigResult inspect_result;
+    DockerClient::GetInstance(docker_host)
+        .InspectContainerConfig(self_id, inspect_result);
+    if (inspect_result.code == crow::status::OK) {
+      const crow::json::rvalue inspect =
+          crow::json::load(inspect_result.config_json);
+      const crow::json::rvalue name = SafeGet(inspect, "Name");
+      if (name) {
+        const std::string normalized =
+            NormalizeDockerName(std::string(name.s()));
+        if (!normalized.empty()) {
+          return normalized;
+        }
+      }
+    }
+  }
+
+  // 回退：按部署契约推导版本化容器名，无版本号纯前缀名按旧版容器处理
+  // （兼容历史部署与特殊环境；裸二进制运行时两者皆无，返回空串）
   std::string versioned_name = SelfAgentContainerName(prefix);
   ContainerListResult list_result;
   DockerClient::GetInstance(docker_host).ListContainerState(list_result);
@@ -200,7 +335,6 @@ std::string ResolveSelfAgentContainerName(const std::string &docker_host,
     if (name == versioned_name) {
       return versioned_name;
     }
-    // 无版本号的纯前缀容器名按旧版容器处理（自更新起点）
     if (name == prefix) {
       legacy_found = true;
     }
