@@ -33,10 +33,14 @@ constexpr double kDiskThresholdPercent = 85.0;
 constexpr int kConsecutiveThreshold = 3;
 // docker ContainerState（见 container_status_mqtt.proto 注释），2 = RUNNING
 constexpr int32_t kContainerStateRunning = 2;
-// 飞书告警卡片模板 id/版本：服务器与容器各用一套模板，
-// 模板变量 = server_name 或 container_name + alarm_time + alarm_info
+// 飞书卡片模板 id/版本：告警与恢复各用一套，服务器与容器各一套。
+// 告警模板变量 = server_name 或 container_name + alarm_time + alarm_info；
+// 恢复提示模板变量 = server_name 或 container_name + recover_time +
+// note_info
 constexpr std::string_view kServerCardTemplateId = "AAqP5sawPhGwl";
 constexpr std::string_view kContainerCardTemplateId = "AAqP5fda1OSau";
+constexpr std::string_view kServerRecoveryCardTemplateId = "AAqTO2JLr74DQ";
+constexpr std::string_view kContainerRecoveryCardTemplateId = "AAqTO22k0IEJM";
 constexpr std::string_view kCardTemplateVersion = "1.0.0";
 
 // 卡片模板的 alarm_time 用 "YYYY-MM-DD HH:MM:SS" 格式（与告警文案的
@@ -51,11 +55,41 @@ std::string CurrentTimeForCard() {
                          tm_buf.tm_min, tm_buf.tm_sec);
 }
 
+// 异常持续时长文案：<60s 显示秒，否则 分+秒（恢复记录用）
+std::string FormatElapsed(std::chrono::steady_clock::duration elapsed) {
+  const auto total_seconds =
+      std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
+  if (total_seconds < 60) {
+    return absl::StrFormat("%lld 秒", total_seconds);
+  }
+  return absl::StrFormat("%lld 分 %02lld 秒", total_seconds / 60,
+                         total_seconds % 60);
+}
+
+// 卡片模板时间字段：告警模板 alarm_time / 恢复模板 recover_time。
+// 用枚举与 template_id（string_view）区分类型，避免传参易位
+enum class CardTimeField : std::uint8_t {
+  kAlarmTime,
+  kRecoverTime,
+};
+
+const char *CardTimeFieldName(CardTimeField field) {
+  switch (field) {
+    case CardTimeField::kAlarmTime:
+      return "alarm_time";
+    case CardTimeField::kRecoverTime:
+      return "recover_time";
+    default:
+      return "alarm_time";  // 防御：未来新增枚举值时兜底
+  }
+}
+
 // 组装卡片模板消息：variables 已按告警类型填好业务字段，
-// 统一填充 alarm_time 与模板 id/版本
+// 统一填充时间字段与模板 id/版本
 FeishuCardTemplate MakeAlarmCard(std::string_view template_id,
+                                 CardTimeField time_field,
                                  crow::json::wvalue variables) {
-  variables["alarm_time"] = CurrentTimeForCard();
+  variables[CardTimeFieldName(time_field)] = CurrentTimeForCard();
   FeishuCardTemplate card;
   card.template_id = std::string(template_id);
   card.template_version_name = std::string(kCardTemplateVersion);
@@ -107,10 +141,20 @@ bool IsContainerKeyOfServer(const std::string &key,
 
 }  // namespace
 
-AlarmRuleEngine::AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao)
+AlarmRuleEngine::AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
+                                 std::chrono::seconds cooldown)
     : reporter_(reporter),
       server_dao_(server_dao),
-      worker_([this] { WorkerLoop(); }) {}
+      cooldown_(cooldown.count() < 0 ? std::chrono::seconds(0) : cooldown),
+      worker_([this] { WorkerLoop(); }) {
+  if (cooldown.count() < 0) {
+    LOG(WARNING) << "AlarmRuleEngine: negative cooldown clamped to 0s";
+  }
+  if (cooldown_.count() == 0) {
+    LOG(WARNING) << "AlarmRuleEngine: cooldown disabled, continuously "
+                    "exceeding targets will alarm on every report frame";
+  }
+}
 
 AlarmRuleEngine::~AlarmRuleEngine() {
   {
@@ -152,12 +196,25 @@ void AlarmRuleEngine::OnServerReport(const std::string &topic,
 
 void AlarmRuleEngine::HandleServerStatus(const std::string &server_id,
                                          const ServerStatusReport &info) {
-  int &prev = server_status_[server_id];
-  // 仅 ONLINE -> 非 ONLINE 迁移告警；首次上报即非 ONLINE 不算迁移
-  if (prev == SERVER_STATE_ONLINE && info.status() != SERVER_STATE_ONLINE) {
-    Enqueue(ServerStatusAlarmCard(server_id, prev, info.status()));
+  const auto now = std::chrono::steady_clock::now();
+  StatusState &state = server_status_[server_id];
+  // 异常态 = 非 ONLINE（含 SLEEPING）；恢复 = 回到 ONLINE
+  const bool was_anomaly =
+      state.status != -1 && state.status != SERVER_STATE_ONLINE;
+  const bool is_anomaly = info.status() != SERVER_STATE_ONLINE;
+  if (was_anomaly && !is_anomaly) {
+    // 恢复：非 ONLINE -> ONLINE，附异常持续时长
+    Enqueue(ServerRecoveryCard(server_id, state.status, info.status(),
+                               now - state.anomaly_start));
+  } else if (!was_anomaly && is_anomaly) {
+    // 进入异常态：首次上报即异常不告警，但记录起点供恢复时长
+    state.anomaly_start = now;
+    if (state.status != -1) {
+      Enqueue(ServerStatusAlarmCard(server_id, state.status, info.status()));
+    }
   }
-  prev = info.status();
+  // 异常态内部迁移（如 OFFLINE<->SLEEPING）不告警、不重置起点
+  state.status = info.status();
 }
 
 void AlarmRuleEngine::HandleServerMemory(const std::string &server_id,
@@ -169,12 +226,14 @@ void AlarmRuleEngine::HandleServerMemory(const std::string &server_id,
       static_cast<long double>(report.used_bytes()) * 100.0L /
               static_cast<long double>(report.total_bytes()) >=
           kMemoryThresholdPercent;
-  EvaluateThreshold(exceeded, server_memory_[server_id], [&] {
-    const long double percent = static_cast<long double>(report.used_bytes()) *
-                                100.0L /
-                                static_cast<long double>(report.total_bytes());
-    Enqueue(ServerMemoryAlarmCard(server_id, percent));
-  });
+  EvaluateThreshold(exceeded, server_memory_[server_id],
+                    std::chrono::steady_clock::now(), [&] {
+                      const long double percent =
+                          static_cast<long double>(report.used_bytes()) *
+                          100.0L /
+                          static_cast<long double>(report.total_bytes());
+                      Enqueue(ServerMemoryAlarmCard(server_id, percent));
+                    });
 }
 
 void AlarmRuleEngine::HandleServerDisk(const std::string &server_id,
@@ -185,12 +244,13 @@ void AlarmRuleEngine::HandleServerDisk(const std::string &server_id,
       static_cast<long double>(report.used_bytes()) * 100.0L /
               static_cast<long double>(report.total_bytes()) >=
           kDiskThresholdPercent;
-  EvaluateThreshold(exceeded, server_disk_[server_id], [&] {
-    const long double percent = static_cast<long double>(report.used_bytes()) *
-                                100.0L /
-                                static_cast<long double>(report.total_bytes());
-    Enqueue(ServerDiskAlarmCard(server_id, percent));
-  });
+  EvaluateThreshold(
+      exceeded, server_disk_[server_id], std::chrono::steady_clock::now(), [&] {
+        const long double percent =
+            static_cast<long double>(report.used_bytes()) * 100.0L /
+            static_cast<long double>(report.total_bytes());
+        Enqueue(ServerDiskAlarmCard(server_id, percent));
+      });
 }
 
 void AlarmRuleEngine::HandleContainers(const std::string &server_id,
@@ -200,6 +260,7 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
   for (const auto &container : report.containers()) {
     const std::string key = server_id + "/" + container.name();
     seen.insert(key);
+    const auto now = std::chrono::steady_clock::now();
 
     // 内存阈值：limit==0 视为缺数据（非运行态/采集失败），中断连续计数
     const bool exceeded =
@@ -207,21 +268,32 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
         static_cast<long double>(container.memory_used_bytes()) * 100.0L /
                 static_cast<long double>(container.memory_limit_bytes()) >=
             kMemoryThresholdPercent;
-    EvaluateThreshold(exceeded, container_memory_[key], [&] {
+    EvaluateThreshold(exceeded, container_memory_[key], now, [&] {
       const long double percent =
           static_cast<long double>(container.memory_used_bytes()) * 100.0L /
           static_cast<long double>(container.memory_limit_bytes());
       Enqueue(ContainerMemoryAlarmCard(container.name(), percent, server_id));
     });
 
-    // 状态迁移：RUNNING -> 非 RUNNING
-    int &prev = container_status_[key];
-    if (prev == kContainerStateRunning &&
-        container.status() != kContainerStateRunning) {
-      Enqueue(ContainerStatusAlarmCard(container.name(), prev,
-                                       container.status(), server_id));
+    // 状态迁移：RUNNING -> 非 RUNNING 异常告警；非 RUNNING -> RUNNING
+    // 恢复记录（附异常时长）。异常态内部迁移不告警、不重置起点。
+    StatusState &state = container_status_[key];
+    const bool was_anomaly =
+        state.status != -1 && state.status != kContainerStateRunning;
+    const bool is_anomaly = container.status() != kContainerStateRunning;
+    if (was_anomaly && !is_anomaly) {
+      Enqueue(ContainerRecoveryCard(container.name(), state.status,
+                                    container.status(), server_id,
+                                    now - state.anomaly_start));
+    } else if (!was_anomaly && is_anomaly) {
+      // 首次上报即异常不告警，但记录起点供恢复时长
+      state.anomaly_start = now;
+      if (state.status != -1) {
+        Enqueue(ContainerStatusAlarmCard(container.name(), state.status,
+                                         container.status(), server_id));
+      }
     }
-    prev = container.status();
+    state.status = container.status();
   }
 
   // 本帧未出现的容器（已从 docker 移除）：丢弃状态且不告警——服务器
@@ -244,19 +316,24 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
   }
 }
 
-void AlarmRuleEngine::EvaluateThreshold(bool exceeded, ThresholdState &state,
-                                        const std::function<void()> &notify) {
+void AlarmRuleEngine::EvaluateThreshold(
+    bool exceeded, ThresholdState &state,
+    std::chrono::steady_clock::time_point now,
+    const std::function<void()> &notify) {
   if (exceeded) {
     if (state.consecutive < kConsecutiveThreshold) {
       ++state.consecutive;
     }
-    if (state.consecutive == kConsecutiveThreshold && !state.alarming) {
-      state.alarming = true;
+    // 无边沿触发：满 3 次且不在冷却中即发。冷却期内 consecutive 保持
+    // 满值，每帧重试，冷却结束后的下一帧立即补发——持续超限期间按
+    // 冷却周期重复告警
+    if (state.consecutive == kConsecutiveThreshold &&
+        now - state.last_alarm >= cooldown_) {
+      state.last_alarm = now;
       notify();
     }
   } else {
     state.consecutive = 0;
-    state.alarming = false;
   }
 }
 
@@ -289,7 +366,8 @@ FeishuCardTemplate AlarmRuleEngine::ServerMemoryAlarmCard(
       "%s: 内存使用率 %.1Lf%%（阈值 %.0Lf%%），连续 %d 次上报超限",
       ServerContextBrief(server_id), percent, kMemoryThresholdPercent,
       kConsecutiveThreshold);
-  return MakeAlarmCard(kServerCardTemplateId, std::move(variables));
+  return MakeAlarmCard(kServerCardTemplateId, CardTimeField::kAlarmTime,
+                       std::move(variables));
 }
 
 FeishuCardTemplate AlarmRuleEngine::ServerDiskAlarmCard(
@@ -300,7 +378,8 @@ FeishuCardTemplate AlarmRuleEngine::ServerDiskAlarmCard(
       "%s: 磁盘使用率 %.1Lf%%（阈值 %.0Lf%%），连续 %d 次上报超限",
       ServerContextBrief(server_id), percent, kDiskThresholdPercent,
       kConsecutiveThreshold);
-  return MakeAlarmCard(kServerCardTemplateId, std::move(variables));
+  return MakeAlarmCard(kServerCardTemplateId, CardTimeField::kAlarmTime,
+                       std::move(variables));
 }
 
 FeishuCardTemplate AlarmRuleEngine::ServerStatusAlarmCard(
@@ -310,7 +389,8 @@ FeishuCardTemplate AlarmRuleEngine::ServerStatusAlarmCard(
   variables["alarm_info"] =
       absl::StrFormat("%s: 状态变化 %s -> %s", ServerContextBrief(server_id),
                       ServerStateName(prev), ServerStateName(next));
-  return MakeAlarmCard(kServerCardTemplateId, std::move(variables));
+  return MakeAlarmCard(kServerCardTemplateId, CardTimeField::kAlarmTime,
+                       std::move(variables));
 }
 
 FeishuCardTemplate AlarmRuleEngine::ContainerMemoryAlarmCard(
@@ -324,7 +404,8 @@ FeishuCardTemplate AlarmRuleEngine::ContainerMemoryAlarmCard(
       "%s: 内存使用率 %.1Lf%%（阈值 %.0Lf%%），连续 %d 次上报超限",
       ServerContextBrief(server_id), percent, kMemoryThresholdPercent,
       kConsecutiveThreshold);
-  return MakeAlarmCard(kContainerCardTemplateId, std::move(variables));
+  return MakeAlarmCard(kContainerCardTemplateId, CardTimeField::kAlarmTime,
+                       std::move(variables));
 }
 
 FeishuCardTemplate AlarmRuleEngine::ContainerStatusAlarmCard(
@@ -335,7 +416,35 @@ FeishuCardTemplate AlarmRuleEngine::ContainerStatusAlarmCard(
   variables["alarm_info"] =
       absl::StrFormat("%s: 状态变化 %s -> %s", ServerContextBrief(server_id),
                       ContainerStateName(prev), ContainerStateName(next));
-  return MakeAlarmCard(kContainerCardTemplateId, std::move(variables));
+  return MakeAlarmCard(kContainerCardTemplateId, CardTimeField::kAlarmTime,
+                       std::move(variables));
+}
+
+FeishuCardTemplate AlarmRuleEngine::ServerRecoveryCard(
+    const std::string &server_id, int prev, int next,
+    std::chrono::steady_clock::duration elapsed) {
+  // 恢复提示模板变量：server_name + recover_time + note_info
+  crow::json::wvalue variables;
+  variables["server_name"] = ServerName(server_id);
+  variables["note_info"] = absl::StrFormat(
+      "%s: 状态变化 %s -> %s, 异常持续 %s", ServerContextBrief(server_id),
+      ServerStateName(prev), ServerStateName(next), FormatElapsed(elapsed));
+  return MakeAlarmCard(kServerRecoveryCardTemplateId,
+                       CardTimeField::kRecoverTime, std::move(variables));
+}
+
+FeishuCardTemplate AlarmRuleEngine::ContainerRecoveryCard(
+    const std::string &container_name, int prev, int next,
+    const std::string &server_id, std::chrono::steady_clock::duration elapsed) {
+  // 恢复提示模板变量：container_name + recover_time + note_info
+  crow::json::wvalue variables;
+  variables["container_name"] = container_name;
+  variables["note_info"] =
+      absl::StrFormat("%s: 状态变化 %s -> %s, 异常持续 %s",
+                      ServerContextBrief(server_id), ContainerStateName(prev),
+                      ContainerStateName(next), FormatElapsed(elapsed));
+  return MakeAlarmCard(kContainerRecoveryCardTemplateId,
+                       CardTimeField::kRecoverTime, std::move(variables));
 }
 
 void AlarmRuleEngine::Enqueue(FeishuCardTemplate card) {

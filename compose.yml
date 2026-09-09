@@ -39,6 +39,7 @@ services:
       - --greenseer_jihu_password=${GREENSSER_JIHU_PASSWORD:-}
       - --feishu_webhook_url=${FEISHU_WEBHOOK_URL:-}
       - --feishu_secret=${FEISHU_SECRET:-}
+      - --alarm_cooldown_seconds=${ALARM_COOLDOWN_SECONDS:-300}
       - --jwt_secret=${JWT_SECRET:-greenseer-dev-secret-change-me}
       - --jwt_expiry_hours=${JWT_EXPIRY_HOURS:-24}
       - --bootstrap_admin_username=${BOOTSTRAP_ADMIN_USERNAME:-admin}
@@ -95,6 +96,9 @@ services:
       - --necessi_data_path=/data/necessi/data
       - --disk_cleanup_threshold=${DISK_CLEANUP_THRESHOLD:-0.8}
       - --disk_check_interval_seconds=${DISK_CHECK_INTERVAL_SECONDS:-60}
+      - --status_report_interval_seconds=${STATUS_REPORT_INTERVAL_SECONDS:-15}
+      - --resource_report_interval_seconds=${RESOURCE_REPORT_INTERVAL_SECONDS:-3}
+      - --containers_status_report_interval_seconds=${CONTAINERS_STATUS_REPORT_INTERVAL_SECONDS:-5}
       - --vip_state_dir=/run/agent-vip
       - --host_sleeping_marker_path=/data/greenseer/host-sleeping
       - --keepalived_container_name=greenseer-keepalived
