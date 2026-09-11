@@ -17,6 +17,7 @@
 namespace greenseer {
 
 class ServerDao;
+class WorkstationDao;
 
 // 告警规则引擎：评估 MQTT 报告流（paho 回调线程 → OnServerReport），
 // 只记录状态；由墙钟对齐的 tick 线程定时批量建卡并经 AlarmReporter
@@ -35,7 +36,8 @@ class ServerDao;
 //      内存阈值 90%、磁盘阈值 85%，连续 5 次上报超限即达标。
 class AlarmRuleEngine {
  public:
-  AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao);
+  AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
+                  WorkstationDao &workstation_dao);
   ~AlarmRuleEngine();
 
   AlarmRuleEngine(const AlarmRuleEngine &) = delete;
@@ -111,6 +113,9 @@ class AlarmRuleEngine {
   void TickLoop();
   void RunFiveMinuteTick(std::chrono::system_clock::time_point tick);
   void RunHourlyTick(std::chrono::system_clock::time_point tick);
+  // 按各 server 的活跃 VIP 刷新托管工位名集合（DB 查询在锁外，
+  // paho 线程保持不碰 DB）
+  void RefreshHostedWorkstations();
 
   // 服务器展示信息：查询失败回退 server_id（出卡时才查库，tick 线程）
   std::string ServerName(const std::string &server_id);
@@ -121,6 +126,7 @@ class AlarmRuleEngine {
 
   AlarmReporter &reporter_;
   ServerDao &server_dao_;
+  WorkstationDao &workstation_dao_;
 
   // 规则评估状态：OnServerReport 只在 paho 回调线程调用，mutex 兜底
   // （并保护 tick 线程的窗口/恢复缓冲快照消费）
@@ -132,6 +138,13 @@ class AlarmRuleEngine {
   std::map<std::string, StatusState> server_status_;  // key: server_id
   std::map<std::string, StatusState>
       container_status_;  // key: server_id/容器名
+  // 托管过滤（备用 VIP 工位容器不告警）：server_id → 场地/活跃 VIP/
+  // 托管工位名集合。server_site_/server_active_vips_ 随报告帧更新；
+  // hosted_workstations_ 由 RefreshHostedWorkstations 在 tick 刷新，
+  // 缺条目 = 不过滤（首 tick 前、活跃 VIP 为空、DB 查询失败的保守回退）
+  std::map<std::string, std::string> server_site_;
+  std::map<std::string, std::vector<std::string>> server_active_vips_;
+  std::map<std::string, std::unordered_set<std::string>> hosted_workstations_;
   // 小时窗口：整点 tick 消费后清空
   std::map<std::string, MetricWindowRecord> server_memory_window_;
   std::map<std::string, MetricWindowRecord> server_disk_window_;

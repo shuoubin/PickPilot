@@ -6,7 +6,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "bsoncxx/builder/basic/array-fwd.hpp"
 #include "bsoncxx/builder/basic/document-fwd.hpp"
 #include "bsoncxx/oid-fwd.hpp"
 #include "bsoncxx/oid.hpp"
@@ -90,6 +92,46 @@ bool WorkstationDao::List(ListWorkstationsHttpResponse &response,
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListWorkstations failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::ListWorkstationNamesByVips(
+    const std::vector<std::string> &vips, const std::string &site_id,
+    std::vector<std::string> &names) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    bsoncxx::builder::basic::array vips_array{};
+    for (const auto &vip : vips) {
+      vips_array.append(vip);
+    }
+
+    // 过滤与 agent 侧 ListWorkstationsByVip 一致（$in 批量 vip +
+    // site_id 限定本场地 + {$ne: true} 排除软删除）
+    auto docs = cl_workstation_info.find(
+        make_document(
+            kvp(kKeyWorkstationVip,
+                make_document(kvp("$in", vips_array.extract()))),
+            kvp(kKeySiteId, site_id),
+            kvp(kKeyWorkstationDeleted, make_document(kvp("$ne", true))))
+            .view());
+
+    names.clear();
+    for (const auto &doc : docs) {
+      auto iter = doc.find(kKeyWorkstationName);
+      if (iter == doc.end() || iter->type() != bsoncxx::type::k_string) {
+        iter = doc.find(kKeyWorkstationNameOld);  // 旧字段 name 回退，同 List()
+      }
+      if (iter == doc.end() || iter->type() != bsoncxx::type::k_string) {
+        continue;
+      }
+      names.emplace_back(iter->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "ListWorkstationNamesByVips failed: " << e.what();
     return false;
   }
 }

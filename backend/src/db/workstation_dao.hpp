@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "workstation_http.pb.h"
 
 namespace greenseer {
@@ -22,6 +25,11 @@ class WorkstationDao {
             std::optional<std::string_view> site_id = std::nullopt);
   // 按 workstation_id 查路由信息；不存在返回 false
   bool Get(const std::string &workstation_id, WorkstationInfoDoc &info);
+  // 批量查多个 vip 下的工位名（本场地、未软删；告警托管过滤用）。
+  // vips 为空直接返回 true 且 names 为空
+  bool ListWorkstationNamesByVips(const std::vector<std::string> &vips,
+                                  const std::string &site_id,
+                                  std::vector<std::string> &names);
 
  private:
   mongocxx::pool &pool_;

@@ -3,6 +3,7 @@
 #include <absl/log/log.h>
 #include <absl/strings/str_format.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <ctime>
@@ -20,7 +21,9 @@
 #include "container_status_mqtt.pb.h"
 #include "crow/json.h"
 #include "db/server_dao.hpp"
+#include "db/workstation_dao.hpp"
 #include "mqtt/topic_util.hpp"
+#include "necessi_container_name.hpp"
 #include "server_http.pb.h"
 #include "server_status_mqtt.pb.h"
 #include "server_util.pb.h"
@@ -44,6 +47,9 @@ constexpr int32_t kContainerStateRunning = 2;
 // running 的 healthcheck 细分（agent 仅对配置了 healthcheck 的容器上报），
 // 8 = HEALTHY 视为正常，9 = UNHEALTHY 落入异常（非 RUNNING 分支）
 constexpr int32_t kContainerStateHealthy = 8;
+// 容器名前缀（与 agent 默认 --necessi_container_prefix 一致；后端无
+// 该 flag，解析容器名时固定使用，同 report_ws_api.cpp 约定）
+constexpr std::string_view kNecessiContainerPrefix = "necessi_";
 // 飞书卡片模板 id/版本：6 张卡片模板（下线/指标告警/恢复提示 ×
 // 服务器/容器）。模板变量见 alarm_rule 新规：
 //   告警卡 = begin_time + end_time + alarm_infos[]（alarm_time +
@@ -189,6 +195,26 @@ std::string ContainerNameOfKey(const std::string &key) {
   return slash == std::string::npos ? key : key.substr(slash + 1);
 }
 
+// 托管过滤判定：server 的托管集合存在且容器工位不在其中 → 需要过滤
+// （备用 VIP 工位未挂本机，其停止容器不算异常）。无托管集合（首 tick
+// 前/活跃 VIP 为空/查询失败）或容器名解析失败 → 保守不过滤。
+// server_id/container_name 与容器 key（server_id/容器名）两段一一对应，
+// 调用点传具名局部变量
+bool IsContainerUnhosted(  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    const std::string &server_id, const std::string &container_name,
+    const std::map<std::string, std::unordered_set<std::string>> &hosted) {
+  const auto hosted_it = hosted.find(server_id);
+  if (hosted_it == hosted.end()) {
+    return false;
+  }
+  const auto parts =
+      ParseNecessiContainerName(container_name, kNecessiContainerPrefix);
+  if (!parts) {
+    return false;
+  }
+  return hosted_it->second.count(parts->workstation_name) == 0;
+}
+
 // 下一个整 5 分钟网格点（分钟数 %5==0、秒=0；Asia/Shanghai 无夏令时）。
 // 返回严格晚于 now 的边界：now 恰在边界上时返回下一个边界，避免
 // tick 推进时（tick+1s 仍在同一 5 分钟槽内）算出同一边界导致死循环
@@ -208,9 +234,11 @@ std::chrono::system_clock::time_point NextFiveMinuteBoundary(
 
 }  // namespace
 
-AlarmRuleEngine::AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao)
+AlarmRuleEngine::AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
+                                 WorkstationDao &workstation_dao)
     : reporter_(reporter),
       server_dao_(server_dao),
+      workstation_dao_(workstation_dao),
       worker_([this] { WorkerLoop(); }),
       tick_thread_([this] { TickLoop(); }) {}
 
@@ -244,6 +272,7 @@ void AlarmRuleEngine::OnServerReport(const std::string &topic,
   }
 
   std::lock_guard const lock(mutex_);
+  server_site_[*server_id] = *site;
   switch (report.payload_case()) {
     case ServerReport::kServerInfo:
       HandleServerStatus(*server_id, report.server_info());
@@ -288,6 +317,8 @@ void AlarmRuleEngine::HandleServerStatus(const std::string &server_id,
   }
   // 异常态内部迁移不告警、不重置起点
   state.status = info.status();
+  // 活跃 VIP（keepalived 状态目录）：托管过滤用，随状态帧刷新
+  server_active_vips_[server_id].assign(info.vips().begin(), info.vips().end());
 }
 
 void AlarmRuleEngine::RecordMetric(
@@ -357,6 +388,16 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
     const std::string key = server_id + "/" + container.name();
     seen.insert(key);
 
+    // 托管过滤：备用 VIP 工位未挂本机，其停止容器不算异常——跳过全部
+    // 跟踪并擦除旧状态（VIP 迁走后不再告警/发恢复提示；托管集合缺失或
+    // 容器名解析失败时保守按原行为跟踪）
+    if (IsContainerUnhosted(server_id, container.name(),
+                            hosted_workstations_)) {
+      container_memory_.erase(key);
+      container_status_.erase(key);
+      continue;
+    }
+
     // 内存阈值：limit==0 视为缺数据（非运行态/采集失败），中断连续计数
     const bool exceeded =
         container.memory_limit_bytes() > 0 &&
@@ -418,6 +459,46 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
   }
 }
 
+void AlarmRuleEngine::RefreshHostedWorkstations() {
+  // 锁内快照各 server 的 (site_id, active_vips)
+  std::map<std::string, std::pair<std::string, std::vector<std::string>>>
+      snapshot;
+  {
+    std::lock_guard const lock(mutex_);
+    for (const auto &[server_id, vips] : server_active_vips_) {
+      const auto site_it = server_site_.find(server_id);
+      snapshot[server_id] = {
+          site_it != server_site_.end() ? site_it->second : "", vips};
+    }
+  }
+
+  // 锁外 DB 查询；fresh 从旧缓存复制起：活跃 VIP 为空/缺场地的 server
+  // 删除条目（=不过滤，保守），查询失败的保留旧条目（无旧条目则不过滤）
+  std::map<std::string, std::unordered_set<std::string>> fresh;
+  {
+    std::lock_guard const lock(mutex_);
+    fresh = hosted_workstations_;
+  }
+  for (const auto &[server_id, site_and_vips] : snapshot) {
+    const std::string &site_id = site_and_vips.first;
+    const std::vector<std::string> &vips = site_and_vips.second;
+    if (site_id.empty() || vips.empty()) {
+      fresh.erase(server_id);
+      continue;
+    }
+    std::vector<std::string> names;
+    if (!workstation_dao_.ListWorkstationNamesByVips(vips, site_id, names)) {
+      LOG(ERROR) << "AlarmRuleEngine: refresh hosted workstations failed for "
+                 << server_id;
+      continue;
+    }
+    fresh[server_id] =
+        std::unordered_set<std::string>(names.begin(), names.end());
+  }
+  std::lock_guard const lock(mutex_);
+  hosted_workstations_ = std::move(fresh);
+}
+
 void AlarmRuleEngine::TickLoop() {
   auto next = NextFiveMinuteBoundary(std::chrono::system_clock::now());
   for (;;) {
@@ -452,14 +533,18 @@ void AlarmRuleEngine::TickLoop() {
 
 void AlarmRuleEngine::RunFiveMinuteTick(
     std::chrono::system_clock::time_point tick) {
-  // 锁内快照：当前仍异常且持续 >= 5 分钟的实体 + 排空恢复事件缓冲
+  RefreshHostedWorkstations();  // DB 查询在锁外，刷新后过滤备用 VIP 容器
+  // 锁内快照：当前仍异常且持续 >= 5 分钟的实体 + 排空恢复事件缓冲 +
+  // 托管集合副本（过滤用）
   const auto now_steady = std::chrono::steady_clock::now();
   std::vector<OfflineEntry> container_offline;
   std::vector<OfflineEntry> server_offline;
   std::deque<RecoveryEvent> container_recoveries;
   std::deque<RecoveryEvent> server_recoveries;
+  std::map<std::string, std::unordered_set<std::string>> hosted;
   {
     std::lock_guard const lock(mutex_);
+    hosted = hosted_workstations_;
     for (const auto &[key, state] : container_status_) {
       const bool is_anomaly = state.status != kContainerStateRunning &&
                               state.status != kContainerStateHealthy;
@@ -482,6 +567,24 @@ void AlarmRuleEngine::RunFiveMinuteTick(
     server_recoveries = std::move(server_recoveries_);
     server_recoveries_.clear();
   }
+
+  // 过滤非托管工位容器（备用 VIP 停止容器不告警、不发恢复提示）
+  const auto unhosted = [&](const std::string &entity,
+                            const std::string &display) {
+    return IsContainerUnhosted(ServerIdOfKey(entity), display, hosted);
+  };
+  container_offline.erase(
+      std::remove_if(container_offline.begin(), container_offline.end(),
+                     [&](const OfflineEntry &entry) {
+                       return unhosted(entry.entity, entry.display);
+                     }),
+      container_offline.end());
+  container_recoveries.erase(
+      std::remove_if(container_recoveries.begin(), container_recoveries.end(),
+                     [&](const RecoveryEvent &event) {
+                       return unhosted(event.entity, event.display);
+                     }),
+      container_recoveries.end());
 
   // 锁外建卡（ServerName/ServerContextBrief 查库、Enqueue 入发送队列）
   const std::string begin = FormatWallTimeHM(tick - kFiveMinuteTick);
@@ -569,8 +672,10 @@ void AlarmRuleEngine::RunHourlyTick(
   std::map<std::string, MetricWindowRecord> container_window;
   std::map<std::string, MetricWindowRecord> server_mem_window;
   std::map<std::string, MetricWindowRecord> server_disk_window;
+  std::map<std::string, std::unordered_set<std::string>> hosted;
   {
     std::lock_guard const lock(mutex_);
+    hosted = hosted_workstations_;
     container_window = std::move(container_memory_window_);
     container_memory_window_.clear();
     server_mem_window = std::move(server_memory_window_);
@@ -582,13 +687,14 @@ void AlarmRuleEngine::RunHourlyTick(
   const std::string begin = FormatWallTimeHM(tick - kOneHour);
   const std::string end = FormatWallTimeHM(tick);
 
-  // 容器异常指标卡：每容器一条，最新一次达标记录
-  if (!container_window.empty()) {
-    crow::json::wvalue variables;
-    variables["begin_time"] = begin;
-    variables["end_time"] = end;
+  // 容器异常指标卡：每容器一条，最新一次达标记录（过滤非托管工位）
+  {
     crow::json::wvalue::list infos;
     for (const auto &[key, record] : container_window) {
+      if (IsContainerUnhosted(ServerIdOfKey(key), ContainerNameOfKey(key),
+                              hosted)) {
+        continue;
+      }
       crow::json::wvalue item;
       item["container_name"] = ContainerNameOfKey(key);
       item["alarm_time"] = FormatWallTime(record.alarm_time);
@@ -596,9 +702,14 @@ void AlarmRuleEngine::RunHourlyTick(
           MemoryLine(ServerContextBrief(ServerIdOfKey(key)), record.percent);
       infos.push_back(std::move(item));
     }
-    variables["alarm_infos"] = std::move(infos);
-    Enqueue(
-        MakeBatchCard(kContainerMetricCardTemplateId, std::move(variables)));
+    if (!infos.empty()) {
+      crow::json::wvalue variables;
+      variables["begin_time"] = begin;
+      variables["end_time"] = end;
+      variables["alarm_infos"] = std::move(infos);
+      Enqueue(
+          MakeBatchCard(kContainerMetricCardTemplateId, std::move(variables)));
+    }
   }
 
   // 服务器异常指标卡：按 server_id 合并内存+磁盘窗口——同时超限合并为
