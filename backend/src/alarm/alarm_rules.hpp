@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <unordered_set>
+#include <vector>
 
 #include "alarm/alarm_reporter.hpp"
 #include "server_status_mqtt.pb.h"
@@ -18,48 +19,76 @@ namespace greenseer {
 class ServerDao;
 
 // 告警规则引擎：评估 MQTT 报告流（paho 回调线程 → OnServerReport），
-// 命中规则后经 AlarmReporter 发送飞书卡片模板告警（服务器/容器共用
-// 同一模板，模板变量按告警类型填充）。规则：
-//   1. 服务器/容器内存使用率 >= 90%，连续 3 次上报触发
-//   2. 服务器磁盘使用率 >= 85%，连续 3 次上报触发
-//   3. 服务器状态 ONLINE -> 非 ONLINE；容器状态 RUNNING/HEALTHY ->
-//      其他（含 UNHEALTHY，即 running 但健康检查失败）
-// 阈值规则无边沿触发、仅受冷却时间约束：连续 3 次超限且距上次告警
-// 超过 cooldown 即发一条，持续超限期间每过一个冷却期再发一条，正常帧
-// 清零计数（回落后再次超限需重新累计 3 次）。cooldown=0 表示不冷却
-// （持续超限将每帧告警）。
-// 状态规则为迁移触发、不受冷却：进入异常态（服务器非 ONLINE，含
-// SLEEPING；容器非 RUNNING/HEALTHY，含 UNHEALTHY）发异常告警；回到
-// ONLINE、RUNNING/HEALTHY 发恢复记录并附异常持续时长。首次上报即
-// 异常不发异常告警，但记录起点，恢复时按首见起算时长。异常态内部
-// 迁移（如 OFFLINE<->SLEEPING）不告警、不重置起点。
-// 发送在独立工作线程执行（AlarmReporter 内部再串行），避免飞书 HTTP
-// 超时阻塞 MQTT 报告回调线程。
+// 只记录状态；由墙钟对齐的 tick 线程定时批量建卡并经 AlarmReporter
+// 发送飞书卡片模板告警（发送在独立工作线程执行，避免飞书 HTTP 超时
+// 阻塞任何评估/调度线程）。规则（6 张卡片）：
+//   1. 每 5 分钟 tick（分钟数 %5==0）：容器状态非 RUNNING/HEALTHY 且
+//      连续超过 5 分钟 → 容器下线卡；服务器状态 OFFLINE 且连续超过
+//      5 分钟 → 服务器下线卡（SLEEPING 为正常运维状态，不计异常）。
+//      持续异常期间每个 tick 重复上报；无符合条件的实体不发卡。
+//   2. 每 5 分钟 tick：状态从持续超过 5 分钟的异常恢复（容器回到
+//      RUNNING/HEALTHY；服务器回到 ONLINE/SLEEPING）→ 恢复提示卡，
+//      附异常持续时长。恢复按帧检测缓冲，每段异常只记一次。
+//   3. 每小时整点 tick：汇总过去一小时窗口内指标超限的实体 →
+//      容器/服务器异常指标卡，同一实体只记最近一次记录；服务器内存
+//      与磁盘同时超限时合并为同一 alarm_info（换行分行）。
+//      内存阈值 90%、磁盘阈值 85%，连续 5 次上报超限即达标。
 class AlarmRuleEngine {
  public:
-  AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
-                  std::chrono::seconds cooldown);
+  AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao);
   ~AlarmRuleEngine();
 
   AlarmRuleEngine(const AlarmRuleEngine &) = delete;
   AlarmRuleEngine &operator=(const AlarmRuleEngine &) = delete;
 
-  // MQTT 报告回调（paho 线程）：按主题解析 site_id/server_id 后评估规则
+  // MQTT 报告回调（paho 线程）：按主题解析 site_id/server_id 后记录状态
   void OnServerReport(const std::string &topic, const ServerReport &report);
 
  private:
-  // 阈值规则状态：连续超限计数 + 上次告警时间点（steady_clock 纪元
-  // 默认值保证首次告警不受冷却限制）
-  struct ThresholdState {
+  // 指标阈值状态：连续超限计数（上限 kConsecutiveThreshold），正常帧
+  // 清零；满 5 次即在该小时窗口内留下记录
+  struct MetricState {
     int consecutive = 0;
-    std::chrono::steady_clock::time_point last_alarm{};
   };
 
-  // 状态迁移规则状态：status=-1 表示首次观测（尚未建立前一状态）；
-  // anomaly_start 仅在当前处于异常态时有效，恢复时用于计算异常时长
+  // 状态规则状态：status=-1 表示首次观测（尚未建立前一状态）。
+  // anomaly_from/to 仅在当前处于异常态时有效：anomaly_from 为进入
+  // 异常前的状态（-1=首报即异常，卡片显示 UNKNOWN），anomaly_to 为
+  // 进入异常时的首个异常状态（异常态内部迁移不更新）。
+  // anomaly_start(_wall) 为异常起点：steady 用于时长计算（抗系统时间
+  // 调整），system 用于卡片 alarm_time 展示。
   struct StatusState {
     int status = -1;
+    int anomaly_from = -1;
+    int anomaly_to = -1;
     std::chrono::steady_clock::time_point anomaly_start{};
+    std::chrono::system_clock::time_point anomaly_start_wall{};
+  };
+
+  // 小时窗口内的指标记录：alarm_time 为该实体最近一次达标帧的墙钟
+  // 时间，percent 为最近一次达标帧的百分比（"最新记录"语义）
+  struct MetricWindowRecord {
+    std::chrono::system_clock::time_point alarm_time{};
+    long double percent = 0.0L;
+  };
+
+  // 恢复事件缓冲（tick 之间按帧检测，5 分钟 tick 时随恢复提示卡批量消费）
+  struct RecoveryEvent {
+    std::string entity;   // server_id 或 "server_id/容器名"
+    std::string display;  // 容器名（服务器条目为空）
+    int prev = -1;
+    int next = -1;
+    std::chrono::steady_clock::duration elapsed{};
+    std::chrono::system_clock::time_point note_time{};  // 恢复检测的墙钟时间
+  };
+
+  // 5 分钟 tick 的下线快照条目（锁内快照，锁外建卡用）
+  struct OfflineEntry {
+    std::string entity;   // server_id 或 "server_id/容器名"
+    std::string display;  // 容器名（服务器条目为空）
+    int prev = -1;
+    int next = -1;
+    std::chrono::system_clock::time_point anomaly_start_wall{};
   };
 
   void HandleServerStatus(const std::string &server_id,
@@ -70,63 +99,60 @@ class AlarmRuleEngine {
                         const ServerDiskReport &report);
   void HandleContainers(const std::string &server_id,
                         const ContainerStatusReport &report);
-  // 阈值评估：达标计数，满 kConsecutiveThreshold 且距上次告警超过冷却期
-  // 时调用 notify（惰性构建并入队，告警文案含 DB 查询）；未达标清零。
-  // 冷却期内不发，consecutive 保持满值，冷却结束后的下一帧立即补发；
-  // 持续超限期间每过一个冷却期再发一条（无边沿触发）
-  void EvaluateThreshold(bool exceeded, ThresholdState &state,
-                         std::chrono::steady_clock::time_point now,
-                         const std::function<void()> &notify);
+  // 阈值达标记录：满 kConsecutiveThreshold 后每帧刷新小时窗口记录
+  // （最新 percent + alarm_time）；未达标清零。total/limit==0 视为缺数据
+  static void RecordMetric(bool exceeded, MetricState &state,
+                           std::chrono::system_clock::time_point now_wall,
+                           long double percent,
+                           std::map<std::string, MetricWindowRecord> &window,
+                           const std::string &key);
 
-  // 服务器展示信息：查询失败回退 server_id（告警触发时才查库）
+  // tick 调度与批量出卡
+  void TickLoop();
+  void RunFiveMinuteTick(std::chrono::system_clock::time_point tick);
+  void RunHourlyTick(std::chrono::system_clock::time_point tick);
+
+  // 服务器展示信息：查询失败回退 server_id（出卡时才查库，tick 线程）
   std::string ServerName(const std::string &server_id);
   std::string ServerContextBrief(const std::string &server_id);
-  FeishuCardTemplate ServerMemoryAlarmCard(const std::string &server_id,
-                                           long double percent);
-  FeishuCardTemplate ServerDiskAlarmCard(const std::string &server_id,
-                                         long double percent);
-  FeishuCardTemplate ServerStatusAlarmCard(const std::string &server_id,
-                                           int prev, int next);
-  FeishuCardTemplate ContainerMemoryAlarmCard(const std::string &container_name,
-                                              long double percent,
-                                              const std::string &server_id);
-  FeishuCardTemplate ContainerStatusAlarmCard(const std::string &container_name,
-                                              int prev, int next,
-                                              const std::string &server_id);
-  // 恢复记录卡片：alarm_info 附异常持续时长（elapsed 为 steady_clock
-  // 差值，不受系统时间调整影响）
-  FeishuCardTemplate ServerRecoveryCard(
-      const std::string &server_id, int prev, int next,
-      std::chrono::steady_clock::duration elapsed);
-  FeishuCardTemplate ContainerRecoveryCard(
-      const std::string &container_name, int prev, int next,
-      const std::string &server_id,
-      std::chrono::steady_clock::duration elapsed);
 
   void Enqueue(FeishuCardTemplate card);
   void WorkerLoop();
 
   AlarmReporter &reporter_;
   ServerDao &server_dao_;
-  const std::chrono::seconds cooldown_;  // 阈值告警冷却时间（0 = 不冷却）
 
   // 规则评估状态：OnServerReport 只在 paho 回调线程调用，mutex 兜底
-  // （并保护下方容器状态遍历与 DB 查询的一致性）
+  // （并保护 tick 线程的窗口/恢复缓冲快照消费）
   std::mutex mutex_;
-  std::map<std::string, ThresholdState> server_memory_;  // key: server_id
-  std::map<std::string, ThresholdState> server_disk_;    // key: server_id
-  std::map<std::string, ThresholdState>
+  std::map<std::string, MetricState> server_memory_;  // key: server_id
+  std::map<std::string, MetricState> server_disk_;    // key: server_id
+  std::map<std::string, MetricState>
       container_memory_;  // key: server_id/容器名
   std::map<std::string, StatusState> server_status_;  // key: server_id
   std::map<std::string, StatusState>
       container_status_;  // key: server_id/容器名
+  // 小时窗口：整点 tick 消费后清空
+  std::map<std::string, MetricWindowRecord> server_memory_window_;
+  std::map<std::string, MetricWindowRecord> server_disk_window_;
+  std::map<std::string, MetricWindowRecord> container_memory_window_;
+  // 恢复事件缓冲：5 分钟 tick 消费
+  std::deque<RecoveryEvent> server_recoveries_;
+  std::deque<RecoveryEvent> container_recoveries_;
 
-  // 发送队列：评估线程入队，工作线程出队发送
+  // 发送队列：tick 线程入队，工作线程出队发送
   std::mutex queue_mutex_;
   std::condition_variable queue_cv_;
   std::deque<FeishuCardTemplate> queue_;
   bool stopped_ = false;
   std::thread worker_;
+
+  // tick 线程（墙钟对齐）：tick_mutex_/tick_cv_ 仅用于停机唤醒，
+  // 不与 mutex_ 嵌套
+  std::mutex tick_mutex_;
+  std::condition_variable tick_cv_;
+  bool tick_stopped_ = false;
+  std::thread tick_thread_;
 };
 
 }  // namespace greenseer

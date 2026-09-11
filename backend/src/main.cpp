@@ -32,11 +32,6 @@ ABSL_FLAG(std::string, greenseer_jihu_password, "",
 ABSL_FLAG(std::string, feishu_webhook_url, "",
           "Feishu custom bot webhook URL (empty disables alarm reporting)");
 ABSL_FLAG(std::string, feishu_secret, "", "Feishu custom bot signing secret");
-ABSL_FLAG(int, alarm_cooldown_seconds, 300,
-          "Alarm cooldown in seconds: minimum interval between two threshold "
-          "alarms of the same target (server memory/disk, container memory); "
-          "while continuously exceeding, one alarm per cooldown period. "
-          "0 disables the cooldown (alarm on every qualifying frame)");
 ABSL_FLAG(std::string, jwt_secret, "greenseer-dev-secret-change-me",
           "JWT signing secret");
 ABSL_FLAG(int, jwt_expiry_hours, 24, "JWT token expiry in hours");

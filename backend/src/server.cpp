@@ -4,7 +4,6 @@
 #include <absl/flags/flag.h>
 #include <absl/log/log.h>
 
-#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -17,7 +16,6 @@ ABSL_DECLARE_FLAG(std::string, bootstrap_admin_username);
 ABSL_DECLARE_FLAG(std::string, bootstrap_admin_password);
 ABSL_DECLARE_FLAG(std::string, feishu_webhook_url);
 ABSL_DECLARE_FLAG(std::string, feishu_secret);
-ABSL_DECLARE_FLAG(int, alarm_cooldown_seconds);
 
 namespace greenseer {
 
@@ -43,9 +41,7 @@ Server::Server(const std::string &mongodb_uri, int port,
       report_ws_api_(*app_, responder_, workstation_dao_),
       alarm_reporter_(absl::GetFlag(FLAGS_feishu_webhook_url),
                       absl::GetFlag(FLAGS_feishu_secret)),
-      alarm_rule_engine_(
-          alarm_reporter_, server_dao_,
-          std::chrono::seconds(absl::GetFlag(FLAGS_alarm_cooldown_seconds))) {
+      alarm_rule_engine_(alarm_reporter_, server_dao_) {
   app_->port(port);
 }
 
