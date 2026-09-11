@@ -110,6 +110,8 @@ constexpr std::string_view kDockerContainerStateRemoving = "removing";
 constexpr std::string_view kDockerContainerStatePaused = "paused";
 constexpr std::string_view kDockerContainerStateExited = "exited";
 constexpr std::string_view kDockerContainerStateDead = "dead";
+constexpr std::string_view kDockerHealthHealthy = "healthy";
+constexpr std::string_view kDockerHealthUnhealthy = "unhealthy";
 
 ContainerState ConvertStringToContainerState(const std::string &status) {
   if (status == kDockerContainerStateCreated) {
@@ -134,6 +136,18 @@ ContainerState ConvertStringToContainerState(const std::string &status) {
     return CONTAINER_STATE_DEAD;
   }
   return CONTAINER_STATE_UNSPECIFIED;
+}
+
+// State.Health.Status（仅 running 时细分）：healthy/unhealthy → 8/9；
+// starting（瞬态）与未知值保持 RUNNING
+ContainerState ConvertHealthToContainerState(const std::string &health) {
+  if (health == kDockerHealthHealthy) {
+    return CONTAINER_STATE_HEALTHY;
+  }
+  if (health == kDockerHealthUnhealthy) {
+    return CONTAINER_STATE_UNHEALTHY;
+  }
+  return CONTAINER_STATE_RUNNING;
 }
 
 }  // namespace
@@ -272,6 +286,27 @@ void DockerClient::InspectContainer(const std::string &name,
   const crow::json::rvalue data = crow::json::load(response);
   if (http_status_code == crow::status::OK) {
     result.status = ConvertStringToContainerState(data["State"]["Status"].s());
+    // running 细分 healthy/unhealthy：配置了 healthcheck 时按
+    // State.Health.Status 映射；无 healthcheck 时 Health 为 null/缺字段，
+    // starting（瞬态）与其他未知值保持 RUNNING。crow 开启错误检查时
+    // 缺失 key 的 operator[] 抛异常、operator bool 对 JSON null 也返回
+    // true，需 has() + t() != Null 判空；解析失败按 RUNNING 处理
+    if (result.status == CONTAINER_STATE_RUNNING) {
+      try {
+        const auto &state = data["State"];
+        if (state.has("Health")) {
+          const auto &health_json = state["Health"];
+          if (health_json.t() != crow::json::type::Null &&
+              health_json.has("Status")) {
+            result.status =
+                ConvertHealthToContainerState(health_json["Status"].s());
+          }
+        }
+      } catch (const std::exception &e) {
+        LOG(WARNING) << "Failed to parse docker health status for " << name
+                     << ": " << e.what();
+      }
+    }
   } else {
     result.message = data["message"].s();
   }

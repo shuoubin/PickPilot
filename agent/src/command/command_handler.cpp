@@ -432,7 +432,7 @@ void CommandHandler::HandleUpdateAgent(const ServerMqttRequest &request,
     DockerClient::GetInstance(config_.docker_host)
         .InspectContainer(new_container_name, state_result);
     if (state_result.code == crow::status::OK &&
-        state_result.status == CONTAINER_STATE_RUNNING) {
+        IsRunningLike(state_result.status)) {
       if (++consecutive_running >= kAgentUpdateVerifyMinRunningChecks) {
         break;
       }

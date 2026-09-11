@@ -21,7 +21,10 @@ constexpr uint64_t kUnlimitedMemoryLimit = uint64_t{1} << 60;
 
 bool IsRunningLike(ContainerState state) {
   return state == CONTAINER_STATE_RUNNING ||
-         state == CONTAINER_STATE_RESTARTING;
+         state == CONTAINER_STATE_RESTARTING ||
+         // running 的 healthcheck 细分仍属运行态：stats 采集、sleep/wake、
+         // 软交接验证等运行态语义不受健康检查结果影响
+         state == CONTAINER_STATE_HEALTHY || state == CONTAINER_STATE_UNHEALTHY;
 }
 
 bool IsStoppedLike(ContainerState state) {

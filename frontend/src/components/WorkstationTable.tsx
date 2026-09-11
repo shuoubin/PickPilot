@@ -24,6 +24,8 @@ import {
   ContainerStatus,
   containerStatusLabel,
   hasContainer,
+  isContainerRunning,
+  isContainerRunningLike,
 } from "../types/container";
 import type {
   ContainerInfo,
@@ -46,10 +48,10 @@ function hasContainerUsage(
   if (!hasContainer(container)) {
     return false;
   }
-  const runningLike =
-    container.status === ContainerStatus.RUNNING ||
-    container.status === ContainerStatus.RESTARTING;
-  return runningLike && (container.memoryLimitBytes ?? 0) > 0;
+  return (
+    isContainerRunningLike(container.status) &&
+    (container.memoryLimitBytes ?? 0) > 0
+  );
 }
 
 interface WorkstationTableProps {
@@ -106,11 +108,14 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
         if (!hasContainer(container)) {
           return "-";
         }
+        // 绿色仅 RUNNING/HEALTHY；UNHEALTHY（running 但健康检查失败）与
+        // 其余非运行态显示红色
+        const ok =
+          container.status === ContainerStatus.RUNNING ||
+          container.status === ContainerStatus.HEALTHY;
         return (
           <Badge
-            status={
-              container.status === ContainerStatus.RUNNING ? "success" : "error"
-            }
+            status={ok ? "success" : "error"}
             text={containerStatusLabel(container.status)}
           />
         );
@@ -210,21 +215,17 @@ const UpdateNecessiButton = ({
   disabled?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
-  const isContainerRunning =
-    hasContainer(container) && container.status === ContainerStatus.RUNNING;
+  const isRunning =
+    hasContainer(container) && isContainerRunning(container.status);
   return (
     <>
-      <Tooltip
-        title={
-          isContainerRunning ? "容器正在运行，请先停止后再更新" : undefined
-        }
-      >
+      <Tooltip title={isRunning ? "容器正在运行，请先停止后再更新" : undefined}>
         {/* Tooltip 对 disabled 按钮不生效，需包裹一层 span */}
         <span>
           <Button
             type="link"
             onClick={() => {
-              if (isContainerRunning) {
+              if (isRunning) {
                 message.warning("容器正在运行，请先停止后再更新");
                 return;
               }
@@ -287,8 +288,7 @@ const WorkstationRowActions = ({
   });
 
   const canOperateContainer = serverId != null && hasContainer(container);
-  const isContainerRunning =
-    canOperateContainer && container.status === ContainerStatus.RUNNING;
+  const isRunning = canOperateContainer && isContainerRunning(container.status);
   const containerPending =
     startMutation.isPending ||
     stopMutation.isPending ||
@@ -340,7 +340,7 @@ const WorkstationRowActions = ({
           workstation={workstation}
           serverId={serverId}
           container={container}
-          disabled={containerPending || isContainerRunning}
+          disabled={containerPending || isRunning}
         />
       ) : null}
       {canWrite ? (

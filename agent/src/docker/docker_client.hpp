@@ -24,6 +24,8 @@ const std::string kDockerEndpointImageList = "/images/json";
 const std::string kDockerEndpointImageCreate =
     "/images/create?fromImage={fromImage}&tag={tag}";
 
+// 追加值放在 UNSPECIFIED 之后，保持既有值 0-7 数值稳定（下游按 int32
+// 透传的契约注释/前端映射依赖这些数值）
 enum ContainerState {
   CONTAINER_STATE_CREATED,
   CONTAINER_STATE_RESTARTING,
@@ -33,6 +35,9 @@ enum ContainerState {
   CONTAINER_STATE_EXITED,
   CONTAINER_STATE_DEAD,
   CONTAINER_STATE_UNSPECIFIED,
+  // running 且配置了 healthcheck 时的细分：健康检查通过/失败
+  CONTAINER_STATE_HEALTHY,    // 8
+  CONTAINER_STATE_UNHEALTHY,  // 9
 };
 
 struct DockerContainerInfo {

@@ -22,16 +22,17 @@ class ServerDao;
 // 同一模板，模板变量按告警类型填充）。规则：
 //   1. 服务器/容器内存使用率 >= 90%，连续 3 次上报触发
 //   2. 服务器磁盘使用率 >= 85%，连续 3 次上报触发
-//   3. 服务器状态 ONLINE -> 非 ONLINE；容器状态 RUNNING -> 非 RUNNING
+//   3. 服务器状态 ONLINE -> 非 ONLINE；容器状态 RUNNING/HEALTHY ->
+//      其他（含 UNHEALTHY，即 running 但健康检查失败）
 // 阈值规则无边沿触发、仅受冷却时间约束：连续 3 次超限且距上次告警
 // 超过 cooldown 即发一条，持续超限期间每过一个冷却期再发一条，正常帧
 // 清零计数（回落后再次超限需重新累计 3 次）。cooldown=0 表示不冷却
 // （持续超限将每帧告警）。
 // 状态规则为迁移触发、不受冷却：进入异常态（服务器非 ONLINE，含
-// SLEEPING；容器非 RUNNING）发异常告警；回到 ONLINE/RUNNING 发恢复
-// 记录并附异常持续时长。首次上报即异常不发异常告警，但记录起点，
-// 恢复时按首见起算时长。异常态内部迁移（如 OFFLINE<->SLEEPING）不
-// 告警、不重置起点。
+// SLEEPING；容器非 RUNNING/HEALTHY，含 UNHEALTHY）发异常告警；回到
+// ONLINE、RUNNING/HEALTHY 发恢复记录并附异常持续时长。首次上报即
+// 异常不发异常告警，但记录起点，恢复时按首见起算时长。异常态内部
+// 迁移（如 OFFLINE<->SLEEPING）不告警、不重置起点。
 // 发送在独立工作线程执行（AlarmReporter 内部再串行），避免飞书 HTTP
 // 超时阻塞 MQTT 报告回调线程。
 class AlarmRuleEngine {

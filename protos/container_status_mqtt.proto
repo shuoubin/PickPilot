@@ -16,7 +16,10 @@ ServerReport{containers_report}
 // status 复用 agent 侧 docker 的 ContainerState 枚举(docker_client.hpp)，
 // 不在 proto 重复定义，按 int32 透传：
 //   0 CREATED / 1 RESTARTING / 2 RUNNING / 3 REMOVING /
-//   4 PAUSED / 5 EXITED / 6 DEAD / 7 UNSPECIFIED
+//   4 PAUSED / 5 EXITED / 6 DEAD / 7 UNSPECIFIED /
+//   8 HEALTHY / 9 UNHEALTHY
+// 8/9 为 running 细分：仅配置了 healthcheck 的容器上报（按 docker
+// inspect State.Health.Status），无 healthcheck 的仍为 RUNNING(2)
 message WorkstationContainerInfo {
   string name = 1;
   int32 status = 3;

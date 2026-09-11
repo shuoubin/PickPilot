@@ -5,7 +5,7 @@ import { queryKeys } from "../api/queryKeys";
 import { getServerVersions, pullServerVersion } from "../api/serverApi";
 import { updateNecessi } from "../api/updateVersionApi";
 import { useApiMutation } from "../hooks/useApiMutation";
-import { ContainerStatus, hasContainer } from "../types/container";
+import { hasContainer, isContainerRunning } from "../types/container";
 import type { ContainerInfo } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
 import { compareDotVersions } from "../utils/compareDotVersions";
@@ -130,8 +130,8 @@ const UpdateNecessiModal: React.FC<UpdateNecessiModalProps> = ({
     onSuccess: () => onClose(),
   });
 
-  const isContainerRunning =
-    hasContainer(container) && container.status === ContainerStatus.RUNNING;
+  const running =
+    hasContainer(container) && isContainerRunning(container.status);
 
   const handleOk = () => {
     const parsed = parseVersionOption(versionOption);
@@ -152,7 +152,7 @@ const UpdateNecessiModal: React.FC<UpdateNecessiModalProps> = ({
       confirmLoading={deployMutation.isPending}
       okButtonProps={{ disabled: !versionOption || versionListQuery.isPending }}
     >
-      {isContainerRunning ? (
+      {running ? (
         <Alert
           type="warning"
           showIcon

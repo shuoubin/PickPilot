@@ -7,7 +7,9 @@ package greenseer;
 与 MQTT 契约（container_status_mqtt.proto）解耦。
 status 为 int32，语义沿用 agent 侧 docker ContainerState：
   0 CREATED / 1 RESTARTING / 2 RUNNING / 3 REMOVING / 4 PAUSED / 5 EXITED /
-  6 DEAD / 7 UNSPECIFIED
+  6 DEAD / 7 UNSPECIFIED / 8 HEALTHY / 9 UNHEALTHY
+8/9 为 running 细分：仅配置了 healthcheck 的容器上报（按 docker
+inspect State.Health.Status），无 healthcheck 的仍为 RUNNING(2)
 */
 
 message ContainerInfo {

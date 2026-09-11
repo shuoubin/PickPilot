@@ -33,6 +33,9 @@ constexpr double kDiskThresholdPercent = 85.0;
 constexpr int kConsecutiveThreshold = 3;
 // docker ContainerState（见 container_status_mqtt.proto 注释），2 = RUNNING
 constexpr int32_t kContainerStateRunning = 2;
+// running 的 healthcheck 细分（agent 仅对配置了 healthcheck 的容器上报），
+// 8 = HEALTHY 视为正常，9 = UNHEALTHY 落入异常（非 RUNNING 分支）
+constexpr int32_t kContainerStateHealthy = 8;
 // 飞书卡片模板 id/版本：告警与恢复各用一套，服务器与容器各一套。
 // 告警模板变量 = server_name 或 container_name + alarm_time + alarm_info；
 // 恢复提示模板变量 = server_name 或 container_name + recover_time +
@@ -126,6 +129,10 @@ const char *ContainerStateName(int32_t status) {
       return "EXITED";
     case 6:
       return "DEAD";
+    case 8:
+      return "HEALTHY";
+    case 9:
+      return "UNHEALTHY";
     default:
       return "UNSPECIFIED";
   }
@@ -275,12 +282,16 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
       Enqueue(ContainerMemoryAlarmCard(container.name(), percent, server_id));
     });
 
-    // 状态迁移：RUNNING -> 非 RUNNING 异常告警；非 RUNNING -> RUNNING
-    // 恢复记录（附异常时长）。异常态内部迁移不告警、不重置起点。
+    // 状态迁移：RUNNING/HEALTHY -> 其他（含 UNHEALTHY）异常告警；其他 ->
+    // RUNNING/HEALTHY 恢复记录（附异常时长）。异常态内部迁移不告警、
+    // 不重置起点。仅配置了 healthcheck 的容器会上报 HEALTHY/UNHEALTHY
+    // （细分 running），无 healthcheck 的仍为 RUNNING，行为不变
     StatusState &state = container_status_[key];
-    const bool was_anomaly =
-        state.status != -1 && state.status != kContainerStateRunning;
-    const bool is_anomaly = container.status() != kContainerStateRunning;
+    const bool was_anomaly = state.status != -1 &&
+                             state.status != kContainerStateRunning &&
+                             state.status != kContainerStateHealthy;
+    const bool is_anomaly = container.status() != kContainerStateRunning &&
+                            container.status() != kContainerStateHealthy;
     if (was_anomaly && !is_anomaly) {
       Enqueue(ContainerRecoveryCard(container.name(), state.status,
                                     container.status(), server_id,
