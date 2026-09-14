@@ -196,8 +196,9 @@ std::string ContainerNameOfKey(const std::string &key) {
 }
 
 // 托管过滤判定：server 的托管集合存在且容器工位不在其中 → 需要过滤
-// （备用 VIP 工位未挂本机，其停止容器不算异常）。无托管集合（首 tick
-// 前/活跃 VIP 为空/查询失败）或容器名解析失败 → 保守不过滤。
+// （备用 VIP 工位未挂本机，其停止容器不算异常）。无托管集合（非 VIP
+// 托管服务器/首 tick 前/查询失败）或容器名解析失败 → 保守不过滤；
+// 空集合（备用机无活跃 VIP）→ 全部过滤。
 // server_id/container_name 与容器 key（server_id/容器名）两段一一对应，
 // 调用点传具名局部变量
 bool IsContainerUnhosted(  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -472,8 +473,11 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
     }
   }
 
-  // 锁外 DB 查询；fresh 从旧缓存复制起：活跃 VIP 为空/缺场地的 server
-  // 删除条目（=不过滤，保守），查询失败的保留旧条目（无旧条目则不过滤）
+  // 锁外 DB 查询；fresh 从旧缓存复制起。判定：
+  //   - 非 VIP 托管型服务器（无 vip_configs）→ 删除条目（=不过滤）
+  //   - VIP 托管型但活跃 VIP 为空（备用机，VIP 都在对方主机）→ 托管
+  //     集合置空（=过滤全部容器：本机未托管任何工位，停止容器不算异常）
+  //   - 查询失败/缺场地 → 保留旧条目（无旧条目则不过滤）
   std::map<std::string, std::unordered_set<std::string>> fresh;
   {
     std::lock_guard const lock(mutex_);
@@ -482,8 +486,20 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
   for (const auto &[server_id, site_and_vips] : snapshot) {
     const std::string &site_id = site_and_vips.first;
     const std::vector<std::string> &vips = site_and_vips.second;
-    if (site_id.empty() || vips.empty()) {
+    if (site_id.empty()) {
       fresh.erase(server_id);
+      continue;
+    }
+    ServerInfo server_info;
+    if (!server_dao_.GetById(server_id, server_info)) {
+      continue;  // server_info 查询失败：保留旧条目
+    }
+    if (server_info.vip_configs_size() == 0) {
+      fresh.erase(server_id);  // 无 VIP 配置：不做托管过滤
+      continue;
+    }
+    if (vips.empty()) {
+      fresh[server_id] = {};  // 备用机：无活跃 VIP，托管集合为空
       continue;
     }
     std::vector<std::string> names;

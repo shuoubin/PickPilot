@@ -140,8 +140,9 @@ class AlarmRuleEngine {
       container_status_;  // key: server_id/容器名
   // 托管过滤（备用 VIP 工位容器不告警）：server_id → 场地/活跃 VIP/
   // 托管工位名集合。server_site_/server_active_vips_ 随报告帧更新；
-  // hosted_workstations_ 由 RefreshHostedWorkstations 在 tick 刷新，
-  // 缺条目 = 不过滤（首 tick 前、活跃 VIP 为空、DB 查询失败的保守回退）
+  // hosted_workstations_ 由 RefreshHostedWorkstations 在 tick 刷新。
+  // 缺条目 = 不过滤（非 VIP 托管服务器/首 tick 前/DB 查询失败）；
+  // 空集合 = VIP 托管服务器当前无活跃 VIP（备用机），过滤全部容器
   std::map<std::string, std::string> server_site_;
   std::map<std::string, std::vector<std::string>> server_active_vips_;
   std::map<std::string, std::unordered_set<std::string>> hosted_workstations_;
