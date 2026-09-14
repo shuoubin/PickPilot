@@ -558,10 +558,25 @@ void AlarmRuleEngine::RunFiveMinuteTick(
   std::deque<RecoveryEvent> container_recoveries;
   std::deque<RecoveryEvent> server_recoveries;
   std::map<std::string, std::unordered_set<std::string>> hosted;
+  std::unordered_set<std::string> offline_servers;
   {
     std::lock_guard const lock(mutex_);
     hosted = hosted_workstations_;
+    // 先收集满足"服务器下线卡"条件的服务器（OFFLINE 且持续 >= 5 分钟）：
+    // 其名下容器全部静默——整机离线由服务器下线卡统一表达，agent 已停、
+    // 帧停发导致冻结的容器状态不再重复出容器卡
+    for (const auto &[server_id, state] : server_status_) {
+      if (state.status == SERVER_STATE_OFFLINE &&
+          now_steady - state.anomaly_start >= kMinAnomalyDuration) {
+        server_offline.push_back({server_id, "", state.anomaly_from,
+                                  state.anomaly_to, state.anomaly_start_wall});
+        offline_servers.insert(server_id);
+      }
+    }
     for (const auto &[key, state] : container_status_) {
+      if (offline_servers.count(ServerIdOfKey(key)) != 0) {
+        continue;  // 服务器已进下线卡，容器卡静默
+      }
       const bool is_anomaly = state.status != kContainerStateRunning &&
                               state.status != kContainerStateHealthy;
       if (is_anomaly &&
@@ -571,34 +586,29 @@ void AlarmRuleEngine::RunFiveMinuteTick(
                                      state.anomaly_start_wall});
       }
     }
-    for (const auto &[server_id, state] : server_status_) {
-      if (state.status == SERVER_STATE_OFFLINE &&
-          now_steady - state.anomaly_start >= kMinAnomalyDuration) {
-        server_offline.push_back({server_id, "", state.anomaly_from,
-                                  state.anomaly_to, state.anomaly_start_wall});
-      }
-    }
     container_recoveries = std::move(container_recoveries_);
     container_recoveries_.clear();
     server_recoveries = std::move(server_recoveries_);
     server_recoveries_.clear();
   }
 
-  // 过滤非托管工位容器（备用 VIP 停止容器不告警、不发恢复提示）
-  const auto unhosted = [&](const std::string &entity,
-                            const std::string &display) {
-    return IsContainerUnhosted(ServerIdOfKey(entity), display, hosted);
+  // 过滤：非托管工位容器（备用 VIP 停止容器）或服务器已下线（整机离线
+  // 由服务器下线卡覆盖），不告警、不发恢复提示
+  const auto suppressed = [&](const std::string &entity,
+                              const std::string &display) {
+    return offline_servers.count(ServerIdOfKey(entity)) != 0 ||
+           IsContainerUnhosted(ServerIdOfKey(entity), display, hosted);
   };
   container_offline.erase(
       std::remove_if(container_offline.begin(), container_offline.end(),
                      [&](const OfflineEntry &entry) {
-                       return unhosted(entry.entity, entry.display);
+                       return suppressed(entry.entity, entry.display);
                      }),
       container_offline.end());
   container_recoveries.erase(
       std::remove_if(container_recoveries.begin(), container_recoveries.end(),
                      [&](const RecoveryEvent &event) {
-                       return unhosted(event.entity, event.display);
+                       return suppressed(event.entity, event.display);
                      }),
       container_recoveries.end());
 
@@ -689,9 +699,19 @@ void AlarmRuleEngine::RunHourlyTick(
   std::map<std::string, MetricWindowRecord> server_mem_window;
   std::map<std::string, MetricWindowRecord> server_disk_window;
   std::map<std::string, std::unordered_set<std::string>> hosted;
+  std::unordered_set<std::string> offline_servers;
   {
     std::lock_guard const lock(mutex_);
     hosted = hosted_workstations_;
+    // 已进入服务器下线卡（OFFLINE 且持续 >= 5 分钟）的服务器：其容器
+    // 窗口记录同样静默（整机离线由服务器下线卡统一表达）
+    const auto now_steady = std::chrono::steady_clock::now();
+    for (const auto &[server_id, state] : server_status_) {
+      if (state.status == SERVER_STATE_OFFLINE &&
+          now_steady - state.anomaly_start >= kMinAnomalyDuration) {
+        offline_servers.insert(server_id);
+      }
+    }
     container_window = std::move(container_memory_window_);
     container_memory_window_.clear();
     server_mem_window = std::move(server_memory_window_);
@@ -703,11 +723,13 @@ void AlarmRuleEngine::RunHourlyTick(
   const std::string begin = FormatWallTimeHM(tick - kOneHour);
   const std::string end = FormatWallTimeHM(tick);
 
-  // 容器异常指标卡：每容器一条，最新一次达标记录（过滤非托管工位）
+  // 容器异常指标卡：每容器一条，最新一次达标记录（过滤非托管工位与
+  // 已下线服务器的容器）
   {
     crow::json::wvalue::list infos;
     for (const auto &[key, record] : container_window) {
-      if (IsContainerUnhosted(ServerIdOfKey(key), ContainerNameOfKey(key),
+      if (offline_servers.count(ServerIdOfKey(key)) != 0 ||
+          IsContainerUnhosted(ServerIdOfKey(key), ContainerNameOfKey(key),
                               hosted)) {
         continue;
       }

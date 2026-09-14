@@ -34,6 +34,9 @@ class WorkstationDao;
 //      容器/服务器异常指标卡，同一实体只记最近一次记录；服务器内存
 //      与磁盘同时超限时合并为同一 alarm_info（换行分行）。
 //      内存阈值 90%、磁盘阈值 85%，连续 5 次上报超限即达标。
+//   4. 服务器满足下线卡条件（OFFLINE 且持续 >= 5 分钟）后，其名下
+//      容器的所有卡片（下线/恢复/指标）全部静默：整机离线由服务器
+//      下线卡统一表达，避免 agent 停机后冻结的容器状态重复刷容器卡。
 class AlarmRuleEngine {
  public:
   AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
