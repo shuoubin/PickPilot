@@ -71,7 +71,10 @@ class ReportWsApi {
 
   // ---- 工位容器视图解析状态 ----
   std::map<std::string, ServerLive> server_live_;
-  // server_id → 最近一次 containers 上报（含资源用量；非运行态/采集失败为 0）
+  // server_id → 工位名 → 最近一次 containers 上报中该工位的 necessi 容器
+  // （含资源用量；非运行态/采集失败为 0）。帧到达时按名解析一次建索引，
+  // 视图重算纯查表（避免每工位×每容器重复解析）；非 necessi 容器不进
+  // 索引（视图不消费）。
   struct ContainerStateInfo {
     std::string name;
     int32_t status = 0;
@@ -79,7 +82,8 @@ class ReportWsApi {
     uint64_t memory_used_bytes = 0;
     uint64_t memory_limit_bytes = 0;
   };
-  std::map<std::string, std::vector<ContainerStateInfo>> server_containers_;
+  std::map<std::string, std::map<std::string, ContainerStateInfo>>
+      server_containers_;
   // DB 读取 TTL 缓存（paho 回调线程同步查询，靠 TTL 摊薄）
   std::map<std::string, ListWorkstationsHttpResponse> workstation_cache_;
   std::map<std::string, std::chrono::steady_clock::time_point>

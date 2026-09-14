@@ -201,13 +201,22 @@ void ReportWsApi::Broadcast(const std::string &topic,
         break;
       }
       case ServerReport::kContainersReport: {
-        auto &containers = server_containers_[*server_id];
-        containers.clear();
+        // 帧到达时对每个容器名解析一次、按工位名建索引（O(C)），视图
+        // 重算纯查表；非 necessi 容器（无工位名后缀）不进索引，视图不消费
+        std::map<std::string, ContainerStateInfo> index;
         for (const auto &container : report.containers_report().containers()) {
-          containers.push_back(ContainerStateInfo{
-              container.name(), container.status(), container.cpu_percent(),
-              container.memory_used_bytes(), container.memory_limit_bytes()});
+          const auto parts = ParseNecessiContainerNameView(
+              container.name(), kNecessiContainerPrefix);
+          if (!parts.has_value()) {
+            continue;
+          }
+          index.emplace(std::string(parts->workstation_name),
+                        ContainerStateInfo{container.name(), container.status(),
+                                           container.cpu_percent(),
+                                           container.memory_used_bytes(),
+                                           container.memory_limit_bytes()});
         }
+        server_containers_[*server_id] = std::move(index);
         break;
       }
       default:
@@ -284,17 +293,17 @@ void ReportWsApi::RecomputeWorkstationViews(std::string_view site_id) {
     if (containers_it == server_containers_.end()) {
       continue;  // 持有者尚未上报容器（接管后首个 5s）
     }
-    for (const auto &container : containers_it->second) {
-      if (IsNecessiContainerForWorkstation(
-              container.name, kNecessiContainerPrefix, workstation.name())) {
-        view->set_container_name(container.name);
-        view->set_container_status(container.status);
-        view->set_container_cpu_percent(container.cpu_percent);
-        view->set_container_memory_used_bytes(container.memory_used_bytes);
-        view->set_container_memory_limit_bytes(container.memory_limit_bytes);
-        break;
-      }
+    // 索引在帧到达时已按工位名建好，此处纯查表（O(log C)）
+    const auto view_it = containers_it->second.find(workstation.name());
+    if (view_it == containers_it->second.end()) {
+      continue;  // 持有者上无该工位的容器：container_name 留空 → 前端 "-"
     }
+    const ContainerStateInfo &container = view_it->second;
+    view->set_container_name(container.name);
+    view->set_container_status(container.status);
+    view->set_container_cpu_percent(container.cpu_percent);
+    view->set_container_memory_used_bytes(container.memory_used_bytes);
+    view->set_container_memory_limit_bytes(container.memory_limit_bytes);
   }
 
   // 每次重算直接推送：无快照缓存也无变化检测，前端按 site 整体替换
