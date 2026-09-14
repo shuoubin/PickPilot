@@ -43,6 +43,10 @@ Server::Server(const std::string &mongodb_uri, int port,
                       absl::GetFlag(FLAGS_feishu_secret)),
       alarm_rule_engine_(alarm_reporter_, server_dao_, workstation_dao_) {
   app_->port(port);
+  // 服务器删除后即时清理告警状态（RefreshHostedWorkstations 每 tick 兜底）
+  server_api_.SetServerRemovedCallback([this](const std::string &server_id) {
+    alarm_rule_engine_.RemoveServer(server_id);
+  });
 }
 
 void Server::Start() {

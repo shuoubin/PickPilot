@@ -179,6 +179,10 @@ crow::status ServerApi::DeleteServerHandler(const AuthContext & /*auth*/,
   if (!server_dao_.Delete(req, res)) {
     return crow::status::BAD_REQUEST;
   }
+  // 通知告警引擎清理该服务器状态，避免其 OFFLINE 状态永久刷下线卡
+  if (server_removed_callback_) {
+    server_removed_callback_(req.id());
+  }
   return crow::status::NO_CONTENT;
 }
 

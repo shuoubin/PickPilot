@@ -460,24 +460,72 @@ void AlarmRuleEngine::HandleContainers(const std::string &server_id,
   }
 }
 
+void AlarmRuleEngine::RemoveServer(const std::string &server_id) {
+  std::lock_guard const lock(mutex_);
+  server_status_.erase(server_id);
+  server_memory_.erase(server_id);
+  server_disk_.erase(server_id);
+  server_memory_window_.erase(server_id);
+  server_disk_window_.erase(server_id);
+  server_site_.erase(server_id);
+  server_active_vips_.erase(server_id);
+  hosted_workstations_.erase(server_id);
+  for (auto it = container_status_.begin(); it != container_status_.end();) {
+    if (IsContainerKeyOfServer(it->first, server_id)) {
+      it = container_status_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = container_memory_.begin(); it != container_memory_.end();) {
+    if (IsContainerKeyOfServer(it->first, server_id)) {
+      it = container_memory_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = container_memory_window_.begin();
+       it != container_memory_window_.end();) {
+    if (IsContainerKeyOfServer(it->first, server_id)) {
+      it = container_memory_window_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  // 缓冲中的恢复事件一并丢弃，避免下一个 tick 冲洗出已删除服务器的提示
+  for (auto it = server_recoveries_.begin(); it != server_recoveries_.end();) {
+    if (it->entity == server_id) {
+      it = server_recoveries_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = container_recoveries_.begin();
+       it != container_recoveries_.end();) {
+    if (ServerIdOfKey(it->entity) == server_id) {
+      it = container_recoveries_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 void AlarmRuleEngine::RefreshHostedWorkstations() {
-  // 锁内快照各 server 的 (site_id, active_vips)
+  // 锁内快照全部出现过的 server（site_id + active_vips；无状态帧的
+  // 服务器 vips 为空）
   std::map<std::string, std::pair<std::string, std::vector<std::string>>>
       snapshot;
   {
     std::lock_guard const lock(mutex_);
-    for (const auto &[server_id, vips] : server_active_vips_) {
-      const auto site_it = server_site_.find(server_id);
-      snapshot[server_id] = {
-          site_it != server_site_.end() ? site_it->second : "", vips};
+    for (const auto &[server_id, site_id] : server_site_) {
+      const auto vips_it = server_active_vips_.find(server_id);
+      snapshot[server_id] = {site_id, vips_it != server_active_vips_.end()
+                                          ? vips_it->second
+                                          : std::vector<std::string>{}};
     }
   }
 
-  // 锁外 DB 查询；fresh 从旧缓存复制起。判定：
-  //   - 非 VIP 托管型服务器（无 vip_configs）→ 删除条目（=不过滤）
-  //   - VIP 托管型但活跃 VIP 为空（备用机，VIP 都在对方主机）→ 托管
-  //     集合置空（=过滤全部容器：本机未托管任何工位，停止容器不算异常）
-  //   - 查询失败/缺场地 → 保留旧条目（无旧条目则不过滤）
+  // 锁外 DB 查询；fresh 从旧缓存复制起。
   std::map<std::string, std::unordered_set<std::string>> fresh;
   {
     std::lock_guard const lock(mutex_);
@@ -486,13 +534,21 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
   for (const auto &[server_id, site_and_vips] : snapshot) {
     const std::string &site_id = site_and_vips.first;
     const std::vector<std::string> &vips = site_and_vips.second;
-    if (site_id.empty()) {
+
+    // 已删除服务器：清理全部状态并静默（删除接口已即时清理，此处每 tick
+    // 兜底，覆盖绕过接口的删除/其他实例删除等路径；GetById 查询出错也会
+    // 走此分支，状态从下一帧重新积累，避免瞬态 DB 故障被误当删除）
+    ServerInfo server_info;
+    if (!server_dao_.GetById(server_id, server_info)) {
+      LOG(INFO) << "AlarmRuleEngine: server missing, clearing alarm state: "
+                << server_id;
+      RemoveServer(server_id);
       fresh.erase(server_id);
       continue;
     }
-    ServerInfo server_info;
-    if (!server_dao_.GetById(server_id, server_info)) {
-      continue;  // server_info 查询失败：保留旧条目
+    if (site_id.empty()) {
+      fresh.erase(server_id);
+      continue;
     }
     if (server_info.vip_configs_size() == 0) {
       fresh.erase(server_id);  // 无 VIP 配置：不做托管过滤

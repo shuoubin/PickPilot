@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string>
+
 #include "auth/auth_context.hpp"
 #include "db/agent_update_dao.hpp"
 #include "db/server_dao.hpp"
@@ -18,6 +21,12 @@ class ServerApi {
             AgentUpdateDao &agent_update_dao);
 
   void Register();
+
+  // 服务器删除成功后的回调（server_id）：告警引擎即时清理该服务器状态
+  void SetServerRemovedCallback(
+      std::function<void(const std::string &)> callback) {
+    server_removed_callback_ = std::move(callback);
+  }
 
  private:
   crow::status ListServerHandler(const AuthContext &auth,
@@ -65,6 +74,7 @@ class ServerApi {
   MqttClient &mqtt_client_;
   AgentUpdateDao &agent_update_dao_;
   RegistryClient registry_client_;
+  std::function<void(const std::string &)> server_removed_callback_;
 };
 
 }  // namespace greenseer

@@ -49,6 +49,10 @@ class AlarmRuleEngine {
   // MQTT 报告回调（paho 线程）：按主题解析 site_id/server_id 后记录状态
   void OnServerReport(const std::string &topic, const ServerReport &report);
 
+  // 服务器删除后清理其全部告警状态（删除接口即时调用；RefreshHostedWorkstations
+  // 每 tick 校验存在性兜底），避免已删除服务器的 OFFLINE 状态永久刷下线卡
+  void RemoveServer(const std::string &server_id);
+
  private:
   // 指标阈值状态：连续超限计数（上限 kConsecutiveThreshold），正常帧
   // 清零；满 5 次即在该小时窗口内留下记录
