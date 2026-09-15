@@ -4,7 +4,6 @@
 #include <crow/app.h>
 #include <crow/common.h>
 #include <crow/http_request.h>
-#include <crow/json.h>
 #include <crow/utility.h>
 #include <google/protobuf/repeated_ptr_field.h>
 
@@ -15,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "api/agent_update_util.hpp"
 #include "auth/auth_context.hpp"
 #include "auth/auth_helper.hpp"
 #include "db/agent_update_dao.hpp"
@@ -52,44 +52,6 @@ constexpr std::chrono::milliseconds kGetAgentConfigTimeout =
 constexpr std::chrono::milliseconds kListAgentVersionsTimeout =
     std::chrono::seconds(10);
 constexpr uint32_t kMaxAgentUpdateVersionPageSize = 100;
-
-// 配置三列表的轻校验（深层合法性由 daemon 在 create 时裁决，错误经
-// agent 回复透传）：env 需为 KEY=VALUE，volumes 需为 host:container。
-// 返回空串表示通过，否则为错误消息
-// NOLINTBEGIN(bugprone-easily-swappable-parameters)
-std::string ValidateAgentConfigLists(
-    const google::protobuf::RepeatedPtrField<std::string> &env,
-    const google::protobuf::RepeatedPtrField<std::string> &volumes) {
-  for (const auto &entry : env) {
-    if (entry.find('=') == std::string::npos) {
-      return "env 配置项格式无效（需为 KEY=VALUE）：" + entry;
-    }
-  }
-  for (const auto &entry : volumes) {
-    if (entry.find(':') == std::string::npos) {
-      return "volumes 配置项格式无效（需为 宿主机:容器）：" + entry;
-    }
-  }
-  return {};
-}
-// NOLINTEND(bugprone-easily-swappable-parameters)
-
-// 配置快照（审计用）：{"use_local_image": bool, "env": [...],
-// "entrypoint": [...], "volumes": [...]}
-std::string AgentConfigListsToJson(
-    const google::protobuf::RepeatedPtrField<std::string> &env,
-    const google::protobuf::RepeatedPtrField<std::string> &entrypoint,
-    const google::protobuf::RepeatedPtrField<std::string> &volumes,
-    bool use_local_image) {
-  crow::json::wvalue snapshot;
-  snapshot["use_local_image"] = use_local_image;
-  snapshot["env"] = std::vector<std::string>(env.begin(), env.end());
-  snapshot["entrypoint"] =
-      std::vector<std::string>(entrypoint.begin(), entrypoint.end());
-  snapshot["volumes"] =
-      std::vector<std::string>(volumes.begin(), volumes.end());
-  return snapshot.dump();
-}
 
 struct ResolvedServer {
   ServerInfo info;

@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "api/container_request_builder.hpp"
 #include "api/site_access.hpp"
 #include "auth/auth_context.hpp"
 #include "container_http.pb.h"
@@ -23,33 +24,6 @@ namespace {
 
 constexpr std::chrono::milliseconds kContainerTimeout =
     std::chrono::seconds(60);
-
-// start/stop/restart/remove 的 MQTT 载荷都是 DefaultContainerMqttRequest，
-// 按 payload_case 装入对应 oneof 字段
-ServerMqttRequest BuildDefaultContainerRequest(
-    ServerMqttRequest::PayloadCase payload_case,
-    const DefaultContainerHttpRequest &req) {
-  ServerMqttRequest mqtt_request;
-  DefaultContainerMqttRequest *container = nullptr;
-  switch (payload_case) {
-    case ServerMqttRequest::kStartContainerMqtt:
-      container = mqtt_request.mutable_start_container_mqtt();
-      break;
-    case ServerMqttRequest::kStopContainerMqtt:
-      container = mqtt_request.mutable_stop_container_mqtt();
-      break;
-    case ServerMqttRequest::kRestartContainerMqtt:
-      container = mqtt_request.mutable_restart_container_mqtt();
-      break;
-    case ServerMqttRequest::kRemoveContainerMqtt:
-      container = mqtt_request.mutable_remove_container_mqtt();
-      break;
-    default:
-      return mqtt_request;
-  }
-  container->set_container_id(req.container_id());
-  return mqtt_request;
-}
 
 // 校验路由字段（workstation_id）与场地权限：按 workstation_id 查云端库定位
 // site_id 后做权限校验；通过返回 OK 并输出 site_id，否则返回应回给调用方
@@ -158,7 +132,7 @@ crow::status ContainerApi::DefaultContainerHandler(
   }
 
   ServerMqttRequest mqtt_request =
-      BuildDefaultContainerRequest(payload_case, req);
+      BuildDefaultContainerRequest(payload_case, req.container_id());
   auto reply = mqtt_client_.Request(site_id, req.workstation_id(), mqtt_request,
                                     kContainerTimeout);
   if (!reply) {
