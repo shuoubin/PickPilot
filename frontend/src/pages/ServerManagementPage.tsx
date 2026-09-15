@@ -4,7 +4,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Badge, Button, Form, Table, Typography, message } from "antd";
+import { App, Badge, Button, Form, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
@@ -44,6 +44,7 @@ import {
 } from "../utils/vipValidation";
 
 const ServerManagementPage: React.FC = () => {
+  const { message } = App.useApp();
   const { canWrite, canControlContainers } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [versionsServer, setVersionsServer] = useState<LiveServer | null>(null);

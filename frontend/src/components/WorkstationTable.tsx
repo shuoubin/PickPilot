@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import {
+  App,
   Badge,
   Button,
   Collapse,
   Empty,
-  message,
   Popconfirm,
   Space,
   Table,
@@ -214,6 +214,7 @@ const UpdateNecessiButton = ({
   /** 容器运行中或容器操作进行中时置灰（与旧 develop 分支行为一致） */
   disabled?: boolean;
 }) => {
+  const { message } = App.useApp();
   const [open, setOpen] = useState(false);
   const isRunning =
     hasContainer(container) && isContainerRunning(container.status);

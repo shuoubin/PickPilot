@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App as AntApp } from "antd";
 import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./context/AuthContext";
@@ -20,11 +21,16 @@ const AppContent = () => {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <ReportWsProvider>
-          <AppContent />
-        </ReportWsProvider>
-      </AuthProvider>
+      {/* antd App：提供 message/modal/notification 的上下文（静态方法在
+          React 19 + antd 5.29 下已失效，统一走 App.useApp()）；component=false
+          不额外渲染包裹元素 */}
+      <AntApp component={false}>
+        <AuthProvider>
+          <ReportWsProvider>
+            <AppContent />
+          </ReportWsProvider>
+        </AuthProvider>
+      </AntApp>
     </QueryClientProvider>
   );
 }

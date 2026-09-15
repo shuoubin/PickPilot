@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DownOutlined, PlusOutlined, SettingOutlined } from "@ant-design/icons";
-import { Button, Dropdown, Modal } from "antd";
+import { App, Button, Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { deleteServer, sleepServer, wakeServer } from "../api/serverApi";
 import { queryKeys } from "../api/queryKeys";
@@ -37,6 +37,7 @@ export default function ServerActions({
   onOpenSettings,
   onOpenUpdateAgent,
 }: ServerActionsProps) {
+  const { modal } = App.useApp();
   const status = server.status ?? ServerStatus.OFFLINE;
   const [workstationOpen, setWorkstationOpen] = useState(false);
 
@@ -66,7 +67,7 @@ export default function ServerActions({
   // 休眠/删除使用 Modal 确认而不是 Popconfirm：
   // 气泡嵌套在下拉菜单里有事件冒泡、锚点被隐藏等问题，Modal 更稳妥
   const confirmSleep = () => {
-    Modal.confirm({
+    modal.confirm({
       title: "确认休眠",
       content: "将停止所有necessi工位容器并关闭keepalived，VIP可能漂移到备机。",
       okText: "休眠",
@@ -82,7 +83,7 @@ export default function ServerActions({
   };
 
   const confirmDelete = () => {
-    Modal.confirm({
+    modal.confirm({
       title: "确认删除该服务器？",
       okText: "删除",
       okButtonProps: { danger: true },

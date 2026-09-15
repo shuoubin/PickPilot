@@ -1,4 +1,4 @@
-import { message } from "antd";
+import { App } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
@@ -20,6 +20,7 @@ export function useApiMutation<TData = unknown, TVars = void>(
   options: ApiMutationOptions<TData, TVars>,
 ) {
   const queryClient = useQueryClient();
+  const { message } = App.useApp();
   return useMutation<TData, Error, TVars>({
     mutationFn: options.mutationFn,
     onSuccess: (data, vars) => {

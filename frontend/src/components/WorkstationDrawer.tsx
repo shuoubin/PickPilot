@@ -12,7 +12,7 @@ import {
   Select,
   Table,
   Upload,
-  message,
+  App,
 } from "antd";
 import { queryKeys } from "../api/queryKeys";
 import { createWorkstation } from "../api/workstationApi";
@@ -77,6 +77,7 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
   open,
   onClose,
 }) => {
+  const { message } = App.useApp();
   const [form] = Form.useForm<NewWorkstationFormValues>();
 
   const sites = useSiteOptions();
