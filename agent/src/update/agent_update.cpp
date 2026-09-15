@@ -332,6 +332,11 @@ std::string ResolveSelfAgentContainerName(const std::string &docker_host,
   bool legacy_found = false;
   for (const auto &container : list_result.containers) {
     const std::string name = NormalizeDockerName(container.name);
+    // 名字回退只认运行中的容器：停掉的旧容器/回滚点不能定义自我身份
+    // （自更新后旧容器仍停在场内，误认会导致 groom 把真身当重复实例停掉）
+    if (!IsRunningLike(container.status)) {
+      continue;
+    }
     if (name == versioned_name) {
       return versioned_name;
     }
@@ -342,9 +347,38 @@ std::string ResolveSelfAgentContainerName(const std::string &docker_host,
   return legacy_found ? prefix : std::string{};
 }
 
+// 自我识别是否经容器 ID 反查验证（SelfContainerId → inspect 名字一致）。
+// 名字回退或识别失败时为 false：groom 的「停止运行中重复实例」兜底在
+// 身份不可信时会误停真正的自己（自更新后新容器按 ID 反查 404 → 名字
+// 回退误认仍在运行的旧容器 → 兜底停掉真身），必须跳过。
+// 识别失败时宁可短暂双活，也不能杀自己
+// NOLINTBEGIN(bugprone-easily-swappable-parameters)
+bool SelfIdVerified(const std::string &docker_host,
+                    const std::string &self_name) {
+  const std::string self_id = SelfContainerId();
+  if (self_id.empty()) {
+    return false;
+  }
+  ContainerConfigResult inspect_result;
+  DockerClient::GetInstance(docker_host)
+      .InspectContainerConfig(self_id, inspect_result);
+  if (inspect_result.code != crow::status::OK) {
+    return false;
+  }
+  const crow::json::rvalue inspect =
+      crow::json::load(inspect_result.config_json);
+  const crow::json::rvalue name = SafeGet(inspect, "Name");
+  return name && NormalizeDockerName(std::string(name.s())) == self_name;
+}
+// NOLINTEND(bugprone-easily-swappable-parameters)
+
 // env/entrypoint/volumes 与 proto 三列表字段一一对应，调用点均具名传参
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
-void CollectAgentContainerConfig(const std::string &docker_host,
+// 采集自身容器启动配置（env/完整启动命令/volumes）供更新弹窗预填。
+// 成功返回 true；自身容器解析失败/inspect 失败返回 false——调用方须
+// 显式报错，不能把「解析失败」伪装成「配置为空」（静默空值会让前端
+// 误以为该服务器没有配置）
+bool CollectAgentContainerConfig(const std::string &docker_host,
                                  const std::string &prefix,
                                  std::vector<std::string> &env,
                                  std::vector<std::string> &entrypoint,
@@ -352,7 +386,9 @@ void CollectAgentContainerConfig(const std::string &docker_host,
   const std::string self_name =
       ResolveSelfAgentContainerName(docker_host, prefix);
   if (self_name.empty()) {
-    return;
+    LOG(WARNING) << "Collect agent container config failed: cannot resolve "
+                    "self container name";
+    return false;
   }
   ContainerConfigResult inspect_result;
   DockerClient::GetInstance(docker_host)
@@ -360,11 +396,11 @@ void CollectAgentContainerConfig(const std::string &docker_host,
   if (inspect_result.code != crow::status::OK) {
     LOG(WARNING) << "Collect agent container config failed: inspect "
                  << self_name << " (code " << inspect_result.code << ")";
-    return;
+    return false;
   }
   const rvalue inspect = crow::json::load(inspect_result.config_json);
   if (!inspect) {
-    return;
+    return false;
   }
   const rvalue cfg = SafeGet(inspect, "Config");
   const rvalue host = SafeGet(inspect, "HostConfig");
@@ -382,6 +418,7 @@ void CollectAgentContainerConfig(const std::string &docker_host,
   if (const auto items = CopyStringList(SafeGet(host, "Binds"))) {
     volumes = *items;
   }
+  return true;
 }
 // NOLINTEND(bugprone-easily-swappable-parameters)
 
@@ -481,6 +518,13 @@ void GroomAgentContainers(const std::string &docker_host,
   // 运行中的重复实例：仅在兜底阶段停掉（正常交接旧 agent 回复后自杀，
   // 不会走到这里）；停下的容器保留作回滚点
   if (stop_running_duplicates) {
+    // 自我识别未按 ID 反查成功（名字回退/识别失败）时跳过：身份不可信
+    // 时此兜底会停掉真正的自己（见 SelfIdVerified 注释）
+    if (!SelfIdVerified(docker_host, self_name)) {
+      LOG(WARNING) << "Groom skipped stopping running duplicates: self "
+                      "container not verified by ID";
+      return;
+    }
     for (const auto &name : running_names) {
       SimpleContainerResult stop_result;
       DockerClient::GetInstance(docker_host).StopContainer(name, stop_result);

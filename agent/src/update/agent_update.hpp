@@ -39,9 +39,10 @@ std::string BuildAgentContainerConfigFromInspect(
 
 // 采集旧容器实际 docker 配置（更新弹窗预填用）：env = Config.Env、
 // entrypoint = Config.Entrypoint + Config.Cmd 合并的完整启动命令、
-// volumes = HostConfig.Binds。解析不到自身容器（裸二进制运行）时
-// 返回空列表。
-void CollectAgentContainerConfig(const std::string &docker_host,
+// volumes = HostConfig.Binds。成功返回 true；解析不到自身容器（裸二进制
+// 运行/自我识别失败）或 inspect 失败返回 false——调用方须显式报错，
+// 不能把「解析失败」伪装成「配置为空」
+bool CollectAgentContainerConfig(const std::string &docker_host,
                                  const std::string &prefix,
                                  std::vector<std::string> &env,
                                  std::vector<std::string> &entrypoint,
