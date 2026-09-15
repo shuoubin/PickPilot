@@ -8,6 +8,7 @@
 #include <mqtt/message.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <future>
@@ -137,7 +138,8 @@ void MqttClient::Stop() {
 
 std::optional<ServerMqttResponse> MqttClient::Request(
     const std::string &site_id, const std::string &target,
-    ServerMqttRequest &request, std::chrono::milliseconds timeout) {
+    ServerMqttRequest &request, std::chrono::milliseconds timeout,
+    const std::shared_ptr<std::atomic<bool>> &cancel_flag) {
   if (!client_ || !client_->is_connected()) {
     LOG(WARNING) << "MQTT client not connected, reject request to target "
                  << target;
@@ -170,10 +172,26 @@ std::optional<ServerMqttResponse> MqttClient::Request(
     return std::nullopt;
   }
 
-  if (future.wait_for(timeout) != std::future_status::ready) {
-    LOG(WARNING) << "MQTT request timeout for topic: " << topic
-                 << ", request_id: " << header->request_id();
-    return std::nullopt;
+  // 切片轮询等待：支持 cancel_flag 在超时前中断（批量任务终止）。
+  // 取消时主动清理 pending 登记；CancelGuard 析构的再取消幂等无副作用
+  constexpr auto kCancelPollInterval = std::chrono::milliseconds(200);
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (true) {
+    const auto status = future.wait_for(kCancelPollInterval);
+    if (status == std::future_status::ready) {
+      break;
+    }
+    if (cancel_flag && *cancel_flag) {
+      LOG(INFO) << "MQTT request cancelled for topic: " << topic
+                << ", request_id: " << header->request_id();
+      pending_.Cancel(header->request_id());
+      return std::nullopt;
+    }
+    if (std::chrono::steady_clock::now() >= deadline) {
+      LOG(WARNING) << "MQTT request timeout for topic: " << topic
+                   << ", request_id: " << header->request_id();
+      return std::nullopt;
+    }
   }
 
   guard.Disable();

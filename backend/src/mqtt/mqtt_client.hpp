@@ -2,7 +2,9 @@
 
 #include <mqtt/async_client.h>
 
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "server_status_mqtt.pb.h"
@@ -34,11 +36,13 @@ class MqttClient {
   void Start();
   void Stop();
 
-  // 发送命令并等待响应；超时/未连接/无响应返回 nullopt
-  std::optional<ServerMqttResponse> Request(const std::string &site_id,
-                                            const std::string &target,
-                                            ServerMqttRequest &request,
-                                            std::chrono::milliseconds timeout);
+  // 发送命令并等待响应；超时/未连接/无响应/被取消返回 nullopt。
+  // cancel_flag 可选（批量任务终止用）：置位后 ≤200ms 内中断等待并
+  // 取消 pending 登记；调用方按 flag 区分「超时」与「已取消」文案
+  std::optional<ServerMqttResponse> Request(
+      const std::string &site_id, const std::string &target,
+      ServerMqttRequest &request, std::chrono::milliseconds timeout,
+      const std::shared_ptr<std::atomic<bool>> &cancel_flag = nullptr);
 
   // 报告转发钩子（WS 推送用）。必须在 Start() 之前设置：
   // 起连后 retained 报告会立即涌来（快照缓存靠它们预热），

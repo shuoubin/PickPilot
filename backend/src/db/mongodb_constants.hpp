@@ -11,6 +11,7 @@ constexpr std::string_view kClServerInfo = "server_info";
 constexpr std::string_view kClWorkstationInfo = "workstation_info";
 constexpr std::string_view kClUpdateVersion = "update_version";
 constexpr std::string_view kClAgentUpdateVersion = "agent_update_version";
+constexpr std::string_view kClBatchJob = "batch_job";
 
 constexpr std::string_view kKeyId = "_id";
 // 多个集合（user/server/workstation）都冗余存储 site_id/site_name，键名统一
