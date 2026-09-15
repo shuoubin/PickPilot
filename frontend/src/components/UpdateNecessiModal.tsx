@@ -10,6 +10,10 @@ import type { ContainerInfo } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
 import { compareDotVersions } from "../utils/compareDotVersions";
 import { extractVersionFromContainerName } from "../utils/necessiContainerName";
+import {
+  encodeVersionOption,
+  parseVersionOption,
+} from "../utils/versionOption";
 
 interface UpdateNecessiModalProps {
   open: boolean;
@@ -18,25 +22,6 @@ interface UpdateNecessiModalProps {
   serverId: string | null;
   container?: ContainerInfo;
 }
-
-const encodeVersionOption = (isLocal: boolean, version: string): string =>
-  `${isLocal ? "l" : "r"}/${version}`;
-
-interface ParsedVersionOption {
-  isLocal: boolean;
-  version: string;
-}
-
-const parseVersionOption = (value: string): ParsedVersionOption | null => {
-  if (
-    value.length < 3 ||
-    (value[0] !== "l" && value[0] !== "r") ||
-    value[1] !== "/"
-  ) {
-    return null;
-  }
-  return { isLocal: value[0] === "l", version: value.slice(2) };
-};
 
 // 「更新 necessi 服务」弹窗：版本列表来自服务器级 /api/server/versions
 // （本地/远程分组）；远程版本先拉取再 deploy（backend 经 MQTT 下发

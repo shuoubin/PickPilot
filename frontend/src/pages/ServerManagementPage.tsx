@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
 import { getServers, updateServerSettings } from "../api/serverApi";
 import { getWorkstations } from "../api/workstationApi";
+import BatchActionToolbar from "../components/BatchActionToolbar";
 import CreateServerDrawer from "../components/CreateServerDrawer";
 import ListErrorAlert from "../components/ListErrorAlert";
 import RuntimeVipCards from "../components/RuntimeVipCards";
@@ -20,6 +21,7 @@ import UpdateAgentModal from "../components/UpdateAgentModal";
 import UsageProgress, { PercentBar } from "../components/UsageProgress";
 import WorkstationTable from "../components/WorkstationTable";
 import { useAuth } from "../context/AuthContext";
+import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
 import { useApiMutation } from "../hooks/useApiMutation";
 import {
   getSnapshot,
@@ -59,6 +61,7 @@ const STATUS_FILTER_OPTIONS = [
 const ServerManagementPage: React.FC = () => {
   const { message } = App.useApp();
   const { canWrite, canControlContainers } = useAuth();
+  const { openPanel, refresh } = useBatchTaskPanel();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [versionsServer, setVersionsServer] = useState<LiveServer | null>(null);
   const [updateAgentServer, setUpdateAgentServer] = useState<LiveServer | null>(
@@ -68,6 +71,23 @@ const ServerManagementPage: React.FC = () => {
   const [settingsForm] = Form.useForm();
   // 主表分页受控：筛选变化时重置回第 1 页
   const [currentPage, setCurrentPage] = useState(1);
+  // 批量选择（两级）：主表服务器勾选 + 展开行内工位勾选。
+  // state 在页面持有 → 折叠/翻页/筛选均不丢选择
+  const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
+  const [selectedWorkstations, setSelectedWorkstations] = useState<
+    Record<string, string[]>
+  >({});
+
+  const clearSelection = () => {
+    setSelectedServerIds([]);
+    setSelectedWorkstations({});
+  };
+
+  // 批量任务提交成功：清空选择后打开任务面板并刷新列表
+  const handleBatchSubmitted = () => {
+    refresh();
+    openPanel();
+  };
 
   // 订阅 MQTT 实时状态：每次上报生成新 snapshot，触发重渲染
   const liveSnapshot = useSyncExternalStore(subscribe, getSnapshot);
@@ -164,6 +184,13 @@ const ServerManagementPage: React.FC = () => {
     }
     return containers;
   };
+
+  // 批量容器操作按工位解析容器名（live 视图；解析不到 = 该工位暂无容器，
+  // 工具栏提交时剔除并在确认文案中提示）
+  const getContainerName = (workstation: WorkstationInfo): string | undefined =>
+    liveSnapshot.workstationContainers
+      .get(workstation.site_id)
+      ?.get(workstation.workstation_id)?.containerName;
 
   const settingsMutation = useApiMutation({
     mutationFn: updateServerSettings,
@@ -358,13 +385,23 @@ const ServerManagementPage: React.FC = () => {
 
   return (
     <>
-      {canWrite ? (
-        <div style={{ marginBottom: 16 }}>
-          <Button type="primary" onClick={() => setDrawerOpen(true)}>
-            添加服务器
-          </Button>
-        </div>
-      ) : null}
+      <BatchActionToolbar
+        selectedServerIds={selectedServerIds}
+        selectedWorkstations={selectedWorkstations}
+        grouped={grouped}
+        getContainerName={getContainerName}
+        canWrite={canWrite}
+        canControlContainers={canControlContainers}
+        onClearSelection={clearSelection}
+        onSubmitted={handleBatchSubmitted}
+        leading={
+          canWrite ? (
+            <Button type="primary" onClick={() => setDrawerOpen(true)}>
+              添加服务器
+            </Button>
+          ) : undefined
+        }
+      />
       <Table<ServerWithWorkstations>
         rowKey={(record) => record.server.id}
         loading={isPending}
@@ -386,6 +423,12 @@ const ServerManagementPage: React.FC = () => {
             setCurrentPage(1);
           }
         }}
+        rowSelection={{
+          selectedRowKeys: selectedServerIds,
+          onChange: (keys) => setSelectedServerIds(keys as string[]),
+          // 翻页/筛选后跨页保留勾选
+          preserveSelectedRowKeys: true,
+        }}
         expandable={{
           expandedRowRender: (record) => (
             <WorkstationTable
@@ -395,6 +438,15 @@ const ServerManagementPage: React.FC = () => {
               size="small"
               canWrite={canWrite}
               canControlContainers={canControlContainers}
+              rowSelection={{
+                selectedRowKeys: selectedWorkstations[record.server.id] ?? [],
+                onChange: (keys) =>
+                  setSelectedWorkstations((prev) => ({
+                    ...prev,
+                    [record.server.id]: keys as string[],
+                  })),
+                preserveSelectedRowKeys: true,
+              }}
             />
           ),
         }}
