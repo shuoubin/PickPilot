@@ -34,14 +34,27 @@ import {
 import type { LiveServer, VipConfig } from "../types/server";
 import type { ContainerInfo } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
+import { compareDotVersions } from "../utils/compareDotVersions";
 import { formatProgressPercent, orDash } from "../utils/format";
 import { groupWorkstationsByServer } from "../utils/groupWorkstationsByServer";
 import type { ServerWithWorkstations } from "../utils/groupWorkstationsByServer";
-import { normalizeVipConfigForForm } from "../utils/serverVip";
+import {
+  getActiveVipConfigs,
+  normalizeVipConfigForForm,
+} from "../utils/serverVip";
 import {
   defaultVipConfigFormValues,
   validateVipConfigs,
 } from "../utils/vipValidation";
+
+// 空值筛选哨兵：场地名称/Agent 版本缺失时归入该选项（与 Excel 的"空白"项一致）
+const BLANK_FILTER_VALUE = "__blank__";
+
+const STATUS_FILTER_OPTIONS = [
+  ServerStatus.ONLINE,
+  ServerStatus.OFFLINE,
+  ServerStatus.SLEEPING,
+].map((value) => ({ text: serverStatusLabel(value), value }));
 
 const ServerManagementPage: React.FC = () => {
   const { message } = App.useApp();
@@ -53,6 +66,8 @@ const ServerManagementPage: React.FC = () => {
   );
   const [settingsServer, setSettingsServer] = useState<LiveServer | null>(null);
   const [settingsForm] = Form.useForm();
+  // 主表分页受控：筛选变化时重置回第 1 页
+  const [currentPage, setCurrentPage] = useState(1);
 
   // 订阅 MQTT 实时状态：每次上报生成新 snapshot，触发重渲染
   const liveSnapshot = useSyncExternalStore(subscribe, getSnapshot);
@@ -78,6 +93,52 @@ const ServerManagementPage: React.FC = () => {
       workstationsQuery.data?.workstations ?? [],
     );
   }, [data, workstationsQuery.data, liveSnapshot]);
+
+  // 各列筛选候选项：从当前行数据去重（与列展示同源），空值另设哨兵项
+  const filterOptions = useMemo(() => {
+    const names = new Set<string>();
+    const ips = new Set<string>();
+    const sites = new Set<string>();
+    const vips = new Set<string>();
+    const versions = new Set<string>();
+    for (const { server } of grouped) {
+      names.add(server.name);
+      if (server.ip) {
+        ips.add(server.ip);
+      }
+      if (server.site_name) {
+        sites.add(server.site_name);
+      }
+      for (const config of getActiveVipConfigs(server)) {
+        if (config.virtual_ip) {
+          vips.add(config.virtual_ip);
+        }
+      }
+      if (server.agentVersion) {
+        versions.add(server.agentVersion);
+      }
+    }
+    return {
+      nameOptions: Array.from(names)
+        .sort((a, b) => a.localeCompare(b))
+        .map((value) => ({ text: value, value })),
+      ipOptions: Array.from(ips)
+        .sort((a, b) => a.localeCompare(b))
+        .map((value) => ({ text: value, value })),
+      siteOptions: Array.from(sites)
+        .sort((a, b) => a.localeCompare(b))
+        .map((value) => ({ text: value, value })),
+      vipOptions: Array.from(vips)
+        .sort((a, b) => a.localeCompare(b))
+        .map((value) => ({ text: value, value })),
+      versionOptions: [
+        ...Array.from(versions)
+          .sort(compareDotVersions)
+          .map((value) => ({ text: value, value })),
+        { text: "（未上报）", value: BLANK_FILTER_VALUE },
+      ],
+    };
+  }, [grouped]);
 
   // 工位容器视图由后端按 VIP 归属解析推送（对齐 develop 的 GetByVip
   // 分层：后端解析、前端纯展示），不再跨服务器聚合按名匹配——旧持有者
@@ -158,6 +219,10 @@ const ServerManagementPage: React.FC = () => {
       {
         title: "名称",
         key: "name",
+        filters: filterOptions.nameOptions,
+        filterSearch: true,
+        filterMode: "tree",
+        onFilter: (value, record) => record.server.name === value,
         render: (_, record) => (
           <>
             {record.server.name}
@@ -169,20 +234,43 @@ const ServerManagementPage: React.FC = () => {
           </>
         ),
       },
-      { title: "IP", dataIndex: ["server", "ip"], key: "ip" },
+      {
+        title: "IP",
+        dataIndex: ["server", "ip"],
+        key: "ip",
+        filters: filterOptions.ipOptions,
+        filterSearch: true,
+        filterMode: "tree",
+        onFilter: (value, record) => record.server.ip === value,
+      },
       {
         title: "场地名称",
         dataIndex: ["server", "site_name"],
         key: "site_name",
+        filters: filterOptions.siteOptions,
+        filterSearch: true,
+        filterMode: "tree",
+        onFilter: (value, record) => record.server.site_name === value,
       },
       {
         title: "VIP",
         key: "vip",
+        filters: filterOptions.vipOptions,
+        filterSearch: true,
+        filterMode: "tree",
+        onFilter: (value, record) =>
+          getActiveVipConfigs(record.server).some(
+            (config) => config.virtual_ip === value,
+          ),
         render: (_, record) => <RuntimeVipCards server={record.server} />,
       },
       {
         title: "状态",
         key: "status",
+        filters: STATUS_FILTER_OPTIONS,
+        filterMode: "tree",
+        onFilter: (value, record) =>
+          (record.server.status ?? ServerStatus.OFFLINE) === value,
         render: (_, record) => {
           const status = record.server.status ?? ServerStatus.OFFLINE;
           return (
@@ -196,6 +284,13 @@ const ServerManagementPage: React.FC = () => {
       {
         title: "Agent版本",
         key: "agent_version",
+        filters: filterOptions.versionOptions,
+        filterSearch: true,
+        filterMode: "tree",
+        onFilter: (value, record) =>
+          value === BLANK_FILTER_VALUE
+            ? !record.server.agentVersion
+            : record.server.agentVersion === value,
         render: (_, record) => orDash(record.server.agentVersion),
       },
       {
@@ -246,7 +341,7 @@ const ServerManagementPage: React.FC = () => {
       });
     }
     return base;
-  }, [canWrite, openSettings]);
+  }, [canWrite, openSettings, filterOptions]);
 
   if (error) {
     return <ListErrorAlert prefix="加载服务器列表失败" error={error} />;
@@ -275,7 +370,22 @@ const ServerManagementPage: React.FC = () => {
         loading={isPending}
         columns={columns}
         dataSource={grouped}
-        pagination={false}
+        locale={{
+          filterSearchPlaceholder: "搜索",
+          filterCheckAll: "全选",
+          filterConfirm: "确定",
+          filterReset: "重置",
+        }}
+        pagination={{
+          current: currentPage,
+          pageSize: 10,
+          onChange: setCurrentPage,
+        }}
+        onChange={(_pagination, _filters, _sorter, extra) => {
+          if (extra.action === "filter") {
+            setCurrentPage(1);
+          }
+        }}
         expandable={{
           expandedRowRender: (record) => (
             <WorkstationTable
@@ -300,6 +410,7 @@ const ServerManagementPage: React.FC = () => {
             showSiteAndVip
             canWrite={canWrite}
             canControlContainers={canControlContainers}
+            pagination={{ pageSize: 10 }}
           />
         </div>
       ) : null}

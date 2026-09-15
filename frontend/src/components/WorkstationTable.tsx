@@ -66,6 +66,8 @@ interface WorkstationTableProps {
   canWrite?: boolean;
   /** 容器启停（启动/停止/重启），登录用户即可，含场地用户 */
   canControlContainers?: boolean;
+  /** 分页配置；默认关闭（展开行内不启用） */
+  pagination?: TableProps<WorkstationInfo>["pagination"];
 }
 
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
@@ -76,6 +78,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   showSiteAndVip = false,
   canWrite = false,
   canControlContainers = false,
+  pagination,
 }) => {
   const columns: TableColumnsType<WorkstationInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
@@ -197,7 +200,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       columns={columns}
       dataSource={workstations}
       size={size}
-      pagination={false}
+      pagination={pagination ?? false}
     />
   );
 };
