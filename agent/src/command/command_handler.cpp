@@ -469,9 +469,16 @@ void CommandHandler::HandleGetAgentConfig(const ServerMqttRequest & /*request*/,
   std::vector<std::string> env;
   std::vector<std::string> entrypoint;
   std::vector<std::string> volumes;
-  CollectAgentContainerConfig(config_.docker_host,
-                              config_.agent_container_prefix, env, entrypoint,
-                              volumes);
+  // 解析失败显式报错：不能把「解析失败」伪装成「配置为空」
+  // （静默空值会让前端误以为该服务器没有配置）
+  if (!CollectAgentContainerConfig(config_.docker_host,
+                                   config_.agent_container_prefix, env,
+                                   entrypoint, volumes)) {
+    result->mutable_http_response()->set_status_code(crow::status::NOT_FOUND);
+    result->mutable_http_response()->set_message(
+        "无法定位自身容器，无法获取启动配置");
+    return;
+  }
   for (auto &item : env) {
     result->add_env(std::move(item));
   }
