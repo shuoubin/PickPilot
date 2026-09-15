@@ -14,4 +14,6 @@ export const queryKeys = {
   agentCurrentConfig: (serverId: string | null) =>
     ["agentCurrentConfig", serverId] as const,
   agentUpdateVersionData: ["agentUpdateVersionData"] as const,
+  batchJobs: ["batchJobs"] as const,
+  batchJob: (jobId: string) => ["batchJob", jobId] as const,
 };

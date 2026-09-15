@@ -10,6 +10,10 @@ import {
 import { useApiMutation } from "../hooks/useApiMutation";
 import type { LiveServer } from "../types/server";
 import { compareDotVersions } from "../utils/compareDotVersions";
+import {
+  encodeVersionOption,
+  parseVersionOption,
+} from "../utils/versionOption";
 
 interface UpdateAgentModalProps {
   server: LiveServer | null;
@@ -29,23 +33,6 @@ function splitLines(text: string | undefined): string[] {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-}
-
-// 版本选项编码来源："l/<版本>" 本地镜像、"r/<版本>" 远程镜像
-const encodeVersionOption = (isLocal: boolean, version: string): string =>
-  `${isLocal ? "l" : "r"}/${version}`;
-
-function parseVersionOption(
-  value: string,
-): { isLocal: boolean; version: string } | null {
-  if (
-    value.length < 3 ||
-    (value[0] !== "l" && value[0] !== "r") ||
-    value[1] !== "/"
-  ) {
-    return null;
-  }
-  return { isLocal: value[0] === "l", version: value.slice(2) };
 }
 
 // 「更新 Agent」弹窗：选择远程版本 + 新容器配置编辑（env/entrypoint/

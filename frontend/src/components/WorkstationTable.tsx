@@ -68,6 +68,9 @@ interface WorkstationTableProps {
   canControlContainers?: boolean;
   /** 分页配置；默认关闭（展开行内不启用） */
   pagination?: TableProps<WorkstationInfo>["pagination"];
+  /** 批量选择（受控 rowSelection，选择状态由页面持有）；
+   *  不传则无复选框（孤儿工位区等调用点零影响） */
+  rowSelection?: TableProps<WorkstationInfo>["rowSelection"];
 }
 
 const WorkstationTable: React.FC<WorkstationTableProps> = ({
@@ -79,6 +82,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   canWrite = false,
   canControlContainers = false,
   pagination,
+  rowSelection,
 }) => {
   const columns: TableColumnsType<WorkstationInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
@@ -201,6 +205,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       dataSource={workstations}
       size={size}
       pagination={pagination ?? false}
+      rowSelection={rowSelection}
     />
   );
 };

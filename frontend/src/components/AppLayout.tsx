@@ -6,12 +6,24 @@ import {
   DesktopOutlined,
   EnvironmentOutlined,
   LogoutOutlined,
+  OrderedListOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Button, Layout, Menu, Space, Tag, theme, Typography } from "antd";
+import {
+  Badge,
+  Button,
+  Layout,
+  Menu,
+  Space,
+  Tag,
+  theme,
+  Typography,
+} from "antd";
 import { queryKeys } from "../api/queryKeys";
 import { getServers } from "../api/serverApi";
+import BatchTaskPanel from "./BatchTaskPanel";
 import { useAuth } from "../context/AuthContext";
+import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
 import { roleLabel } from "../types/user";
 import ServerManagementPage from "../pages/ServerManagementPage";
 import SiteManagementPage from "../pages/SiteManagementPage";
@@ -61,6 +73,11 @@ const MENU_PAGES: MenuPage[] = [
 
 const AppLayout = () => {
   const { user, isAdmin, logout } = useAuth();
+  const {
+    open: panelOpen,
+    setOpen: setPanelOpen,
+    activeCount,
+  } = useBatchTaskPanel();
   const [current, setCurrent] = useState("servers");
   const [collapsed, setCollapsed] = useState(false);
   const {
@@ -122,9 +139,18 @@ const AppLayout = () => {
             background: colorBgContainer,
             display: "flex",
             alignItems: "center",
-            justifyContent: "flex-end",
+            justifyContent: "space-between",
           }}
         >
+          <Badge count={activeCount} size="small" offset={[6, -2]}>
+            <Button
+              type={panelOpen ? "primary" : "default"}
+              icon={<OrderedListOutlined />}
+              onClick={() => setPanelOpen(!panelOpen)}
+            >
+              批量任务
+            </Button>
+          </Badge>
           <Space>
             <Typography.Text>{user?.username}</Typography.Text>
             {user ? <Tag>{roleLabel(user.role)}</Tag> : null}
@@ -154,6 +180,7 @@ const AppLayout = () => {
           2025-2026 Created by Shanghai Yincheng Team
         </Footer>
       </Layout>
+      <BatchTaskPanel />
     </Layout>
   );
 };

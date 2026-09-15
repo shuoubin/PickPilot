@@ -4,6 +4,7 @@ import AppLayout from "./components/AppLayout";
 import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./context/AuthContext";
 import { AuthProvider } from "./context/AuthProvider";
+import { BatchTaskPanelProvider } from "./context/BatchTaskPanelProvider";
 import { ReportWsProvider } from "./mqtt/ReportWsProvider";
 
 const queryClient = new QueryClient();
@@ -27,7 +28,9 @@ function App() {
       <AntApp component={false}>
         <AuthProvider>
           <ReportWsProvider>
-            <AppContent />
+            <BatchTaskPanelProvider>
+              <AppContent />
+            </BatchTaskPanelProvider>
           </ReportWsProvider>
         </AuthProvider>
       </AntApp>
