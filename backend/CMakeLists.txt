@@ -12,6 +12,8 @@ add_executable(RobotManager
     src/db/workstation_dao.cpp
     src/db/update_version_dao.cpp
     src/db/agent_update_dao.cpp
+    src/db/batch_job_dao.cpp
+    src/batch/batch_job_executor.cpp
     src/mqtt/mqtt_client.cpp
     src/auth/auth_helper.cpp
     src/http/registry_client.cpp
@@ -23,6 +25,7 @@ add_executable(RobotManager
     src/api/server_api.cpp
     src/api/workstation_api.cpp
     src/api/container_api.cpp
+    src/api/batch_api.cpp
     src/api/report_ws_api.cpp
 )
 

@@ -30,7 +30,10 @@ Server::Server(const std::string &mongodb_uri, int port,
       workstation_dao_(db_pool_),
       update_version_dao_(db_pool_),
       agent_update_dao_(db_pool_),
+      batch_job_dao_(db_pool_),
       mqtt_client_(mqtt_broker_host, mqtt_broker_port),
+      batch_job_executor_(batch_job_dao_, workstation_dao_, server_dao_,
+                          update_version_dao_, agent_update_dao_, mqtt_client_),
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_,
@@ -38,6 +41,8 @@ Server::Server(const std::string &mongodb_uri, int port,
       workstation_api_(*app_, responder_, workstation_dao_, server_dao_,
                        site_dao_, mqtt_client_, update_version_dao_),
       container_api_(*app_, responder_, workstation_dao_, mqtt_client_),
+      batch_api_(*app_, responder_, batch_job_dao_, workstation_dao_,
+                 server_dao_, batch_job_executor_),
       report_ws_api_(*app_, responder_, workstation_dao_),
       alarm_reporter_(absl::GetFlag(FLAGS_feishu_webhook_url),
                       absl::GetFlag(FLAGS_feishu_secret)),
@@ -63,11 +68,13 @@ void Server::Start() {
         alarm_rule_engine_.OnServerReport(topic, report);
       });
   mqtt_client_.Start();
+  batch_job_executor_.Start();
   user_api_.Register();
   site_api_.Register();
   server_api_.Register();
   workstation_api_.Register();
   container_api_.Register();
+  batch_api_.Register();
   report_ws_api_.Register();
 
   app_->concurrency(kConcurrency).run();
@@ -77,6 +84,9 @@ void Server::Stop() {
   if (!running_.exchange(false)) {
     return;
   }
+  // 顺序敏感：先停执行器认领，再停 MQTT（pending_.Cancel() 唤醒在途
+  // item 线程的等待，使其落库失败后自然退出），最后停 HTTP
+  batch_job_executor_.Stop();
   mqtt_client_.Stop();
   app_->stop();
 }

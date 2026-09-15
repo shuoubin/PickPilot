@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package greenseer;
+
+// 批量任务 HTTP 契约（仅后端使用；前端手写 TS 类型，不参与 pbjs 打包）。
+// 任务类型/状态用字符串：内部工具以可读性优先。
+
+message BatchContainerItemHttp {
+  string workstation_id = 1;
+  string container_id = 2;
+}
+
+message BatchNecessiItemHttp {
+  string workstation_id = 1;
+  // 托管该工位的服务器（拉镜像路由；workstation_info 无 server_id 字段，
+  // 由前端分组表携带）
+  string server_id = 2;
+}
+
+message BatchServerItemHttp {
+  string server_id = 1;
+}
+
+message BatchContainerBatchHttpRequest {
+  repeated BatchContainerItemHttp items = 1;
+}
+
+message BatchNecessiUpdateHttpRequest {
+  string version = 1;  // 必须显式指定版本（x.x.x）
+  bool is_local = 2;  // true = 服务器已有镜像，false = 先按服务器拉取
+  repeated BatchNecessiItemHttp items = 3;
+}
+
+message BatchServerBatchHttpRequest {
+  repeated BatchServerItemHttp items = 1;
+}
+
+// agent 批量更新 item：各服务器的启动配置不同，逐 item 携带
+// （空列表 = 该服务器继承旧配置）
+message BatchAgentUpdateItemHttp {
+  string server_id = 1;
+  repeated string env = 2;
+  repeated string entrypoint = 3;
+  repeated string volumes = 4;
+}
+
+message BatchAgentUpdateHttpRequest {
+  string version = 1;  // 所有服务器同一版本
+  bool use_local_image = 2;
+  repeated BatchAgentUpdateItemHttp items = 3;
+}
+
+message SubmitBatchHttpResponse {
+  string job_id = 1;
+  int32 accepted_count = 2;  // 有效、将执行的 item 数
+  int32 rejected_count = 3;  // 校验失败、落库为 failed 的 item 数
+  string message = 4;
+}
+
+message BatchJobSummaryHttp {
+  string job_id = 1;
+  // container_start|container_stop|container_restart|necessi_update|
+  // server_sleep|server_wake|agent_update
+  string type = 2;
+  // pending|running|success|partial|failed|interrupted
+  string state = 3;
+  string creator_name = 4;
+  int64 created_at = 5;
+  int64 finished_at = 6;
+  int32 total_count = 7;
+  int32 success_count = 8;  // 含 partial
+  int32 failed_count = 9;
+  // 当前用户是否可终止该任务（管理员或创建者且任务活跃）；
+  // 由后端按请求者计算，前端据此控制「终止」按钮显隐
+  bool can_cancel = 10;
+}
+
+message BatchJobCancelHttpResponse {
+  string message = 1;
+}
+
+message BatchItemHttp {
+  int32 index = 1;
+  string target_id = 2;     // server_id 或 workstation_id
+  string target_name = 3;   // 服务器名/工位名（提交时快照）
+  string container_id = 4;  // 容器操作专用
+  // pending|running|success|partial|failed
+  string state = 5;
+  string message = 6;
+  int64 started_at = 7;
+  int64 finished_at = 8;
+}
+
+message BatchJobDetailHttp {
+  BatchJobSummaryHttp summary = 1;
+  repeated BatchItemHttp items = 2;
+}
+
+message ListBatchJobsHttpResponse {
+  repeated BatchJobSummaryHttp jobs = 1;  // 不含 items（列表只带汇总）
+  int64 total_count = 2;
+  string message = 3;  // 错误信息（参数校验失败）
+}
+
+message GetBatchJobHttpResponse {
+  BatchJobDetailHttp job = 1;
+  string message = 2;  // 错误信息（任务不存在/无权访问）
+}
