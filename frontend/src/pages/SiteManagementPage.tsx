@@ -86,7 +86,14 @@ const SiteManagementPage: React.FC = () => {
   const updateMutation = useApiMutation({
     mutationFn: updateSite,
     successMessage: "场地已更新",
-    invalidateKeys: [queryKeys.sites, queryKeys.users],
+    // servers/workstations 的 site_name 为冗余快照，后端已级联同步，
+    // 失效对应缓存让服务器列表/工位列表即时刷新
+    invalidateKeys: [
+      queryKeys.sites,
+      queryKeys.users,
+      queryKeys.servers,
+      queryKeys.workstations,
+    ],
     onSuccess: () => setEditingSite(null),
   });
 

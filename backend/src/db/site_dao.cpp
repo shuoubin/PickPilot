@@ -144,13 +144,19 @@ bool SiteDao::Update(const UpdateSiteHttpRequest &request,
       return false;
     }
 
-    // 场地改名后同步 user_info 冗余的 site_name，保持展示一致
+    // 场地改名后同步各集合冗余的 site_name，保持展示一致
+    // （server_info 服务器列表 / workstation_info 工位列表 /
+    // user_info 用户列表均在创建时快照了场地名）
     if (request.has_site_name()) {
-      auto cl_user_info = db_necessi[kClUserInfo];
-      cl_user_info.update_many(
-          make_document(kvp(kKeySiteId, request.id())),
-          make_document(kvp(
-              "$set", make_document(kvp(kKeySiteName, request.site_name())))));
+      const auto cascade_filter = make_document(kvp(kKeySiteId, request.id()));
+      const auto cascade_update = make_document(
+          kvp("$set", make_document(kvp(kKeySiteName, request.site_name()))));
+      db_necessi[kClServerInfo].update_many(cascade_filter.view(),
+                                            cascade_update.view());
+      db_necessi[kClWorkstationInfo].update_many(cascade_filter.view(),
+                                                 cascade_update.view());
+      db_necessi[kClUserInfo].update_many(cascade_filter.view(),
+                                          cascade_update.view());
     }
     return true;
   } catch (const std::exception &e) {
