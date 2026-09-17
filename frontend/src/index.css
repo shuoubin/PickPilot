@@ -10,6 +10,67 @@ body {
   min-height: 100vh;
 }
 
+/* 服务器页顶部操作栏：滚动时固定于视口，窄屏/多按钮时可内部滚动 */
+.page-action-toolbar-host {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #fff;
+  border-bottom: 1px solid #f0f0f0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+.page-action-toolbar {
+  padding: 10px 20px;
+}
+
+.page-action-toolbar__actions {
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+}
+
+.page-action-toolbar__leading {
+  flex-shrink: 0;
+}
+
+.page-action-toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.page-action-toolbar__label {
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.page-action-toolbar__divider {
+  height: 22px;
+  margin: 0;
+  top: 0;
+}
+
+.page-action-toolbar__selection {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.page-action-toolbar__hint {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.page-action-toolbar-body {
+  padding: 16px 20px 20px;
+}
+
 /* ========================================
    手机端适配 - 仅在屏幕宽度 ≤ 768px 时生效
    使用 !important 覆盖 inline style 的 minWidth

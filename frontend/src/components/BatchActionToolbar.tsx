@@ -1,10 +1,23 @@
 import React, { useMemo, useState } from "react";
-import { App, Button, Popconfirm, Space, Typography } from "antd";
+import {
+  App,
+  Button,
+  Divider,
+  Flex,
+  Popconfirm,
+  Space,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import {
   submitBatchContainer,
   submitBatchServerSleep,
   submitBatchServerWake,
 } from "../api/batchApi";
+import { removeContainer } from "../api/containerApi";
+import { queryKeys } from "../api/queryKeys";
+import { deleteWorkstation } from "../api/workstationApi";
 import { useApiMutation } from "../hooks/useApiMutation";
 import type { SubmitBatchContainerRequest } from "../types/batch";
 import type { WorkstationInfo } from "../types/workstation";
@@ -13,10 +26,36 @@ import BatchUpdateAgentModal from "./BatchUpdateAgentModal";
 import BatchUpdateNecessiModal from "./BatchUpdateNecessiModal";
 import type { BatchNecessiEntry } from "./BatchUpdateNecessiModal";
 
+async function runAllSettled<T>(
+  items: T[],
+  fn: (item: T) => Promise<unknown>,
+): Promise<{ successCount: number; failedCount: number; firstError?: string }> {
+  const results = await Promise.allSettled(items.map(fn));
+  let successCount = 0;
+  let failedCount = 0;
+  let firstError: string | undefined;
+  for (const result of results) {
+    if (result.status === "fulfilled") {
+      successCount += 1;
+      continue;
+    }
+    failedCount += 1;
+    if (!firstError) {
+      firstError =
+        result.reason instanceof Error
+          ? result.reason.message
+          : String(result.reason);
+    }
+  }
+  return { successCount, failedCount, firstError };
+}
+
 interface BatchActionToolbarProps {
   selectedServerIds: string[];
   selectedWorkstations: Record<string, string[]>;
   grouped: ServerWithWorkstations[];
+  orphans?: WorkstationInfo[];
+  selectedOrphanIds?: string[];
   /** 按工位解析容器名（live 视图；解析不到 = 该工位暂无容器） */
   getContainerName: (workstation: WorkstationInfo) => string | undefined;
   canWrite: boolean;
@@ -28,14 +67,47 @@ interface BatchActionToolbarProps {
   leading?: React.ReactNode;
 }
 
-// 批量操作工具栏：勾选行后显示于表格上方。左侧两组操作
-// （服务器操作：休眠/唤醒/更新 Agent；容器操作：启动/停止/重启/更新
-// necessi），右侧选中计数与清空按钮。直接操作用 Popconfirm 确认后提交，
-// 更新类操作走批量弹窗；提交成功清空选择并打开任务面板
+function ToolbarHint({
+  hint,
+  children,
+}: {
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  if (!hint) {
+    return children;
+  }
+  return (
+    <Tooltip title={hint}>
+      <span>{children}</span>
+    </Tooltip>
+  );
+}
+
+function ToolbarGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="page-action-toolbar__group">
+      <Typography.Text type="secondary" className="page-action-toolbar__label">
+        {label}
+      </Typography.Text>
+      {children}
+    </div>
+  );
+}
+
+// 页面顶部统一操作栏：工位/服务器操作分组展示，由外层 sticky 容器固定于视口
 const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
   selectedServerIds,
   selectedWorkstations,
   grouped,
+  orphans = [],
+  selectedOrphanIds = [],
   getContainerName,
   canWrite,
   canControlContainers,
@@ -55,7 +127,6 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
     [grouped, selectedServerIds],
   );
 
-  // 选中工位 + 其托管服务器（批量 necessi 需要 server_id 做拉镜像路由）
   const workstationEntries = useMemo<BatchNecessiEntry[]>(() => {
     const entries: BatchNecessiEntry[] = [];
     for (const row of grouped) {
@@ -69,10 +140,19 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
         }
       }
     }
+    for (const workstation of orphans) {
+      if (selectedOrphanIds.includes(workstation.workstation_id)) {
+        entries.push({ workstation, serverId: "" });
+      }
+    }
     return entries;
-  }, [grouped, selectedWorkstations]);
+  }, [grouped, selectedWorkstations, orphans, selectedOrphanIds]);
 
-  // 容器操作 items：解析不到容器名的工位剔除（确认文案中提示跳过数量）
+  const necessiEntries = useMemo(
+    () => workstationEntries.filter((entry) => entry.serverId !== ""),
+    [workstationEntries],
+  );
+
   const containerItems = useMemo(() => {
     const items: { workstation_id: string; container_id: string }[] = [];
     for (const entry of workstationEntries) {
@@ -130,7 +210,54 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
     containerMutation.mutate({ type, request: { items: containerItems } });
   };
 
-  const containerPending = containerMutation.isPending;
+  const removeContainersMutation = useApiMutation({
+    mutationFn: (items: { workstation_id: string; container_id: string }[]) =>
+      runAllSettled(items, removeContainer).then((result) => {
+        if (result.failedCount > 0 && result.successCount === 0) {
+          throw new Error(result.firstError || "删除容器失败");
+        }
+        return result;
+      }),
+    successMessage: (result) =>
+      result.failedCount > 0
+        ? `删除容器完成：成功 ${result.successCount}，失败 ${result.failedCount}`
+        : "删除容器成功",
+    onSuccess: () => {
+      onClearSelection();
+    },
+  });
+
+  const deleteWorkstationsMutation = useApiMutation({
+    mutationFn: (ids: string[]) =>
+      runAllSettled(ids, (workstation_id) =>
+        deleteWorkstation({ workstation_id }),
+      ).then((result) => {
+        if (result.failedCount > 0 && result.successCount === 0) {
+          throw new Error(result.firstError || "删除工位失败");
+        }
+        return result;
+      }),
+    successMessage: (result) =>
+      result.failedCount > 0
+        ? `删除工位完成：成功 ${result.successCount}，失败 ${result.failedCount}`
+        : "删除工位成功",
+    invalidateKeys: queryKeys.workstations,
+    onSuccess: () => {
+      onClearSelection();
+    },
+  });
+
+  const submitRemoveContainers = () => {
+    if (containerItems.length === 0) {
+      message.warning("所选工位均无容器");
+      return;
+    }
+    removeContainersMutation.mutate(containerItems);
+  };
+
+  const containerPending =
+    containerMutation.isPending || removeContainersMutation.isPending;
+  const deletePending = deleteWorkstationsMutation.isPending;
   const serverPending = sleepMutation.isPending || wakeMutation.isPending;
 
   const containerConfirmDescription = (action: string) =>
@@ -138,120 +265,245 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
       skippedCount > 0 ? `（${skippedCount} 个工位无容器，已跳过）` : ""
     }，请再次确认现场已停线，是否继续？`;
 
+  const noWorkstation = workstationCount === 0;
+  const workstationDisabled =
+    noWorkstation || containerPending || deletePending;
+  const workstationHint = noWorkstation ? "请先勾选工位" : undefined;
+  const updateHint = noWorkstation
+    ? "请先勾选工位"
+    : necessiEntries.length === 0
+      ? "所选工位未关联服务器，无法更新"
+      : undefined;
+
+  const showWorkstationGroup = canControlContainers || canWrite;
+  const showServerGroup = canWrite && serverCount > 0;
+  const hasSelection = serverCount > 0 || workstationCount > 0;
+
   return (
     <>
-      <div
-        style={{
-          marginBottom: 16,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 8,
-        }}
+      <Flex
+        className="page-action-toolbar"
+        align="center"
+        justify="space-between"
+        gap={12}
+        wrap="wrap"
       >
-        <Space size="small" wrap>
-          {leading}
-          {canWrite && serverCount > 0 ? (
+        <Flex
+          className="page-action-toolbar__actions"
+          align="center"
+          wrap="wrap"
+        >
+          {leading ? (
             <>
-              <Typography.Text strong>服务器操作：</Typography.Text>
-              <Popconfirm
-                title="批量休眠确认"
-                description={`即将休眠 ${serverCount} 台服务器，是否继续？`}
-                okText="是"
-                cancelText="否"
-                onConfirm={() =>
-                  sleepMutation.mutate({
-                    items: selectedServerIds.map((id) => ({ server_id: id })),
-                  })
-                }
-              >
-                <Button loading={serverPending}>批量休眠</Button>
-              </Popconfirm>
-              <Popconfirm
-                title="批量唤醒确认"
-                description={`即将唤醒 ${serverCount} 台服务器，是否继续？`}
-                okText="是"
-                cancelText="否"
-                onConfirm={() =>
-                  wakeMutation.mutate({
-                    items: selectedServerIds.map((id) => ({ server_id: id })),
-                  })
-                }
-              >
-                <Button loading={serverPending}>批量唤醒</Button>
-              </Popconfirm>
-              <Button
-                onClick={() => setAgentModalOpen(true)}
-                disabled={serverPending}
-              >
-                批量更新 Agent
+              <div className="page-action-toolbar__leading">{leading}</div>
+              {showWorkstationGroup || showServerGroup ? (
+                <Divider
+                  type="vertical"
+                  className="page-action-toolbar__divider"
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {showWorkstationGroup ? (
+            <ToolbarGroup label="工位">
+              <Space size={4} wrap>
+                {canControlContainers ? (
+                  <Space.Compact>
+                    <ToolbarHint hint={workstationHint}>
+                      <Popconfirm
+                        title="启动确认"
+                        description={containerConfirmDescription("启动")}
+                        okText="是"
+                        cancelText="否"
+                        disabled={noWorkstation}
+                        onConfirm={() => submitContainerBatch("start")}
+                      >
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={containerPending}
+                          disabled={workstationDisabled}
+                        >
+                          启动
+                        </Button>
+                      </Popconfirm>
+                    </ToolbarHint>
+                    <ToolbarHint hint={workstationHint}>
+                      <Popconfirm
+                        title="停止确认"
+                        description={containerConfirmDescription("停止")}
+                        okText="是"
+                        cancelText="否"
+                        disabled={noWorkstation}
+                        onConfirm={() => submitContainerBatch("stop")}
+                      >
+                        <Button
+                          size="small"
+                          loading={containerPending}
+                          disabled={workstationDisabled}
+                        >
+                          停止
+                        </Button>
+                      </Popconfirm>
+                    </ToolbarHint>
+                    <ToolbarHint hint={workstationHint}>
+                      <Popconfirm
+                        title="重启确认"
+                        description={containerConfirmDescription("重启")}
+                        okText="是"
+                        cancelText="否"
+                        disabled={noWorkstation}
+                        onConfirm={() => submitContainerBatch("restart")}
+                      >
+                        <Button
+                          size="small"
+                          loading={containerPending}
+                          disabled={workstationDisabled}
+                        >
+                          重启
+                        </Button>
+                      </Popconfirm>
+                    </ToolbarHint>
+                  </Space.Compact>
+                ) : null}
+                {canWrite ? (
+                  <>
+                    <ToolbarHint hint={updateHint}>
+                      <Button
+                        size="small"
+                        onClick={() => setNecessiModalOpen(true)}
+                        disabled={
+                          workstationDisabled || necessiEntries.length === 0
+                        }
+                      >
+                        更新
+                      </Button>
+                    </ToolbarHint>
+                    <ToolbarHint hint={workstationHint}>
+                      <Popconfirm
+                        title="删除容器确认"
+                        description={containerConfirmDescription("删除")}
+                        okText="是"
+                        cancelText="否"
+                        disabled={noWorkstation}
+                        onConfirm={submitRemoveContainers}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          loading={containerPending || deletePending}
+                          disabled={workstationDisabled}
+                        >
+                          删容器
+                        </Button>
+                      </Popconfirm>
+                    </ToolbarHint>
+                    <ToolbarHint hint={workstationHint}>
+                      <Popconfirm
+                        title="删除工位确认"
+                        description={`即将删除 ${workstationCount} 个工位（工位下仍有容器时会失败），是否继续？`}
+                        okText="是"
+                        cancelText="否"
+                        disabled={noWorkstation}
+                        onConfirm={() =>
+                          deleteWorkstationsMutation.mutate(
+                            workstationEntries.map(
+                              (entry) => entry.workstation.workstation_id,
+                            ),
+                          )
+                        }
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          loading={containerPending || deletePending}
+                          disabled={workstationDisabled}
+                        >
+                          删工位
+                        </Button>
+                      </Popconfirm>
+                    </ToolbarHint>
+                  </>
+                ) : null}
+              </Space>
+            </ToolbarGroup>
+          ) : null}
+
+          {showWorkstationGroup && showServerGroup ? (
+            <Divider type="vertical" className="page-action-toolbar__divider" />
+          ) : null}
+
+          {showServerGroup ? (
+            <ToolbarGroup label="服务器">
+              <Space.Compact>
+                <Popconfirm
+                  title="批量休眠确认"
+                  description={`即将休眠 ${serverCount} 台服务器，是否继续？`}
+                  okText="是"
+                  cancelText="否"
+                  onConfirm={() =>
+                    sleepMutation.mutate({
+                      items: selectedServerIds.map((id) => ({ server_id: id })),
+                    })
+                  }
+                >
+                  <Button size="small" loading={serverPending}>
+                    休眠
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title="批量唤醒确认"
+                  description={`即将唤醒 ${serverCount} 台服务器，是否继续？`}
+                  okText="是"
+                  cancelText="否"
+                  onConfirm={() =>
+                    wakeMutation.mutate({
+                      items: selectedServerIds.map((id) => ({ server_id: id })),
+                    })
+                  }
+                >
+                  <Button size="small" loading={serverPending}>
+                    唤醒
+                  </Button>
+                </Popconfirm>
+                <Button
+                  size="small"
+                  onClick={() => setAgentModalOpen(true)}
+                  disabled={serverPending}
+                >
+                  更新 Agent
+                </Button>
+              </Space.Compact>
+            </ToolbarGroup>
+          ) : null}
+        </Flex>
+
+        <div className="page-action-toolbar__selection">
+          {hasSelection ? (
+            <>
+              <Tag color="processing">
+                已选 {serverCount} 服务器 · {workstationCount} 工位
+              </Tag>
+              <Button type="link" size="small" onClick={onClearSelection}>
+                清空
               </Button>
             </>
-          ) : null}
-          {workstationCount > 0 ? (
-            <>
-              <Typography.Text strong>容器操作：</Typography.Text>
-              {canControlContainers ? (
-                <>
-                  <Popconfirm
-                    title="批量启动确认"
-                    description={containerConfirmDescription("启动")}
-                    okText="是"
-                    cancelText="否"
-                    onConfirm={() => submitContainerBatch("start")}
-                  >
-                    <Button type="primary" loading={containerPending}>
-                      批量启动
-                    </Button>
-                  </Popconfirm>
-                  <Popconfirm
-                    title="批量停止确认"
-                    description={containerConfirmDescription("停止")}
-                    okText="是"
-                    cancelText="否"
-                    onConfirm={() => submitContainerBatch("stop")}
-                  >
-                    <Button loading={containerPending}>批量停止</Button>
-                  </Popconfirm>
-                  <Popconfirm
-                    title="批量重启确认"
-                    description={containerConfirmDescription("重启")}
-                    okText="是"
-                    cancelText="否"
-                    onConfirm={() => submitContainerBatch("restart")}
-                  >
-                    <Button loading={containerPending}>批量重启</Button>
-                  </Popconfirm>
-                </>
-              ) : null}
-              {canWrite ? (
-                <Button
-                  onClick={() => setNecessiModalOpen(true)}
-                  disabled={containerPending}
-                >
-                  批量更新 necessi
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-        </Space>
-        {serverCount > 0 || workstationCount > 0 ? (
-          <Space size="small">
-            <Typography.Text type="secondary">
-              已选 {serverCount} 台服务器 · {workstationCount} 个工位
+          ) : (
+            <Typography.Text
+              type="secondary"
+              className="page-action-toolbar__hint"
+            >
+              勾选工位或服务器后操作
             </Typography.Text>
-            <Button size="small" onClick={onClearSelection}>
-              清空
-            </Button>
-          </Space>
-        ) : null}
-      </div>
+          )}
+        </div>
+      </Flex>
 
       <BatchUpdateNecessiModal
         open={necessiModalOpen}
         onClose={() => setNecessiModalOpen(false)}
-        entries={workstationEntries}
+        entries={necessiEntries}
         onSubmitted={() => {
           onClearSelection();
           onSubmitted();

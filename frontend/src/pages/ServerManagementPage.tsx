@@ -4,7 +4,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { App, Badge, Button, Form, Table, Typography } from "antd";
+import { App, Badge, Button, Card, Form, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
@@ -77,10 +77,12 @@ const ServerManagementPage: React.FC = () => {
   const [selectedWorkstations, setSelectedWorkstations] = useState<
     Record<string, string[]>
   >({});
+  const [selectedOrphanIds, setSelectedOrphanIds] = useState<string[]>([]);
 
   const clearSelection = () => {
     setSelectedServerIds([]);
     setSelectedWorkstations({});
+    setSelectedOrphanIds([]);
   };
 
   // 批量任务提交成功：清空选择后打开任务面板并刷新列表
@@ -385,87 +387,96 @@ const ServerManagementPage: React.FC = () => {
 
   return (
     <>
-      <BatchActionToolbar
-        selectedServerIds={selectedServerIds}
-        selectedWorkstations={selectedWorkstations}
-        grouped={grouped}
-        getContainerName={getContainerName}
-        canWrite={canWrite}
-        canControlContainers={canControlContainers}
-        onClearSelection={clearSelection}
-        onSubmitted={handleBatchSubmitted}
-        leading={
-          canWrite ? (
-            <Button type="primary" onClick={() => setDrawerOpen(true)}>
-              添加服务器
-            </Button>
-          ) : undefined
-        }
-      />
-      <Table<ServerWithWorkstations>
-        rowKey={(record) => record.server.id}
-        loading={isPending}
-        columns={columns}
-        dataSource={grouped}
-        locale={{
-          filterSearchPlaceholder: "搜索",
-          filterCheckAll: "全选",
-          filterConfirm: "确定",
-          filterReset: "重置",
-        }}
-        pagination={{
-          current: currentPage,
-          pageSize: 10,
-          onChange: setCurrentPage,
-        }}
-        onChange={(_pagination, _filters, _sorter, extra) => {
-          if (extra.action === "filter") {
-            setCurrentPage(1);
-          }
-        }}
-        rowSelection={{
-          selectedRowKeys: selectedServerIds,
-          onChange: (keys) => setSelectedServerIds(keys as string[]),
-          // 翻页/筛选后跨页保留勾选
-          preserveSelectedRowKeys: true,
-        }}
-        expandable={{
-          expandedRowRender: (record) => (
-            <WorkstationTable
-              workstations={record.workstations}
-              containers={buildWorkstationContainers(record.workstations)}
-              serverId={record.server.id}
-              size="small"
-              canWrite={canWrite}
-              canControlContainers={canControlContainers}
-              rowSelection={{
-                selectedRowKeys: selectedWorkstations[record.server.id] ?? [],
-                onChange: (keys) =>
-                  setSelectedWorkstations((prev) => ({
-                    ...prev,
-                    [record.server.id]: keys as string[],
-                  })),
-                preserveSelectedRowKeys: true,
-              }}
-            />
-          ),
-        }}
-      />
-
-      {orphans.length > 0 ? (
-        <div style={{ marginTop: 24 }}>
-          <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
-          <WorkstationTable
-            workstations={orphans}
-            containers={buildWorkstationContainers(orphans)}
-            size="small"
-            showSiteAndVip
+      <Card styles={{ body: { padding: 0 } }}>
+        <div className="page-action-toolbar-host">
+          <BatchActionToolbar
+            selectedServerIds={selectedServerIds}
+            selectedWorkstations={selectedWorkstations}
+            grouped={grouped}
+            orphans={orphans}
+            selectedOrphanIds={selectedOrphanIds}
+            getContainerName={getContainerName}
             canWrite={canWrite}
             canControlContainers={canControlContainers}
-            pagination={{ pageSize: 10 }}
+            onClearSelection={clearSelection}
+            onSubmitted={handleBatchSubmitted}
+            leading={
+              canWrite ? (
+                <Button type="primary" onClick={() => setDrawerOpen(true)}>
+                  添加服务器
+                </Button>
+              ) : undefined
+            }
           />
         </div>
-      ) : null}
+        <div className="page-action-toolbar-body">
+          <Table<ServerWithWorkstations>
+            rowKey={(record) => record.server.id}
+            loading={isPending}
+            columns={columns}
+            dataSource={grouped}
+            locale={{
+              filterSearchPlaceholder: "搜索",
+              filterCheckAll: "全选",
+              filterConfirm: "确定",
+              filterReset: "重置",
+            }}
+            pagination={{
+              current: currentPage,
+              pageSize: 10,
+              onChange: setCurrentPage,
+            }}
+            onChange={(_pagination, _filters, _sorter, extra) => {
+              if (extra.action === "filter") {
+                setCurrentPage(1);
+              }
+            }}
+            rowSelection={{
+              selectedRowKeys: selectedServerIds,
+              onChange: (keys) => setSelectedServerIds(keys as string[]),
+              // 翻页/筛选后跨页保留勾选
+              preserveSelectedRowKeys: true,
+            }}
+            expandable={{
+              expandedRowRender: (record) => (
+                <WorkstationTable
+                  workstations={record.workstations}
+                  containers={buildWorkstationContainers(record.workstations)}
+                  size="small"
+                  rowSelection={{
+                    selectedRowKeys:
+                      selectedWorkstations[record.server.id] ?? [],
+                    onChange: (keys) =>
+                      setSelectedWorkstations((prev) => ({
+                        ...prev,
+                        [record.server.id]: keys as string[],
+                      })),
+                    preserveSelectedRowKeys: true,
+                  }}
+                />
+              ),
+            }}
+          />
+
+          {orphans.length > 0 ? (
+            <div style={{ marginTop: 24 }}>
+              <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
+              <WorkstationTable
+                workstations={orphans}
+                containers={buildWorkstationContainers(orphans)}
+                size="small"
+                showSiteAndVip
+                pagination={{ pageSize: 10 }}
+                rowSelection={{
+                  selectedRowKeys: selectedOrphanIds,
+                  onChange: (keys) => setSelectedOrphanIds(keys as string[]),
+                  preserveSelectedRowKeys: true,
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      </Card>
 
       <CreateServerDrawer
         open={drawerOpen}
