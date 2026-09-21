@@ -6,6 +6,7 @@
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
+#include "threading/task_pool.hpp"
 
 namespace greenseer {
 
@@ -16,7 +17,8 @@ namespace greenseer {
 class ContainerApi {
  public:
   ContainerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
-               WorkstationDao &workstation_dao, MqttClient &mqtt_client);
+               WorkstationDao &workstation_dao, MqttClient &mqtt_client,
+               TaskPool &long_op_pool);
 
   void Register();
 
@@ -34,6 +36,7 @@ class ContainerApi {
   ProtoJsonResponder &responder_;
   WorkstationDao &workstation_dao_;
   MqttClient &mqtt_client_;
+  TaskPool &long_op_pool_;
 };
 
 }  // namespace greenseer

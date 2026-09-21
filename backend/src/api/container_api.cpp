@@ -17,6 +17,7 @@
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
 #include "server_mqtt.pb.h"
+#include "threading/task_pool.hpp"
 
 namespace greenseer {
 
@@ -54,11 +55,12 @@ crow::status ValidateWorkstationAndAccess(const AuthContext &auth,
 
 ContainerApi::ContainerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
                            WorkstationDao &workstation_dao,
-                           MqttClient &mqtt_client)
+                           MqttClient &mqtt_client, TaskPool &long_op_pool)
     : app_(app),
       responder_(responder),
       workstation_dao_(workstation_dao),
-      mqtt_client_(mqtt_client) {}
+      mqtt_client_(mqtt_client),
+      long_op_pool_(long_op_pool) {}
 
 crow::status ContainerApi::CreateContainerHandler(
     const AuthContext &auth, const CreateContainerHttpRequest &req,
@@ -190,11 +192,13 @@ crow::status ContainerApi::DefaultContainerHandler(
 }
 
 void ContainerApi::Register() {
+  // 容器命令 handler 含 MQTT 命令等待（60s 超时），经长操作线程池异步
+  // 执行，慢请求不占住 HTTP/WS 工作线程
   CROW_ROUTE((app_), "/api/workstation/container/create")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<CreateContainerHttpRequest,
-                                        CreateContainerHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<CreateContainerHttpRequest,
+                                              CreateContainerHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const CreateContainerHttpRequest &request,
                    CreateContainerHttpResponse &response) {
@@ -204,9 +208,9 @@ void ContainerApi::Register() {
 
   CROW_ROUTE((app_), "/api/workstation/container/start")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<DefaultContainerHttpRequest,
-                                        DefaultContainerHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<DefaultContainerHttpRequest,
+                                              DefaultContainerHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const DefaultContainerHttpRequest &request,
                    DefaultContainerHttpResponse &response) {
@@ -218,9 +222,9 @@ void ContainerApi::Register() {
 
   CROW_ROUTE((app_), "/api/workstation/container/stop")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<DefaultContainerHttpRequest,
-                                        DefaultContainerHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<DefaultContainerHttpRequest,
+                                              DefaultContainerHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const DefaultContainerHttpRequest &request,
                    DefaultContainerHttpResponse &response) {
@@ -232,9 +236,9 @@ void ContainerApi::Register() {
 
   CROW_ROUTE((app_), "/api/workstation/container/restart")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<DefaultContainerHttpRequest,
-                                        DefaultContainerHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<DefaultContainerHttpRequest,
+                                              DefaultContainerHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const DefaultContainerHttpRequest &request,
                    DefaultContainerHttpResponse &response) {
@@ -246,9 +250,9 @@ void ContainerApi::Register() {
 
   CROW_ROUTE((app_), "/api/workstation/container/remove")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<DefaultContainerHttpRequest,
-                                        DefaultContainerHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<DefaultContainerHttpRequest,
+                                              DefaultContainerHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const DefaultContainerHttpRequest &request,
                    DefaultContainerHttpResponse &response) {

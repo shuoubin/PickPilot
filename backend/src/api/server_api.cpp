@@ -28,6 +28,7 @@
 #include "server_http.pb.h"
 #include "server_mqtt.pb.h"
 #include "server_util.pb.h"
+#include "threading/task_pool.hpp"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
 
@@ -86,13 +87,15 @@ bool CanAccessServer(const AuthContext &auth, const ServerInfo &server) {
 
 ServerApi::ServerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
                      ServerDao &server_dao, SiteDao &site_dao,
-                     MqttClient &mqtt_client, AgentUpdateDao &agent_update_dao)
+                     MqttClient &mqtt_client, AgentUpdateDao &agent_update_dao,
+                     TaskPool &long_op_pool)
     : app_(app),
       responder_(responder),
       server_dao_(server_dao),
       site_dao_(site_dao),
       mqtt_client_(mqtt_client),
-      agent_update_dao_(agent_update_dao) {}
+      agent_update_dao_(agent_update_dao),
+      long_op_pool_(long_op_pool) {}
 
 crow::status ServerApi::ListServerHandler(const AuthContext &auth,
                                           ListServersHttpResponse &res) {
@@ -625,11 +628,14 @@ void ServerApi::Register() {
             });
       });
 
+  // 以下路由 handler 含 MQTT 命令等待/registry 查询（60~600s 超时），
+  // 经长操作线程池异步执行：Crow 工作线程只做认证/解析/派发，慢请求
+  // （目标服务器离线）不再占住 HTTP/WS 线程
   CROW_ROUTE((app_), "/api/server/versions")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<ListServerVersionsHttpRequest,
-                                        ListServerVersionsHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<ListServerVersionsHttpRequest,
+                                              ListServerVersionsHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const ListServerVersionsHttpRequest &request,
                    ListServerVersionsHttpResponse &response) {
@@ -639,9 +645,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/versions/pull")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<PullServerVersionHttpRequest,
-                                             PullServerVersionHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<
+            PullServerVersionHttpRequest, PullServerVersionHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const PullServerVersionHttpRequest &request,
                    PullServerVersionHttpResponse &response) {
@@ -651,9 +657,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/settings")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<UpdateServerSettingsHttpRequest,
-                                             UpdateServerSettingsHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<
+            UpdateServerSettingsHttpRequest, UpdateServerSettingsHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const UpdateServerSettingsHttpRequest &request,
                    UpdateServerSettingsHttpResponse &response) {
@@ -663,9 +669,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/sleep")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<ServerSleepHttpRequest,
-                                             ServerSleepHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<ServerSleepHttpRequest,
+                                                   ServerSleepHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const ServerSleepHttpRequest &request,
                    ServerSleepHttpResponse &response) {
@@ -675,9 +681,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/wake")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<ServerWakeHttpRequest,
-                                             ServerWakeHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<ServerWakeHttpRequest,
+                                                   ServerWakeHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const ServerWakeHttpRequest &request,
                    ServerWakeHttpResponse &response) {
@@ -687,9 +693,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/agent/versions")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<ListAgentVersionsHttpRequest,
-                                             ListAgentVersionsHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<
+            ListAgentVersionsHttpRequest, ListAgentVersionsHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const ListAgentVersionsHttpRequest &request,
                    ListAgentVersionsHttpResponse &response) {
@@ -699,9 +705,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/agent/current-config")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<GetAgentConfigHttpRequest,
-                                             GetAgentConfigHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<GetAgentConfigHttpRequest,
+                                                   GetAgentConfigHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const GetAgentConfigHttpRequest &request,
                    GetAgentConfigHttpResponse &response) {
@@ -711,9 +717,9 @@ void ServerApi::Register() {
 
   CROW_ROUTE((app_), "/api/server/agent/update")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedAdminPostHandler<UpdateAgentHttpRequest,
-                                             UpdateAgentHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedAdminPostHandler<UpdateAgentHttpRequest,
+                                                   UpdateAgentHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const UpdateAgentHttpRequest &request,
                    UpdateAgentHttpResponse &response) {

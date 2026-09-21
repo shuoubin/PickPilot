@@ -6,12 +6,15 @@
 #include <curl/curl.h>
 #include <curl/easy.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "bsoncxx/builder/basic/document.hpp"
@@ -131,19 +134,73 @@ bool ListVersionsForRepo(const std::string &repo_path,
   return true;
 }
 
+namespace {
+
+// 版本列表 TTL 缓存：成功缓存 30s；失败也缓存 10s——registry 不可用时
+// 避免每个请求都阻塞两段 curl 超时（2×10s）
+constexpr auto kCacheSuccessTtl = std::chrono::seconds(30);
+constexpr auto kCacheFailureTtl = std::chrono::seconds(10);
+
+struct RegistryVersionCache {
+  std::chrono::steady_clock::time_point fetched_at;
+  bool success{false};
+  std::vector<std::string> versions;
+};
+
+std::mutex g_registry_cache_mutex;
+RegistryVersionCache g_necessi_version_cache;
+RegistryVersionCache g_agent_version_cache;
+
+// 带 TTL 缓存的版本列表：缓存命中直接返回；未命中时先复制结果再入缓存
+// （缓存仅在锁内读写），两个并发请求同时未命中时各自请求一次，可接受
+bool CachedListVersions(RegistryVersionCache &cache,
+                        const std::string &repo_path,
+                        const std::string &username,
+                        const std::string &password,
+                        std::vector<std::string> &versions) {
+  {
+    std::lock_guard const lock(g_registry_cache_mutex);
+    if (cache.fetched_at != std::chrono::steady_clock::time_point{} &&
+        std::chrono::steady_clock::now() - cache.fetched_at <=
+            (cache.success ? kCacheSuccessTtl : kCacheFailureTtl)) {
+      if (!cache.success) {
+        return false;
+      }
+      versions = cache.versions;
+      return true;
+    }
+  }
+
+  std::vector<std::string> fresh;
+  const bool is_success_list_version =
+      ListVersionsForRepo(repo_path, username, password, fresh);
+  versions = fresh;
+  {
+    std::lock_guard const lock(g_registry_cache_mutex);
+    cache.fetched_at = std::chrono::steady_clock::now();
+    cache.success = is_success_list_version;
+    cache.versions = std::move(fresh);
+  }
+  return is_success_list_version;
+}
+
+}  // namespace
+
 // static：实现不依赖任何成员状态（flags 全局配置）
 bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
-  return ListVersionsForRepo(
-      std::string(kNecessiRepoPath), absl::GetFlag(FLAGS_necessi_jihu_username),
+  return CachedListVersions(
+      g_necessi_version_cache, std::string(kNecessiRepoPath),
+      absl::GetFlag(FLAGS_necessi_jihu_username),
       absl::GetFlag(FLAGS_necessi_jihu_password), versions);
 }
 
 // static：实现不依赖任何成员状态（flags 全局配置）
 bool RegistryClient::ListAgentRemoteVersions(
     std::vector<std::string> &versions) {
-  return ListVersionsForRepo(
-      std::string(kAgentRepoPath), absl::GetFlag(FLAGS_greenseer_jihu_username),
-      absl::GetFlag(FLAGS_greenseer_jihu_password), versions);
+  return CachedListVersions(g_agent_version_cache, std::string(kAgentRepoPath),
+                            absl::GetFlag(FLAGS_greenseer_jihu_username),
+                            absl::GetFlag(FLAGS_greenseer_jihu_password),
+                            versions);
 }
 
 namespace {

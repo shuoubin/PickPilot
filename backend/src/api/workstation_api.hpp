@@ -7,6 +7,7 @@
 #include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
+#include "threading/task_pool.hpp"
 #include "workstation_http.pb.h"
 
 namespace greenseer {
@@ -21,7 +22,7 @@ class WorkstationApi {
   WorkstationApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
                  WorkstationDao &workstation_dao, ServerDao &server_dao,
                  SiteDao &site_dao, MqttClient &mqtt_client,
-                 UpdateVersionDao &update_version_dao);
+                 UpdateVersionDao &update_version_dao, TaskPool &long_op_pool);
 
   void Register();
 
@@ -48,6 +49,7 @@ class WorkstationApi {
   SiteDao &site_dao_;
   MqttClient &mqtt_client_;
   UpdateVersionDao &update_version_dao_;
+  TaskPool &long_op_pool_;
 };
 
 }  // namespace greenseer

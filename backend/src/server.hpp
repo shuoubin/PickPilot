@@ -18,6 +18,7 @@
 #include "db/workstation_dao.hpp"
 #include "http/proto_json.hpp"
 #include "mqtt/mqtt_client.hpp"
+#include "threading/task_pool.hpp"
 
 namespace greenseer {
 
@@ -47,6 +48,11 @@ class Server {
   // Stop 后仍有在途 item 线程，析构 join 时 MQTT 已停、pending 已唤醒）
   BatchJobExecutor batch_job_executor_;
   ProtoJsonResponder responder_;
+  // 长操作线程池（MQTT 命令等待/镜像仓库查询）：线程数 = 在途长操作上限
+  // （kMaxLongOpsInFlight），声明在 API 成员之前保证先构造后析构；
+  // Stop() 时在 app 停止前 join（mqtt 已停、pending 已唤醒，在途任务
+  // 快速退出，等待中的 HTTP 线程随即返回）
+  TaskPool long_op_pool_{64, 16};
   UserApi user_api_;
   SiteApi site_api_;
   ServerApi server_api_;

@@ -19,7 +19,10 @@ ABSL_DECLARE_FLAG(std::string, feishu_secret);
 
 namespace greenseer {
 
-constexpr int kConcurrency = 10;
+// HTTP 工作线程数：其中至多 kMaxLongOpsInFlight 个（见 proto_json.hpp）
+// 可能被池化长操作占用（等待 MQTT 响应），其余始终可用于快速接口与
+// WebSocket——大量"目标服务器离线"的慢请求无法占满全部工作线程
+constexpr int kConcurrency = 80;
 
 Server::Server(const std::string &mongodb_uri, int port,
                const std::string &mqtt_broker_host, int mqtt_broker_port)
@@ -37,10 +40,12 @@ Server::Server(const std::string &mongodb_uri, int port,
       user_api_(*app_, responder_, user_dao_),
       site_api_(*app_, responder_, site_dao_),
       server_api_(*app_, responder_, server_dao_, site_dao_, mqtt_client_,
-                  agent_update_dao_),
+                  agent_update_dao_, long_op_pool_),
       workstation_api_(*app_, responder_, workstation_dao_, server_dao_,
-                       site_dao_, mqtt_client_, update_version_dao_),
-      container_api_(*app_, responder_, workstation_dao_, mqtt_client_),
+                       site_dao_, mqtt_client_, update_version_dao_,
+                       long_op_pool_),
+      container_api_(*app_, responder_, workstation_dao_, mqtt_client_,
+                     long_op_pool_),
       batch_api_(*app_, responder_, batch_job_dao_, workstation_dao_,
                  server_dao_, batch_job_executor_),
       report_ws_api_(*app_, responder_, workstation_dao_),
@@ -86,9 +91,12 @@ void Server::Stop() {
     return;
   }
   // 顺序敏感：先停执行器认领，再停 MQTT（pending_.Cancel() 唤醒在途
-  // item 线程的等待，使其落库失败后自然退出），最后停 HTTP
+  // item 线程的等待，使其落库失败后自然退出），随后 join 长操作池
+  // （在途 MQTT 等待已被唤醒，等待中的 HTTP 线程随即拿到结果返回），
+  // 最后停 HTTP
   batch_job_executor_.Stop();
   mqtt_client_.Stop();
+  long_op_pool_.Stop();
   app_->stop();
 }
 

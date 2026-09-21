@@ -10,6 +10,7 @@
 #include "http/proto_json.hpp"
 #include "http/registry_client.hpp"
 #include "mqtt/mqtt_client.hpp"
+#include "threading/task_pool.hpp"
 
 namespace greenseer {
 
@@ -18,7 +19,7 @@ class ServerApi {
  public:
   ServerApi(crow::SimpleApp &app, ProtoJsonResponder &responder,
             ServerDao &server_dao, SiteDao &site_dao, MqttClient &mqtt_client,
-            AgentUpdateDao &agent_update_dao);
+            AgentUpdateDao &agent_update_dao, TaskPool &long_op_pool);
 
   void Register();
 
@@ -73,6 +74,7 @@ class ServerApi {
   SiteDao &site_dao_;
   MqttClient &mqtt_client_;
   AgentUpdateDao &agent_update_dao_;
+  TaskPool &long_op_pool_;
   RegistryClient registry_client_;
   std::function<void(const std::string &)> server_removed_callback_;
 };

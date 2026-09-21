@@ -21,6 +21,7 @@
 #include "necessi_util.hpp"
 #include "server_http.pb.h"
 #include "server_mqtt.pb.h"
+#include "threading/task_pool.hpp"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
 #include "workstation_http.pb.h"
@@ -42,14 +43,16 @@ WorkstationApi::WorkstationApi(crow::SimpleApp &app,
                                WorkstationDao &workstation_dao,
                                ServerDao &server_dao, SiteDao &site_dao,
                                MqttClient &mqtt_client,
-                               UpdateVersionDao &update_version_dao)
+                               UpdateVersionDao &update_version_dao,
+                               TaskPool &long_op_pool)
     : app_(app),
       responder_(responder),
       workstation_dao_(workstation_dao),
       server_dao_(server_dao),
       site_dao_(site_dao),
       mqtt_client_(mqtt_client),
-      update_version_dao_(update_version_dao) {}
+      update_version_dao_(update_version_dao),
+      long_op_pool_(long_op_pool) {}
 
 crow::status WorkstationApi::ListWorkstationHandler(
     const AuthContext &auth, ListWorkstationsHttpResponse &res) {
@@ -323,11 +326,13 @@ void WorkstationApi::Register() {
         });
   });
 
+  // 以下路由 handler 含 MQTT 命令等待（60s 超时），经长操作线程池异步
+  // 执行，慢请求不占住 HTTP/WS 工作线程
   CROW_ROUTE((app_), "/api/workstation")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<CreateWorkstationHttpRequest,
-                                        CreateWorkstationHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<CreateWorkstationHttpRequest,
+                                              CreateWorkstationHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const CreateWorkstationHttpRequest &request,
                    CreateWorkstationHttpResponse &response) {
@@ -337,9 +342,9 @@ void WorkstationApi::Register() {
 
   CROW_ROUTE((app_), "/api/workstation/delete")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<DeleteWorkstationHttpRequest,
-                                        DeleteWorkstationHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<DeleteWorkstationHttpRequest,
+                                              DeleteWorkstationHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const DeleteWorkstationHttpRequest &request,
                    DeleteWorkstationHttpResponse &response) {
@@ -349,9 +354,9 @@ void WorkstationApi::Register() {
 
   CROW_ROUTE((app_), "/api/necessi/deploy")
       .methods("POST"_method)([this](const crow::request &req) {
-        return AuthenticatedPostHandler<UpdateNecessiHttpRequest,
-                                        UpdateNecessiHttpResponse>(
-            responder_, req,
+        return PooledAuthenticatedPostHandler<UpdateNecessiHttpRequest,
+                                              UpdateNecessiHttpResponse>(
+            responder_, long_op_pool_, req,
             [this](const AuthContext &auth,
                    const UpdateNecessiHttpRequest &request,
                    UpdateNecessiHttpResponse &response) {
