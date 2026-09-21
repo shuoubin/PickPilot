@@ -265,17 +265,13 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
       skippedCount > 0 ? `（${skippedCount} 个工位无容器，已跳过）` : ""
     }，请再次确认现场已停线，是否继续？`;
 
-  const noWorkstation = workstationCount === 0;
-  const workstationDisabled =
-    noWorkstation || containerPending || deletePending;
-  const workstationHint = noWorkstation ? "请先勾选工位" : undefined;
-  const updateHint = noWorkstation
-    ? "请先勾选工位"
-    : necessiEntries.length === 0
-      ? "所选工位未关联服务器，无法更新"
-      : undefined;
+  const workstationDisabled = containerPending || deletePending;
+  const updateHint =
+    necessiEntries.length === 0 ? "所选工位未关联服务器，无法更新" : undefined;
 
-  const showWorkstationGroup = canControlContainers || canWrite;
+  // 与服务器组一致：仅勾选了工位时才显示工位操作，空选态由整组隐藏兜底
+  const showWorkstationGroup =
+    (canControlContainers || canWrite) && workstationCount > 0;
   const showServerGroup = canWrite && serverCount > 0;
   const hasSelection = serverCount > 0 || workstationCount > 0;
 
@@ -310,61 +306,52 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
               <Space size={4} wrap>
                 {canControlContainers ? (
                   <Space.Compact>
-                    <ToolbarHint hint={workstationHint}>
-                      <Popconfirm
-                        title="启动确认"
-                        description={containerConfirmDescription("启动")}
-                        okText="是"
-                        cancelText="否"
-                        disabled={noWorkstation}
-                        onConfirm={() => submitContainerBatch("start")}
+                    <Popconfirm
+                      title="启动确认"
+                      description={containerConfirmDescription("启动")}
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={() => submitContainerBatch("start")}
+                    >
+                      <Button
+                        type="primary"
+                        size="small"
+                        loading={containerPending}
+                        disabled={workstationDisabled}
                       >
-                        <Button
-                          type="primary"
-                          size="small"
-                          loading={containerPending}
-                          disabled={workstationDisabled}
-                        >
-                          启动
-                        </Button>
-                      </Popconfirm>
-                    </ToolbarHint>
-                    <ToolbarHint hint={workstationHint}>
-                      <Popconfirm
-                        title="停止确认"
-                        description={containerConfirmDescription("停止")}
-                        okText="是"
-                        cancelText="否"
-                        disabled={noWorkstation}
-                        onConfirm={() => submitContainerBatch("stop")}
+                        启动
+                      </Button>
+                    </Popconfirm>
+                    <Popconfirm
+                      title="停止确认"
+                      description={containerConfirmDescription("停止")}
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={() => submitContainerBatch("stop")}
+                    >
+                      <Button
+                        size="small"
+                        loading={containerPending}
+                        disabled={workstationDisabled}
                       >
-                        <Button
-                          size="small"
-                          loading={containerPending}
-                          disabled={workstationDisabled}
-                        >
-                          停止
-                        </Button>
-                      </Popconfirm>
-                    </ToolbarHint>
-                    <ToolbarHint hint={workstationHint}>
-                      <Popconfirm
-                        title="重启确认"
-                        description={containerConfirmDescription("重启")}
-                        okText="是"
-                        cancelText="否"
-                        disabled={noWorkstation}
-                        onConfirm={() => submitContainerBatch("restart")}
+                        停止
+                      </Button>
+                    </Popconfirm>
+                    <Popconfirm
+                      title="重启确认"
+                      description={containerConfirmDescription("重启")}
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={() => submitContainerBatch("restart")}
+                    >
+                      <Button
+                        size="small"
+                        loading={containerPending}
+                        disabled={workstationDisabled}
                       >
-                        <Button
-                          size="small"
-                          loading={containerPending}
-                          disabled={workstationDisabled}
-                        >
-                          重启
-                        </Button>
-                      </Popconfirm>
-                    </ToolbarHint>
+                        重启
+                      </Button>
+                    </Popconfirm>
                   </Space.Compact>
                 ) : null}
                 {canWrite ? (
@@ -380,50 +367,44 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
                         更新
                       </Button>
                     </ToolbarHint>
-                    <ToolbarHint hint={workstationHint}>
-                      <Popconfirm
-                        title="删除容器确认"
-                        description={containerConfirmDescription("删除")}
-                        okText="是"
-                        cancelText="否"
-                        disabled={noWorkstation}
-                        onConfirm={submitRemoveContainers}
+                    <Popconfirm
+                      title="删除容器确认"
+                      description={containerConfirmDescription("删除")}
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={submitRemoveContainers}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        loading={containerPending || deletePending}
+                        disabled={workstationDisabled}
                       >
-                        <Button
-                          size="small"
-                          danger
-                          loading={containerPending || deletePending}
-                          disabled={workstationDisabled}
-                        >
-                          删容器
-                        </Button>
-                      </Popconfirm>
-                    </ToolbarHint>
-                    <ToolbarHint hint={workstationHint}>
-                      <Popconfirm
-                        title="删除工位确认"
-                        description={`即将删除 ${workstationCount} 个工位（工位下仍有容器时会失败），是否继续？`}
-                        okText="是"
-                        cancelText="否"
-                        disabled={noWorkstation}
-                        onConfirm={() =>
-                          deleteWorkstationsMutation.mutate(
-                            workstationEntries.map(
-                              (entry) => entry.workstation.workstation_id,
-                            ),
-                          )
-                        }
+                        删容器
+                      </Button>
+                    </Popconfirm>
+                    <Popconfirm
+                      title="删除工位确认"
+                      description={`即将删除 ${workstationCount} 个工位（工位下仍有容器时会失败），是否继续？`}
+                      okText="是"
+                      cancelText="否"
+                      onConfirm={() =>
+                        deleteWorkstationsMutation.mutate(
+                          workstationEntries.map(
+                            (entry) => entry.workstation.workstation_id,
+                          ),
+                        )
+                      }
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        loading={containerPending || deletePending}
+                        disabled={workstationDisabled}
                       >
-                        <Button
-                          size="small"
-                          danger
-                          loading={containerPending || deletePending}
-                          disabled={workstationDisabled}
-                        >
-                          删工位
-                        </Button>
-                      </Popconfirm>
-                    </ToolbarHint>
+                        删工位
+                      </Button>
+                    </Popconfirm>
                   </>
                 ) : null}
               </Space>
