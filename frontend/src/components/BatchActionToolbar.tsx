@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import {
   App,
   Button,
@@ -19,6 +19,10 @@ import { removeContainer } from "../api/containerApi";
 import { queryKeys } from "../api/queryKeys";
 import { deleteWorkstation } from "../api/workstationApi";
 import { useApiMutation } from "../hooks/useApiMutation";
+import {
+  getContainerViewsSnapshot,
+  subscribe,
+} from "../mqtt/serverReportStore";
 import type { SubmitBatchContainerRequest } from "../types/batch";
 import type { WorkstationInfo } from "../types/workstation";
 import type { ServerWithWorkstations } from "../utils/groupWorkstationsByServer";
@@ -153,6 +157,13 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
     [workstationEntries],
   );
 
+  // 容器视图快照：视图变化时重算 containerItems（getContainerName 为
+  // 纯读函数），保证提交的容器清单与最新视图一致
+  const containerViews = useSyncExternalStore(
+    subscribe,
+    getContainerViewsSnapshot,
+  );
+
   const containerItems = useMemo(() => {
     const items: { workstation_id: string; container_id: string }[] = [];
     for (const entry of workstationEntries) {
@@ -165,7 +176,10 @@ const BatchActionToolbar: React.FC<BatchActionToolbarProps> = ({
       }
     }
     return items;
-  }, [workstationEntries, getContainerName]);
+    // containerViews 只作重算信号（getContainerName 直接读 store 当前值），
+    // 视图变化时必须重算容器清单
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workstationEntries, getContainerName, containerViews]);
 
   const skippedCount = workstationEntries.length - containerItems.length;
   const serverCount = selectedServerIds.length;

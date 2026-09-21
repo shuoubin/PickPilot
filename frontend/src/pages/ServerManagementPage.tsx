@@ -18,15 +18,21 @@ import ServerActions from "../components/ServerActions";
 import ServerSettingsModal from "../components/ServerSettingsModal";
 import ServerVersionsModal from "../components/ServerVersionsModal";
 import UpdateAgentModal from "../components/UpdateAgentModal";
-import UsageProgress, { PercentBar } from "../components/UsageProgress";
-import WorkstationTable from "../components/WorkstationTable";
+import {
+  CpuUsageCell,
+  DiskUsageCell,
+  MemoryUsageCell,
+} from "../components/ServerLiveCells";
+import WorkstationContainersTable from "../components/WorkstationContainersTable";
 import { useAuth } from "../context/AuthContext";
 import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
 import { useApiMutation } from "../hooks/useApiMutation";
 import {
-  getSnapshot,
+  getContainerView,
+  getSlowStatesSnapshot,
   mergeLiveServer,
   subscribe,
+  useLiveSlowFields,
 } from "../mqtt/serverReportStore";
 import {
   ServerStatus,
@@ -34,10 +40,9 @@ import {
   serverStatusLabel,
 } from "../types/server";
 import type { LiveServer, VipConfig } from "../types/server";
-import type { ContainerInfo } from "../types/container";
 import type { WorkstationInfo } from "../types/workstation";
 import { compareDotVersions } from "../utils/compareDotVersions";
-import { formatProgressPercent, orDash } from "../utils/format";
+import { orDash } from "../utils/format";
 import { groupWorkstationsByServer } from "../utils/groupWorkstationsByServer";
 import type { ServerWithWorkstations } from "../utils/groupWorkstationsByServer";
 import {
@@ -91,8 +96,10 @@ const ServerManagementPage: React.FC = () => {
     openPanel();
   };
 
-  // 订阅 MQTT 实时状态：每次上报生成新 snapshot，触发重渲染
-  const liveSnapshot = useSyncExternalStore(subscribe, getSnapshot);
+  // 订阅慢字段摘要（状态/VIP/Agent版本，仅 serverInfo 帧且值变化时更新）：
+  // 行合并与工位分组依赖它；高频资源帧（cpu 3s、内存/磁盘、容器）不再
+  // 触发本页重渲染，由各资源单元格按服务器单独订阅
+  const slowStates = useSyncExternalStore(subscribe, getSlowStatesSnapshot);
 
   const { data, isPending, error } = useQuery({
     queryKey: queryKeys.servers,
@@ -107,14 +114,15 @@ const ServerManagementPage: React.FC = () => {
   // 行数据 = HTTP 静态信息 + MQTT 实时状态；工位按服务器持有的运行时
   // VIP 分组（需在线且持有配置内的 .10/.11 VIP），未匹配的进入孤儿区
   const { grouped, orphans } = useMemo(() => {
-    const liveServers = (data?.servers ?? []).map((server) =>
-      mergeLiveServer(server, liveSnapshot.states),
-    );
+    const liveServers = (data?.servers ?? []).map((server) => {
+      const slow = slowStates.get(server.id);
+      return slow ? { ...server, ...slow } : server;
+    });
     return groupWorkstationsByServer(
       liveServers,
       workstationsQuery.data?.workstations ?? [],
     );
-  }, [data, workstationsQuery.data, liveSnapshot]);
+  }, [data, workstationsQuery.data, slowStates]);
 
   // 各列筛选候选项：从当前行数据去重（与列展示同源），空值另设哨兵项
   const filterOptions = useMemo(() => {
@@ -162,37 +170,15 @@ const ServerManagementPage: React.FC = () => {
     };
   }, [grouped]);
 
-  // 工位容器视图由后端按 VIP 归属解析推送（对齐 develop 的 GetByVip
-  // 分层：后端解析、前端纯展示），不再跨服务器聚合按名匹配——旧持有者
-  // 的残留列表因此不可达。按 site_id + workstation_id 取视图，有容器
-  // 则生成 ContainerInfo 供表格解析，无视图 → 空列表 → 表格显示 "-"
-  const buildWorkstationContainers = (
-    workstations: WorkstationInfo[],
-  ): ContainerInfo[] => {
-    const containers: ContainerInfo[] = [];
-    for (const ws of workstations) {
-      const view = liveSnapshot.workstationContainers
-        .get(ws.site_id)
-        ?.get(ws.workstation_id);
-      if (view && view.containerName) {
-        containers.push({
-          name: view.containerName,
-          status: view.containerStatus,
-          cpuPercent: view.containerCpuPercent,
-          memoryUsedBytes: view.containerMemoryUsedBytes,
-          memoryLimitBytes: view.containerMemoryLimitBytes,
-        });
-      }
-    }
-    return containers;
-  };
-
   // 批量容器操作按工位解析容器名（live 视图；解析不到 = 该工位暂无容器，
-  // 工具栏提交时剔除并在确认文案中提示）
-  const getContainerName = (workstation: WorkstationInfo): string | undefined =>
-    liveSnapshot.workstationContainers
-      .get(workstation.site_id)
-      ?.get(workstation.workstation_id)?.containerName;
+  // 工具栏提交时剔除并在确认文案中提示）。纯读当前值不订阅：工具栏自己
+  // 订阅视图快照，视图变化时由它重算，本页不因此重渲染
+  const getContainerName = useCallback(
+    (workstation: WorkstationInfo): string | undefined =>
+      getContainerView(workstation.site_id, workstation.workstation_id)
+        ?.containerName,
+    [],
+  );
 
   const settingsMutation = useApiMutation({
     mutationFn: updateServerSettings,
@@ -238,9 +224,11 @@ const ServerManagementPage: React.FC = () => {
     settingsMutation.mutate({ id: settingsServer.id, vip_configs: filtered });
   };
 
-  // 弹窗打开期间 MQTT 上报仍会刷新运行时 VIP 展示
+  // 弹窗打开期间 MQTT 上报仍会刷新运行时 VIP 展示：单独订阅该服务器的
+  // 慢字段（弹窗只关心 status/vips），资源帧不会打断表单编辑
+  const settingsSlow = useLiveSlowFields(settingsServer?.id ?? "");
   const settingsView = settingsServer
-    ? mergeLiveServer(settingsServer, liveSnapshot.states)
+    ? mergeLiveServer(settingsServer, settingsSlow)
     : null;
 
   const columns = useMemo<TableColumnsType<ServerWithWorkstations>>(() => {
@@ -325,34 +313,17 @@ const ServerManagementPage: React.FC = () => {
       {
         title: "CPU使用率",
         key: "cpu",
-        render: (_, record) => {
-          const usage = record.server.cpuUsage;
-          return usage == null ? (
-            "-"
-          ) : (
-            <PercentBar percent={formatProgressPercent(usage)} />
-          );
-        },
+        render: (_, record) => <CpuUsageCell serverId={record.server.id} />,
       },
       {
         title: "内存使用率",
         key: "memory",
-        render: (_, record) => (
-          <UsageProgress
-            used={record.server.memoryUsedBytes}
-            total={record.server.memoryTotalBytes}
-          />
-        ),
+        render: (_, record) => <MemoryUsageCell serverId={record.server.id} />,
       },
       {
         title: "磁盘使用率",
         key: "disk",
-        render: (_, record) => (
-          <UsageProgress
-            used={record.server.diskUsedBytes}
-            total={record.server.diskTotalBytes}
-          />
-        ),
+        render: (_, record) => <DiskUsageCell serverId={record.server.id} />,
       },
     ];
     if (canWrite) {
@@ -439,9 +410,8 @@ const ServerManagementPage: React.FC = () => {
             }}
             expandable={{
               expandedRowRender: (record) => (
-                <WorkstationTable
+                <WorkstationContainersTable
                   workstations={record.workstations}
-                  containers={buildWorkstationContainers(record.workstations)}
                   size="small"
                   rowSelection={{
                     selectedRowKeys:
@@ -461,9 +431,8 @@ const ServerManagementPage: React.FC = () => {
           {orphans.length > 0 ? (
             <div style={{ marginTop: 24 }}>
               <Typography.Title level={5}>未关联服务器的工位</Typography.Title>
-              <WorkstationTable
+              <WorkstationContainersTable
                 workstations={orphans}
-                containers={buildWorkstationContainers(orphans)}
                 size="small"
                 showSiteAndVip
                 pagination={{ pageSize: 10 }}

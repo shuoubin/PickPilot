@@ -39,3 +39,17 @@ export function findContainerForWorkstation(
       workstationName,
   );
 }
+
+/** 按工位名索引容器列表：每个容器名只解析一次，替代逐单元格线性查找 */
+export function indexContainersByWorkstation(
+  containers: ContainerInfo[] | undefined,
+): Map<string, ContainerInfo> {
+  const index = new Map<string, ContainerInfo>();
+  for (const container of containers ?? []) {
+    const parsed = parseNecessiContainerName(container.name);
+    if (parsed) {
+      index.set(parsed.workstationName, container);
+    }
+  }
+  return index;
+}

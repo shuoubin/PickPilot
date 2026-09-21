@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { DownOutlined, PlusOutlined, SettingOutlined } from "@ant-design/icons";
 import { App, Button, Dropdown } from "antd";
 import type { MenuProps } from "antd";
@@ -30,8 +30,9 @@ function getAddWorkstationDisabledReason(
   return undefined;
 }
 
-// 服务器行操作列：操作下拉菜单（添加工位、版本、更新Agent、设置、休眠/唤醒/删除）
-export default function ServerActions({
+// 服务器行操作列：操作下拉菜单（添加工位、版本、更新Agent、设置、休眠/唤醒/删除）。
+// memo：行 server 对象在慢字段变化前引用稳定，避免无谓的行内重渲染
+function ServerActions({
   server,
   onOpenVersions,
   onOpenSettings,
@@ -162,3 +163,5 @@ export default function ServerActions({
     </>
   );
 }
+
+export default memo(ServerActions);

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Badge, Empty, Table } from "antd";
 import type { TableColumnsType, TableProps } from "antd";
 import {
@@ -12,7 +12,7 @@ import type { WorkstationInfo } from "../types/workstation";
 import { formatProgressPercent, orDash } from "../utils/format";
 import {
   extractVersionFromContainerName,
-  findContainerForWorkstation,
+  indexContainersByWorkstation,
 } from "../utils/necessiContainerName";
 import UsageProgress, { PercentBar } from "./UsageProgress";
 
@@ -52,6 +52,12 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   pagination,
   rowSelection,
 }) => {
+  // 容器按工位名建索引：每容器解析一次，列渲染查表 O(1)
+  const containerByWorkstation = useMemo(
+    () => indexContainersByWorkstation(containers),
+    [containers],
+  );
+
   const columns: TableColumnsType<WorkstationInfo> = [
     { title: "名称", dataIndex: "name", key: "name" },
     ...(showSiteAndVip
@@ -69,7 +75,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "镜像版本",
       key: "image_version",
       render: (_, record) => {
-        const container = findContainerForWorkstation(containers, record.name);
+        const container = containerByWorkstation.get(record.name);
         return container
           ? extractVersionFromContainerName(container.name) || "-"
           : "-";
@@ -79,7 +85,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "状态",
       key: "container_status",
       render: (_, record) => {
-        const container = findContainerForWorkstation(containers, record.name);
+        const container = containerByWorkstation.get(record.name);
         if (!hasContainer(container)) {
           return "-";
         }
@@ -98,7 +104,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "CPU使用率",
       key: "container_cpu",
       render: (_, record) => {
-        const container = findContainerForWorkstation(containers, record.name);
+        const container = containerByWorkstation.get(record.name);
         if (!hasContainerUsage(container)) {
           return "-";
         }
@@ -113,7 +119,7 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       title: "内存使用率",
       key: "container_memory",
       render: (_, record) => {
-        const container = findContainerForWorkstation(containers, record.name);
+        const container = containerByWorkstation.get(record.name);
         if (!hasContainerUsage(container)) {
           return "-";
         }
