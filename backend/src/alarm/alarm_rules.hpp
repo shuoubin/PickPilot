@@ -18,6 +18,7 @@ namespace greenseer {
 
 class ServerDao;
 class WorkstationDao;
+class SiteDao;
 
 // 告警规则引擎：评估 MQTT 报告流（paho 回调线程 → OnServerReport），
 // 只记录状态；由墙钟对齐的 tick 线程定时批量建卡并经 AlarmReporter
@@ -40,7 +41,7 @@ class WorkstationDao;
 class AlarmRuleEngine {
  public:
   AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
-                  WorkstationDao &workstation_dao);
+                  WorkstationDao &workstation_dao, SiteDao &site_dao);
   ~AlarmRuleEngine();
 
   AlarmRuleEngine(const AlarmRuleEngine &) = delete;
@@ -134,6 +135,7 @@ class AlarmRuleEngine {
   AlarmReporter &reporter_;
   ServerDao &server_dao_;
   WorkstationDao &workstation_dao_;
+  SiteDao &site_dao_;
 
   // 规则评估状态：OnServerReport 只在 paho 回调线程调用，mutex 兜底
   // （并保护 tick 线程的窗口/恢复缓冲快照消费）
@@ -153,6 +155,10 @@ class AlarmRuleEngine {
   std::map<std::string, std::string> server_site_;
   std::map<std::string, std::vector<std::string>> server_active_vips_;
   std::map<std::string, std::unordered_set<std::string>> hosted_workstations_;
+  // 生产环境过滤：site_id → 是否生产环境。非生产场地全部告警静默
+  // （出卡前按 server_site_ 反查）。RefreshHostedWorkstations 每 tick 刷新，
+  // 缺条目/查询失败按生产环境处理（保守不过滤）。
+  std::map<std::string, bool> site_production_;
   // 小时窗口：整点 tick 消费后清空
   std::map<std::string, MetricWindowRecord> server_memory_window_;
   std::map<std::string, MetricWindowRecord> server_disk_window_;

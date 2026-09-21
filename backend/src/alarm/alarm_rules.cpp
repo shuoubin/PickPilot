@@ -21,6 +21,7 @@
 #include "container_status_mqtt.pb.h"
 #include "crow/json.h"
 #include "db/server_dao.hpp"
+#include "db/site_dao.hpp"
 #include "db/workstation_dao.hpp"
 #include "mqtt/topic_util.hpp"
 #include "necessi_container_name.hpp"
@@ -236,10 +237,12 @@ std::chrono::system_clock::time_point NextFiveMinuteBoundary(
 }  // namespace
 
 AlarmRuleEngine::AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
-                                 WorkstationDao &workstation_dao)
+                                 WorkstationDao &workstation_dao,
+                                 SiteDao &site_dao)
     : reporter_(reporter),
       server_dao_(server_dao),
       workstation_dao_(workstation_dao),
+      site_dao_(site_dao),
       worker_([this] { WorkerLoop(); }),
       tick_thread_([this] { TickLoop(); }) {}
 
@@ -567,8 +570,28 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
     fresh[server_id] =
         std::unordered_set<std::string>(names.begin(), names.end());
   }
+
+  // 生产环境标记：按当前出现过的 site_id 各查一次；查不到/字段缺失按
+  // 生产环境处理（保守不过滤，避免瞬态 DB 故障误吞真实告警）
+  std::map<std::string, bool> fresh_production;
+  {
+    std::set<std::string> site_ids;
+    for (const auto &[server_id, site_and_vips] : snapshot) {
+      if (!site_and_vips.first.empty()) {
+        site_ids.insert(site_and_vips.first);
+      }
+    }
+    for (const auto &site_id : site_ids) {
+      bool is_production = true;
+      if (!site_dao_.GetProduction(site_id, is_production)) {
+        is_production = true;
+      }
+      fresh_production[site_id] = is_production;
+    }
+  }
   std::lock_guard const lock(mutex_);
   hosted_workstations_ = std::move(fresh);
+  site_production_ = std::move(fresh_production);
 }
 
 void AlarmRuleEngine::TickLoop() {
@@ -615,13 +638,25 @@ void AlarmRuleEngine::RunFiveMinuteTick(
   std::deque<RecoveryEvent> server_recoveries;
   std::map<std::string, std::unordered_set<std::string>> hosted;
   std::unordered_set<std::string> offline_servers;
+  std::unordered_set<std::string> silent_servers;
   {
     std::lock_guard const lock(mutex_);
     hosted = hosted_workstations_;
+    // 非生产场地：其名下服务器/容器的全部告警与恢复提示静默（生产环境
+    // 开关切到测试时不清状态，仅在出卡前过滤，切回生产即恢复上报）
+    for (const auto &[server_id, site_id] : server_site_) {
+      const auto prod_it = site_production_.find(site_id);
+      if (prod_it != site_production_.end() && !prod_it->second) {
+        silent_servers.insert(server_id);
+      }
+    }
     // 先收集满足"服务器下线卡"条件的服务器（OFFLINE 且持续 >= 5 分钟）：
     // 其名下容器全部静默——整机离线由服务器下线卡统一表达，agent 已停、
     // 帧停发导致冻结的容器状态不再重复出容器卡
     for (const auto &[server_id, state] : server_status_) {
+      if (silent_servers.count(server_id) != 0) {
+        continue;  // 非生产场地：服务器下线卡静默
+      }
       if (state.status == SERVER_STATE_OFFLINE &&
           now_steady - state.anomaly_start >= kMinAnomalyDuration) {
         server_offline.push_back({server_id, "", state.anomaly_from,
@@ -648,11 +683,12 @@ void AlarmRuleEngine::RunFiveMinuteTick(
     server_recoveries_.clear();
   }
 
-  // 过滤：非托管工位容器（备用 VIP 停止容器）或服务器已下线（整机离线
-  // 由服务器下线卡覆盖），不告警、不发恢复提示
+  // 过滤：非生产场地（silent_servers）、非托管工位容器（备用 VIP 停止容器）
+  // 或服务器已下线（整机离线由服务器下线卡覆盖），不告警、不发恢复提示
   const auto suppressed = [&](const std::string &entity,
                               const std::string &display) {
-    return offline_servers.count(ServerIdOfKey(entity)) != 0 ||
+    return silent_servers.count(ServerIdOfKey(entity)) != 0 ||
+           offline_servers.count(ServerIdOfKey(entity)) != 0 ||
            IsContainerUnhosted(ServerIdOfKey(entity), display, hosted);
   };
   container_offline.erase(
@@ -667,6 +703,12 @@ void AlarmRuleEngine::RunFiveMinuteTick(
                        return suppressed(event.entity, event.display);
                      }),
       container_recoveries.end());
+  server_recoveries.erase(
+      std::remove_if(server_recoveries.begin(), server_recoveries.end(),
+                     [&](const RecoveryEvent &event) {
+                       return silent_servers.count(event.entity) != 0;
+                     }),
+      server_recoveries.end());
 
   // 锁外建卡（ServerName/ServerContextBrief 查库、Enqueue 入发送队列）
   const std::string begin = FormatWallTimeHM(tick - kFiveMinuteTick);
@@ -756,9 +798,17 @@ void AlarmRuleEngine::RunHourlyTick(
   std::map<std::string, MetricWindowRecord> server_disk_window;
   std::map<std::string, std::unordered_set<std::string>> hosted;
   std::unordered_set<std::string> offline_servers;
+  std::unordered_set<std::string> silent_servers;
   {
     std::lock_guard const lock(mutex_);
     hosted = hosted_workstations_;
+    // 非生产场地：其名下服务器/容器的指标告警同样静默
+    for (const auto &[server_id, site_id] : server_site_) {
+      const auto prod_it = site_production_.find(site_id);
+      if (prod_it != site_production_.end() && !prod_it->second) {
+        silent_servers.insert(server_id);
+      }
+    }
     // 已进入服务器下线卡（OFFLINE 且持续 >= 5 分钟）的服务器：其容器
     // 窗口记录同样静默（整机离线由服务器下线卡统一表达）
     const auto now_steady = std::chrono::steady_clock::now();
@@ -784,7 +834,8 @@ void AlarmRuleEngine::RunHourlyTick(
   {
     crow::json::wvalue::list infos;
     for (const auto &[key, record] : container_window) {
-      if (offline_servers.count(ServerIdOfKey(key)) != 0 ||
+      if (silent_servers.count(ServerIdOfKey(key)) != 0 ||
+          offline_servers.count(ServerIdOfKey(key)) != 0 ||
           IsContainerUnhosted(ServerIdOfKey(key), ContainerNameOfKey(key),
                               hosted)) {
         continue;
@@ -821,6 +872,9 @@ void AlarmRuleEngine::RunHourlyTick(
     variables["end_time"] = end;
     crow::json::wvalue::list infos;
     for (const auto &server_id : server_ids) {
+      if (silent_servers.count(server_id) != 0) {
+        continue;  // 非生产场地：服务器指标卡静默
+      }
       const std::string ctx = ServerContextBrief(server_id);
       const auto mem_it = server_mem_window.find(server_id);
       const auto disk_it = server_disk_window.find(server_id);

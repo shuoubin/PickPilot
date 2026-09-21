@@ -11,6 +11,8 @@
 #include "bsoncxx/builder/basic/document-fwd.hpp"
 #include "bsoncxx/document/view_or_value.hpp"
 #include "bsoncxx/oid-fwd.hpp"
+#include "bsoncxx/types-fwd.hpp"
+#include "bsoncxx/types.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
 #include "site_http.pb.h"
@@ -27,6 +29,7 @@ constexpr std::string_view kKeySiteCustomerId = "customer_id";
 constexpr std::string_view kKeySiteCountry = "country";
 constexpr std::string_view kKeySiteRegion = "region";
 constexpr std::string_view kKeySiteUpdatedAt = "updated_at";
+constexpr std::string_view kKeySiteIsProduction = "is_production";
 
 }  // namespace
 
@@ -69,6 +72,11 @@ bool SiteDao::List(ListSiteHttpResponse &response,
       if (iter != doc.end()) {
         site->set_updated_at(iter->get_string().value);
       }
+      iter = doc.find(kKeySiteIsProduction);
+      // 缺省（老数据无该字段）默认生产环境
+      site->set_is_production(iter == doc.end() ||
+                              iter->type() != bsoncxx::type::k_bool ||
+                              iter->get_bool().value);
     }
     return true;
   } catch (const std::exception &e) {
@@ -95,6 +103,10 @@ bool SiteDao::Create(const CreateSiteHttpRequest &request,
     to_insert.append(kvp(kKeySiteCustomerId, request.customer_id()));
     to_insert.append(kvp(kKeySiteCountry, request.country()));
     to_insert.append(kvp(kKeySiteRegion, request.region()));
+    // 缺省（未显式传入）默认生产环境
+    to_insert.append(kvp(kKeySiteIsProduction, request.has_is_production()
+                                                   ? request.is_production()
+                                                   : true));
     to_insert.append(kvp(kKeySiteUpdatedAt, GetCurrentTimeString()));
 
     auto result = cl_site_info.insert_one(to_insert.view());
@@ -130,6 +142,9 @@ bool SiteDao::Update(const UpdateSiteHttpRequest &request,
     }
     if (request.has_region()) {
       update_fields.append(kvp(kKeySiteRegion, request.region()));
+    }
+    if (request.has_is_production()) {
+      update_fields.append(kvp(kKeySiteIsProduction, request.is_production()));
     }
     if (update_fields.view().empty()) {
       return true;
@@ -212,6 +227,27 @@ bool SiteDao::GetName(const std::string &site_id, std::string &site_name) {
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetSiteName failed: " << e.what();
+    return false;
+  }
+}
+
+bool SiteDao::GetProduction(const std::string &site_id, bool &is_production) {
+  try {
+    auto client = pool_.acquire();
+    auto cl_site_info = (*client)[kDbNecessi][kClSiteInfo];
+    const auto doc = cl_site_info.find_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(site_id))));
+    if (!doc) {
+      return false;
+    }
+    auto iter = doc->view().find(kKeySiteIsProduction);
+    // 缺省（老数据无该字段）默认生产环境
+    is_production = iter == doc->view().end() ||
+                    iter->type() != bsoncxx::type::k_bool ||
+                    iter->get_bool().value;
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetSiteProduction failed: " << e.what();
     return false;
   }
 }

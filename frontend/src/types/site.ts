@@ -5,6 +5,8 @@ export interface SiteInfo {
   region: string;
   site_name: string;
   updated_at?: string;
+  // 是否为生产环境：非生产场地的告警会被静默。老数据缺省按 true 处理
+  is_production?: boolean;
 }
 
 export interface GetSiteResponse {
@@ -16,6 +18,8 @@ export interface CreateSiteRequest {
   customer_id: string;
   country: string;
   region: string;
+  // 缺省（未传）后端按 true 处理
+  is_production?: boolean;
 }
 
 export interface CreateSiteResponse {
@@ -29,6 +33,7 @@ export interface UpdateSiteRequest {
   customer_id?: string;
   country?: string;
   region?: string;
+  is_production?: boolean;
 }
 
 export interface UpdateSiteResponse {

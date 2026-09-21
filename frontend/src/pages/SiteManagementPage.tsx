@@ -1,5 +1,15 @@
 import React, { useState } from "react";
-import { Button, Form, Input, Modal, Popconfirm, Space, Table } from "antd";
+import {
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Space,
+  Switch,
+  Table,
+  Tag,
+} from "antd";
 import type { FormInstance, TableColumnsType } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
@@ -15,6 +25,8 @@ interface SiteFormValues {
   customer_id?: string;
   country?: string;
   region?: string;
+  // 开关始终有值（初始 true）；兜底 ?? true 与后端缺省语义一致
+  is_production?: boolean;
 }
 
 const toSiteRequest = (values: SiteFormValues) => ({
@@ -22,6 +34,7 @@ const toSiteRequest = (values: SiteFormValues) => ({
   customer_id: values.customer_id ?? "",
   country: values.country ?? "",
   region: values.region ?? "",
+  is_production: values.is_production ?? true,
 });
 
 // 新建/编辑共用的场地表单弹窗
@@ -56,6 +69,14 @@ const SiteFormModal: React.FC<{
       </Form.Item>
       <Form.Item label="地区" name="region">
         <Input />
+      </Form.Item>
+      <Form.Item
+        label="环境类型（测试环境不上报告警）"
+        name="is_production"
+        valuePropName="checked"
+        initialValue={true}
+      >
+        <Switch checkedChildren="生产" unCheckedChildren="测试" />
       </Form.Item>
     </Form>
   </Modal>
@@ -110,7 +131,11 @@ const SiteManagementPage: React.FC = () => {
   };
 
   const openEdit = (site: SiteInfo) => {
-    editForm.setFieldsValue(site);
+    // is_production 缺省（老数据/旧后端）按 true 显示
+    editForm.setFieldsValue({
+      ...site,
+      is_production: site.is_production ?? true,
+    });
     setEditingSite(site);
   };
 
@@ -119,6 +144,17 @@ const SiteManagementPage: React.FC = () => {
     { title: "客户ID", dataIndex: "customer_id", key: "customer_id" },
     { title: "国家", dataIndex: "country", key: "country" },
     { title: "地区", dataIndex: "region", key: "region" },
+    {
+      title: "环境类型",
+      dataIndex: "is_production",
+      key: "is_production",
+      render: (isProduction: boolean | undefined) =>
+        isProduction === false ? (
+          <Tag>测试</Tag>
+        ) : (
+          <Tag color="green">生产</Tag>
+        ),
+    },
     {
       title: "更新时间",
       dataIndex: "updated_at",
