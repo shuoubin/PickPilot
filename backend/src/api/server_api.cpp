@@ -167,7 +167,8 @@ crow::status ServerApi::ListServerVersionsHandler(
   std::string remote_message;
   bool remote_failed = false;
   std::vector<std::string> remote_versions;
-  if (!RegistryClient::ListRemoteVersions(remote_versions)) {
+  if (!RegistryClient::ListRemoteVersions(resolved.info.type(),
+                                          remote_versions)) {
     remote_failed = true;
     remote_message = "获取远程镜像列表失败";
   }
@@ -181,7 +182,8 @@ crow::status ServerApi::ListServerVersionsHandler(
   std::string local_message;
   bool local_failed = false;
   ServerMqttRequest mqtt_request;
-  mqtt_request.mutable_list_necessi_version();
+  mqtt_request.mutable_list_necessi_version()->set_server_type(
+      resolved.info.type());
   auto reply = mqtt_client_.Request(resolved.info.site_id(), req.id(),
                                     mqtt_request, kListVersionsTimeout);
   if (!reply) {
@@ -242,6 +244,7 @@ crow::status ServerApi::PullServerVersionHandler(
   auto *pull = mqtt_request.mutable_pull_necessi_version();
   pull->set_version(req.version());
   pull->set_auth_json(auth_base64);
+  pull->set_server_type(resolved.info.type());
 
   auto reply = mqtt_client_.Request(resolved.info.site_id(), req.id(),
                                     mqtt_request, kPullVersionTimeout);

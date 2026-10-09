@@ -36,8 +36,10 @@ import {
 } from "../mqtt/serverReportStore";
 import {
   ServerStatus,
+  ServerType,
   serverStatusBadge,
   serverStatusLabel,
+  serverTypeLabel,
 } from "../types/server";
 import type { LiveServer, VipConfig } from "../types/server";
 import type { WorkstationInfo } from "../types/workstation";
@@ -268,6 +270,18 @@ const ServerManagementPage: React.FC = () => {
         filterSearch: true,
         filterMode: "tree",
         onFilter: (value, record) => record.server.site_name === value,
+      },
+      {
+        title: "类型",
+        key: "type",
+        filters: [
+          { text: "分拣", value: ServerType.NORMAL },
+          { text: "码笼", value: ServerType.PALLET },
+        ],
+        filterMode: "tree",
+        onFilter: (value, record) =>
+          (record.server.type ?? ServerType.NORMAL) === value,
+        render: (_, record) => serverTypeLabel(record.server.type),
       },
       {
         title: "VIP",

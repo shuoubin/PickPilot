@@ -2,11 +2,13 @@ syntax = "proto3";
 
 package greenseer;
 
+import 'server_util.proto';
 import 'util.proto';
 
 message UpdateNecessiMqttRequest {
   string workstation_id = 1;
   string version = 2;
+  ServerType server_type = 3;
 }
 
 message UpdateNecessiMqttResponse {

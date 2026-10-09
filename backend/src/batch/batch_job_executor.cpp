@@ -30,7 +30,9 @@
 #include "mqtt/mqtt_client.hpp"
 #include "mqtt/result_code.hpp"
 #include "necessi_util.hpp"
+#include "server_http.pb.h"
 #include "server_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "util.pb.h"
 #include "workstation_mqtt.pb.h"
 
@@ -472,10 +474,12 @@ BatchJobExecutor::ItemOutcome BatchJobExecutor::RunContainerCommand(
 BatchJobExecutor::ItemOutcome BatchJobExecutor::RunNecessiUpdateCommand(
     const BatchItemDoc &item, const BatchJobParams &params,
     const std::shared_ptr<std::atomic<bool>> &cancel_flag) {
+  const auto server_type = GetServerTypeById(item.server_id);
   ServerMqttRequest mqtt_request;
   auto *update = mqtt_request.mutable_update_necessi();
   update->set_workstation_id(item.target_id);
   update->set_version(params.version);
+  update->set_server_type(server_type);
   std::string error;
   auto reply = RequestCommandReply(item, mqtt_request, kContainerTimeout,
                                    cancel_flag, error);
@@ -496,7 +500,7 @@ BatchJobExecutor::ItemOutcome BatchJobExecutor::RunNecessiUpdateCommand(
   const std::string container_name =
       std::string("necessi_") + item.target_name + "_" + params.version;
   const std::string image =
-      std::string(kNecessiJihuPrefix) + ":" + params.version;
+      std::string(NecessiImagePrefix(server_type)) + ":" + params.version;
   if (update_version_dao_.Insert(item.target_id, params.version, container_name,
                                  image, update_result.previous_version())) {
     return {std::string(kBatchItemSuccess),
@@ -607,6 +611,7 @@ bool BatchJobExecutor::PullNecessiImage(
   auto *pull = mqtt_request.mutable_pull_necessi_version();
   pull->set_version(params.version);
   pull->set_auth_json(auth_base64);
+  pull->set_server_type(GetServerTypeById(server_id));
 
   auto reply = mqtt_client_.Request(site_id, server_id, mqtt_request,
                                     kPullTimeout, cancel_flag);
@@ -628,6 +633,18 @@ bool BatchJobExecutor::PullNecessiImage(
     return false;
   }
   return true;
+}
+
+ServerType BatchJobExecutor::GetServerTypeById(const std::string &server_id) {
+  ServerType server_type = SERVER_TYPE_NORMAL;
+  ServerInfo server_info;
+  if (server_dao_.GetById(server_id, server_info)) {
+    server_type = server_info.type();
+  } else {
+    LOG(WARNING) << "GetServerTypeById: server not found, fallback to "
+                 << "SERVER_TYPE_NORMAL: " << server_id;
+  }
+  return server_type;
 }
 
 }  // namespace greenseer

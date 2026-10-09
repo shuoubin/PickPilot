@@ -20,6 +20,7 @@
 #include "bsoncxx/builder/basic/document.hpp"
 #include "bsoncxx/document/value-fwd.hpp"
 #include "bsoncxx/json.hpp"
+#include "server_util.pb.h"
 #include "validation/version_util.hpp"
 
 ABSL_DECLARE_FLAG(std::string, necessi_jihu_username);
@@ -39,6 +40,7 @@ constexpr std::string_view kUrlJihuTagListPrefix =
 constexpr std::string_view kTagListSuffix = "/tags/list";
 // 极狐仓库中的发布镜像路径（换 token 的 scope 与 tag 列表 URL 共用）
 constexpr std::string_view kNecessiRepoPath = "yincheng/necessi/release";
+constexpr std::string_view kNecessiPalletRepoPath = "yincheng/necessi/pallet";
 constexpr std::string_view kAgentRepoPath = "yincheng/greenseer/agent-node";
 constexpr int64_t kHttpTimeoutSeconds = 10;
 
@@ -149,6 +151,7 @@ struct RegistryVersionCache {
 
 std::mutex g_registry_cache_mutex;
 RegistryVersionCache g_necessi_version_cache;
+RegistryVersionCache g_necessi_pallet_version_cache;
 RegistryVersionCache g_agent_version_cache;
 
 // 带 TTL 缓存的版本列表：缓存命中直接返回；未命中时先复制结果再入缓存
@@ -187,9 +190,12 @@ bool CachedListVersions(RegistryVersionCache &cache,
 }  // namespace
 
 // static：实现不依赖任何成员状态（flags 全局配置）
-bool RegistryClient::ListRemoteVersions(std::vector<std::string> &versions) {
+bool RegistryClient::ListRemoteVersions(ServerType type,
+                                        std::vector<std::string> &versions) {
+  const bool is_pallet = (type == SERVER_TYPE_PALLET);
   return CachedListVersions(
-      g_necessi_version_cache, std::string(kNecessiRepoPath),
+      is_pallet ? g_necessi_pallet_version_cache : g_necessi_version_cache,
+      std::string(is_pallet ? kNecessiPalletRepoPath : kNecessiRepoPath),
       absl::GetFlag(FLAGS_necessi_jihu_username),
       absl::GetFlag(FLAGS_necessi_jihu_password), versions);
 }

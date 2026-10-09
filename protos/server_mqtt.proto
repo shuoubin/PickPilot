@@ -28,7 +28,9 @@ Retain: false  (防止 agent 重连后重放上一条命令)
 */
 
 // 1. 获取本地necessi版本
-// message ListNecessiVersionMqttRequest = google.protobuf.Empty
+message ListNecessiVersionMqttRequest {
+  ServerType server_type = 1;
+}
 
 message ListNecessiVersionMqttResponse {
   repeated string version = 1;
@@ -39,6 +41,7 @@ message ListNecessiVersionMqttResponse {
 message PullNecessiVersionMqttRequest {
   string version = 1;
   string auth_json = 3;  // 极狐认证json的base64
+  ServerType server_type = 4;
 }
 // message PullNecessiVersionMqttResponse = DefaultResponse
 
@@ -107,7 +110,7 @@ message UpdateVipConfigMqttRequest {
 message ServerMqttRequest {
   Header header = 1;
   oneof payload {
-    google.protobuf.Empty list_necessi_version = 11;
+    ListNecessiVersionMqttRequest list_necessi_version = 11;
     PullNecessiVersionMqttRequest pull_necessi_version = 12;
 
     UpdateVipConfigMqttRequest update_vip_config = 21;

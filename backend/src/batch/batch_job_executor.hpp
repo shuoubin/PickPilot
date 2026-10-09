@@ -101,6 +101,8 @@ class BatchJobExecutor {
       const std::string &job_id);
   void CleanupCancel(const std::string &job_id);
 
+  ServerType GetServerTypeById(const std::string &server_id);
+
   BatchJobDao &dao_;
   WorkstationDao &workstation_dao_;
   ServerDao &server_dao_;

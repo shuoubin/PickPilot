@@ -33,6 +33,7 @@ constexpr std::string_view kKeyServerName = "name";
 constexpr std::string_view kKeyServerDescription = "description";
 constexpr std::string_view kKeyServerIp = "ip";
 constexpr std::string_view kKeyServerVipConfigs = "vip_configs";
+constexpr std::string_view kKeyServerType = "type";
 
 constexpr std::string_view kKeyVipRole = "role";
 constexpr std::string_view kKeyVipVirtualIp = "virtual_ip";
@@ -127,6 +128,28 @@ bsoncxx::array::value BuildVipConfigsArray(
   return configs_array.extract();
 }
 
+ServerType ReadServerType(const bsoncxx::document::view &doc) {
+  auto iter = doc.find(kKeyServerType);
+  if (iter == doc.end()) {
+    return SERVER_TYPE_NORMAL;
+  }
+  int32_t value = 0;
+  if (iter->type() == bsoncxx::type::k_int32) {
+    value = iter->get_int32().value;
+  } else if (iter->type() == bsoncxx::type::k_int64) {
+    value = static_cast<int32_t>(iter->get_int64().value);
+  } else {
+    return SERVER_TYPE_NORMAL;
+  }
+  if (value != SERVER_TYPE_UNSPECIFIED && value != SERVER_TYPE_NORMAL &&
+      value != SERVER_TYPE_PALLET) {
+    LOG(WARNING) << "server_info.type has unknown value " << value
+                 << ", fallback to SERVER_TYPE_NORMAL";
+  }
+  return (value == SERVER_TYPE_PALLET) ? SERVER_TYPE_PALLET
+                                       : SERVER_TYPE_NORMAL;
+}
+
 void ApplyServerDocument(const bsoncxx::document::view &doc, ServerInfo &info) {
   info.set_id(doc[kKeyId].get_oid().value.to_string());
   info.set_name(doc[kKeyServerName].get_string().value);
@@ -146,6 +169,7 @@ void ApplyServerDocument(const bsoncxx::document::view &doc, ServerInfo &info) {
   if (iter != doc.end()) {
     info.set_site_name(iter->get_string().value);
   }
+  info.set_type(ReadServerType(doc));
   ApplyVipConfigDocument(doc, info);
 }
 
@@ -200,6 +224,11 @@ bool ServerDao::Create(const CreateServerHttpRequest &request,
     to_insert.append(kvp(kKeyServerIp, request.ip()));
     to_insert.append(kvp(kKeySiteId, request.site_id()));
     to_insert.append(kvp(kKeySiteName, site_name));
+    to_insert.append(
+        kvp(kKeyServerType,
+            static_cast<int32_t>(request.type() == SERVER_TYPE_PALLET
+                                     ? SERVER_TYPE_PALLET
+                                     : SERVER_TYPE_NORMAL)));
     if (request.has_description()) {
       to_insert.append(kvp(kKeyServerDescription, request.description()));
     }
@@ -303,6 +332,7 @@ bool ServerDao::FindMasterServerForVipInSite(
     out.set_id(doc_view[kKeyId].get_oid().value.to_string());
     out.set_name(doc_view[kKeyServerName].get_string().value);
     out.set_ip(doc_view[kKeyServerIp].get_string().value);
+    out.set_type(ReadServerType(doc_view));
     ApplyVipConfigDocument(doc_view, out);
     return true;
   } catch (const std::exception &e) {

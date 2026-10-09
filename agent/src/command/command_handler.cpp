@@ -265,11 +265,13 @@ void CommandHandler::Handle(const CommandTask &task) {
 }
 
 void CommandHandler::HandleListNecessiVersion(
-    const ServerMqttRequest & /*request*/, ServerMqttResponse &response) const {
+    const ServerMqttRequest &request, ServerMqttResponse &response) const {
   auto *result = response.mutable_list_necessi_version();
+  const std::string_view prefix =
+      NecessiImagePrefix(request.list_necessi_version().server_type());
   ListImageResult list_result;
   DockerClient::GetInstance(config_.docker_host)
-      .ListImage(std::string(kNecessiJihuPrefix), list_result);
+      .ListImage(std::string(prefix), list_result);
   auto *http_response = result->mutable_http_response();
   if (list_result.code != crow::status::OK) {
     http_response->set_status_code(list_result.code);
@@ -277,8 +279,8 @@ void CommandHandler::HandleListNecessiVersion(
     return;
   }
   for (const auto &tag : list_result.tags) {
-    std::string version = tag.size() > kNecessiJihuPrefix.size() + 1
-                              ? tag.substr(kNecessiJihuPrefix.size() + 1)
+    std::string version = tag.size() > prefix.size() + 1
+                              ? tag.substr(prefix.size() + 1)
                               : std::string{};
     if (IsStringMatchVersionPattern(version)) {
       result->add_version(std::move(version));
@@ -292,8 +294,9 @@ void CommandHandler::HandlePullNecessiVersion(
   const auto &pull_request = request.pull_necessi_version();
   CreateImageResult create_result;
   DockerClient::GetInstance(config_.docker_host)
-      .CreateImage(std::string(kNecessiJihuPrefix), pull_request.version(),
-                   pull_request.auth_json(), create_result);
+      .CreateImage(std::string(NecessiImagePrefix(pull_request.server_type())),
+                   pull_request.version(), pull_request.auth_json(),
+                   create_result);
 
   auto *result = response.mutable_pull_necessi_version();
   result->set_status_code(create_result.code);
@@ -911,7 +914,9 @@ void CommandHandler::HandleUpdateNecessi(const ServerMqttRequest &request,
   // 部署参数模板与旧版 UpdateNecessiHandler 保持一致
   CreateContainerMqttRequest create_request;
   create_request.set_name(container_name);
-  create_request.set_image(std::string(kNecessiJihuPrefix) + ":" + version);
+  create_request.set_image(
+      std::string(NecessiImagePrefix(update_request.server_type())) + ":" +
+      version);
   create_request.set_network(NETWORK_MODE_HOST);
   create_request.set_gpus("all");
   create_request.set_restart(std::string(kNecessiRestartPolicy));

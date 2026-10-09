@@ -21,6 +21,7 @@
 #include "necessi_util.hpp"
 #include "server_http.pb.h"
 #include "server_mqtt.pb.h"
+#include "server_util.pb.h"
 #include "threading/task_pool.hpp"
 #include "validation/ascii_validation.hpp"
 #include "validation/version_util.hpp"
@@ -240,6 +241,15 @@ crow::status WorkstationApi::UpdateNecessiHandler(
   auto *update = mqtt_request.mutable_update_necessi();
   update->set_workstation_id(req.workstation_id());
   update->set_version(version);
+  ServerType server_type = SERVER_TYPE_NORMAL;
+  {
+    ServerInfo hosting_server;
+    if (server_dao_.FindMasterServerForVipInSite(info.site_id, info.vip, "",
+                                                 hosting_server)) {
+      server_type = hosting_server.type();
+    }
+  }
+  update->set_server_type(server_type);
   auto reply = mqtt_client_.Request(info.site_id, req.workstation_id(),
                                     mqtt_request, kWorkstationTimeout);
   if (!reply) {
@@ -265,7 +275,8 @@ crow::status WorkstationApi::UpdateNecessiHandler(
 
   const std::string container_name =
       std::string("necessi_") + info.name + "_" + version;
-  const std::string image = std::string(kNecessiJihuPrefix) + ":" + version;
+  const std::string image =
+      std::string(NecessiImagePrefix(server_type)) + ":" + version;
   if (!update_version_dao_.Insert(req.workstation_id(), version, container_name,
                                   image, result.previous_version())) {
     LOG(ERROR) << "Image updated but failed to save update record: "

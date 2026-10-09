@@ -14,6 +14,7 @@ message ServerInfo {
   string site_id = 14;
   string site_name = 15;
   repeated VipConfig vip_configs = 16;
+  ServerType type = 17;
   optional string description = 200;
 }
 
@@ -26,6 +27,7 @@ message CreateServerHttpRequest {
   string name = 1;
   string ip = 4;
   string site_id = 5;
+  ServerType type = 6;
   optional string description = 200;
 }
 

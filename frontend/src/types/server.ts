@@ -41,6 +41,24 @@ export const VipRole = {
 
 export type VipRole = (typeof VipRole)[keyof typeof VipRole];
 
+export const ServerType = {
+  UNSPECIFIED: 0,
+  NORMAL: 1,
+  PALLET: 2,
+} as const;
+
+export type ServerType = (typeof ServerType)[keyof typeof ServerType];
+
+const TYPE_LABELS: Record<ServerType, string> = {
+  [ServerType.UNSPECIFIED]: "分拣",
+  [ServerType.NORMAL]: "分拣",
+  [ServerType.PALLET]: "码笼",
+};
+
+export function serverTypeLabel(type?: number): string {
+  return TYPE_LABELS[type as ServerType] ?? "分拣";
+}
+
 export interface VipConfig {
   role: VipRole;
   virtual_ip?: string;
@@ -63,6 +81,7 @@ export interface ServerInfo {
   site_name?: string;
   description?: string;
   vip_configs?: VipConfig[];
+  type?: ServerType;
   status?: ServerStatus;
   vips?: string[];
 }
@@ -76,6 +95,7 @@ export interface CreateServerRequest {
   name: string;
   ip: string;
   site_id: string;
+  type?: ServerType;
   description?: string;
 }
 

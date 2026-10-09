@@ -8,6 +8,12 @@ enum VipRole {
   VIP_ROLE_BACKUP = 2;
 }
 
+enum ServerType {
+  SERVER_TYPE_UNSPECIFIED = 0;  // 缺省分拣
+  SERVER_TYPE_NORMAL = 1;       // 分拣
+  SERVER_TYPE_PALLET = 2;       // 码笼
+}
+
 // 服务器运行状态（MQTT 上报与 HTTP/WS 推送共用，原定义于
 // server_status_mqtt.proto，因推送契约拆分为 *_status_http.proto 而上移）
 enum ServerState {

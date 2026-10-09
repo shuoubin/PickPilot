@@ -1,13 +1,15 @@
-import { Button, Drawer, Form, Input } from "antd";
+import { Button, Drawer, Form, Input, Select } from "antd";
 import { createServer } from "../api/serverApi";
 import { queryKeys } from "../api/queryKeys";
 import { useApiMutation } from "../hooks/useApiMutation";
+import { ServerType } from "../types/server";
 import SiteSelect from "./SiteSelect";
 
 interface CreateServerFormValues {
   name: string;
   ip: string;
   site_id: string;
+  type: ServerType;
   description?: string;
 }
 
@@ -76,6 +78,19 @@ export default function CreateServerDrawer({
           rules={[{ required: true, message: "请选择场地" }]}
         >
           <SiteSelect withRegionDetail />
+        </Form.Item>
+        <Form.Item
+          label="类型"
+          name="type"
+          initialValue={ServerType.NORMAL}
+          rules={[{ required: true, message: "请选择服务器类型" }]}
+        >
+          <Select
+            options={[
+              { value: ServerType.NORMAL, label: "分拣" },
+              { value: ServerType.PALLET, label: "码笼" },
+            ]}
+          />
         </Form.Item>
         <Form.Item label="描述" name="description">
           <Input.TextArea rows={2} />
