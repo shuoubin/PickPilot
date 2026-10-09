@@ -47,7 +47,7 @@ inline constexpr std::string_view kServerReportTopicFilter =
     "/greenseer/v1/+/server/+/report/+";
 
 // 从请求主题 /greenseer/v1/<site_id>/server/<target>/request 中解析 target
-// 段（server_id 或 vip）；格式不符返回 nullopt。
+// 段（server_id 或 workstation_id）；格式不符返回 nullopt。
 inline std::optional<std::string> ServerRequestTopicTarget(
     std::string_view topic) {
   constexpr std::string_view kPrefix = "/greenseer/v1/";
