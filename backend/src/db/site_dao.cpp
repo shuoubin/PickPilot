@@ -238,16 +238,33 @@ bool SiteDao::GetProduction(const std::string &site_id, bool &is_production) {
     const auto doc = cl_site_info.find_one(
         make_document(kvp(kKeyId, bsoncxx::oid(site_id))));
     if (!doc) {
+      // 调用方（告警引擎）按"查询失败 = 生产环境"处理，即继续上报。
+      // 此处必须留痕：场地删除重建后 site_id 成孤儿（server_info.site_id
+      // 仍指向旧 id）时，测试场地会一直按生产上报告警而无任何线索
+      LOG(WARNING) << "SiteDao::GetProduction: site not found, site_id="
+                   << site_id << ", treat as production";
       return false;
     }
     auto iter = doc->view().find(kKeySiteIsProduction);
     // 缺省（老数据无该字段）默认生产环境
-    is_production = iter == doc->view().end() ||
-                    iter->type() != bsoncxx::type::k_bool ||
-                    iter->get_bool().value;
+    if (iter == doc->view().end()) {
+      LOG(INFO) << "SiteDao::GetProduction: no is_production field, site_id="
+                << site_id << ", treat as production";
+      is_production = true;
+      return true;
+    }
+    if (iter->type() != bsoncxx::type::k_bool) {
+      LOG(WARNING) << "SiteDao::GetProduction: is_production is not bool, "
+                   << "site_id=" << site_id << ", treat as production";
+      is_production = true;
+      return true;
+    }
+    is_production = iter->get_bool().value;
     return true;
   } catch (const std::exception &e) {
-    LOG(ERROR) << "GetSiteProduction failed: " << e.what();
+    // site_id 非法（bsoncxx::oid 构造抛异常，见头文件约定）/DB 异常
+    LOG(ERROR) << "SiteDao::GetProduction failed, site_id=" << site_id << ": "
+               << e.what();
     return false;
   }
 }

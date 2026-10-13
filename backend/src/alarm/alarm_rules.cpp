@@ -196,6 +196,44 @@ std::string ContainerNameOfKey(const std::string &key) {
   return slash == std::string::npos ? key : key.substr(slash + 1);
 }
 
+// 出卡日志用：模板 id → 可读卡片名（新增模板时同步）
+std::string_view CardName(std::string_view template_id) {
+  if (template_id == kContainerOfflineCardTemplateId) {
+    return "container_offline";
+  }
+  if (template_id == kServerOfflineCardTemplateId) {
+    return "server_offline";
+  }
+  if (template_id == kContainerMetricCardTemplateId) {
+    return "container_metric";
+  }
+  if (template_id == kServerMetricCardTemplateId) {
+    return "server_metric";
+  }
+  if (template_id == kContainerRecoveryNoteTemplateId) {
+    return "container_recovery";
+  }
+  if (template_id == kServerRecoveryNoteTemplateId) {
+    return "server_recovery";
+  }
+  return "unknown";
+}
+
+// 静默/过滤留痕用：非生产场地等被静默的 server_id 列表（排序保证不同
+// tick 的日志可比对）
+std::string JoinServerIds(const std::unordered_set<std::string> &server_ids) {
+  std::vector<std::string> sorted(server_ids.begin(), server_ids.end());
+  std::sort(sorted.begin(), sorted.end());
+  std::string joined;
+  for (const auto &server_id : sorted) {
+    if (!joined.empty()) {
+      joined += ",";
+    }
+    joined += server_id;
+  }
+  return joined;
+}
+
 // 托管过滤判定：server 的托管集合存在且容器工位不在其中 → 需要过滤
 // （备用 VIP 工位未挂本机，其停止容器不算异常）。无托管集合（非 VIP
 // 托管服务器/首 tick 前/查询失败）或容器名解析失败 → 保守不过滤；
@@ -276,6 +314,12 @@ void AlarmRuleEngine::OnServerReport(const std::string &topic,
   }
 
   std::lock_guard const lock(mutex_);
+  // 该服务器的首帧：打一次 agent 实际使用的 site_id（排查场地归属与
+  // 生产过滤时，这是唯一能看到真实上报 topic 的地方）
+  if (server_site_.find(*server_id) == server_site_.end()) {
+    LOG(INFO) << "AlarmRuleEngine: first report from server " << *server_id
+              << " on site " << (site->empty() ? "<empty>" : *site);
+  }
   server_site_[*server_id] = *site;
   switch (report.payload_case()) {
     case ServerReport::kServerInfo:
@@ -549,7 +593,20 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
       fresh.erase(server_id);
       continue;
     }
+    // 主题里的 site_id 与 server_info.site_id 不一致：场地/服务器重建后
+    // agent 仍带旧 site_id 上报，生产过滤会按错误的场地判定（且 site_name
+    // 是创建时的快照，界面上看不出来）
+    if (site_id != server_info.site_id()) {
+      LOG(WARNING) << "AlarmRuleEngine: site_id mismatch for server "
+                   << server_id
+                   << ": topic=" << (site_id.empty() ? "<empty>" : site_id)
+                   << ", server_info=" << server_info.site_id()
+                   << " (alarm filter uses the topic site_id)";
+    }
     if (site_id.empty()) {
+      // 主题站点段为空（agent 未配 --site_id）：不参与生产过滤，告警恒上报
+      LOG(WARNING) << "AlarmRuleEngine: empty site_id in report topic for "
+                   << "server " << server_id << ", production filter skipped";
       fresh.erase(server_id);
       continue;
     }
@@ -584,8 +641,13 @@ void AlarmRuleEngine::RefreshHostedWorkstations() {
     for (const auto &site_id : site_ids) {
       bool is_production = true;
       if (!site_dao_.GetProduction(site_id, is_production)) {
+        // 查不到/异常一律按生产处理（具体原因由 GetProduction 打日志）
         is_production = true;
       }
+      // 每 tick 打印当前判定：现网排查"测试场地还在上报告警"时，
+      // 一眼即可确认过滤器对该场地取到的是什么值
+      LOG(INFO) << "AlarmRuleEngine: production filter: site " << site_id
+                << " is_production=" << (is_production ? "true" : "false");
       fresh_production[site_id] = is_production;
     }
   }
@@ -683,6 +745,13 @@ void AlarmRuleEngine::RunFiveMinuteTick(
     server_recoveries_.clear();
   }
 
+  // 静默留痕：被生产开关过滤掉的服务器名单（空则不打，避免刷日志）
+  if (!silent_servers.empty()) {
+    LOG(INFO) << "AlarmRuleEngine: 5min tick: " << silent_servers.size()
+              << " server(s) silenced by production filter: "
+              << JoinServerIds(silent_servers);
+  }
+
   // 过滤：非生产场地（silent_servers）、非托管工位容器（备用 VIP 停止容器）
   // 或服务器已下线（整机离线由服务器下线卡覆盖），不告警、不发恢复提示
   const auto suppressed = [&](const std::string &entity,
@@ -691,6 +760,9 @@ void AlarmRuleEngine::RunFiveMinuteTick(
            offline_servers.count(ServerIdOfKey(entity)) != 0 ||
            IsContainerUnhosted(ServerIdOfKey(entity), display, hosted);
   };
+  const size_t candidates_before = container_offline.size() +
+                                   container_recoveries.size() +
+                                   server_recoveries.size();
   container_offline.erase(
       std::remove_if(container_offline.begin(), container_offline.end(),
                      [&](const OfflineEntry &entry) {
@@ -709,6 +781,15 @@ void AlarmRuleEngine::RunFiveMinuteTick(
                        return silent_servers.count(event.entity) != 0;
                      }),
       server_recoveries.end());
+  const size_t candidates_after = container_offline.size() +
+                                  container_recoveries.size() +
+                                  server_recoveries.size();
+  if (candidates_after < candidates_before) {
+    LOG(INFO) << "AlarmRuleEngine: 5min tick: dropped "
+              << (candidates_before - candidates_after)
+              << " candidate card entry(ies) (production filter / unhosted "
+              << "container / offline server)";
+  }
 
   // 锁外建卡（ServerName/ServerContextBrief 查库、Enqueue 入发送队列）
   const std::string begin = FormatWallTimeHM(tick - kFiveMinuteTick);
@@ -829,6 +910,9 @@ void AlarmRuleEngine::RunHourlyTick(
   const std::string begin = FormatWallTimeHM(tick - kOneHour);
   const std::string end = FormatWallTimeHM(tick);
 
+  // 静默/过滤留痕：本小时窗口内被丢掉、不出卡的记录数
+  size_t dropped_metrics = 0;
+
   // 容器异常指标卡：每容器一条，最新一次达标记录（过滤非托管工位与
   // 已下线服务器的容器）
   {
@@ -838,6 +922,7 @@ void AlarmRuleEngine::RunHourlyTick(
           offline_servers.count(ServerIdOfKey(key)) != 0 ||
           IsContainerUnhosted(ServerIdOfKey(key), ContainerNameOfKey(key),
                               hosted)) {
+        ++dropped_metrics;
         continue;
       }
       crow::json::wvalue item;
@@ -873,7 +958,8 @@ void AlarmRuleEngine::RunHourlyTick(
     crow::json::wvalue::list infos;
     for (const auto &server_id : server_ids) {
       if (silent_servers.count(server_id) != 0) {
-        continue;  // 非生产场地：服务器指标卡静默
+        ++dropped_metrics;  // 非生产场地：服务器指标卡静默
+        continue;
       }
       const std::string ctx = ServerContextBrief(server_id);
       const auto mem_it = server_mem_window.find(server_id);
@@ -899,8 +985,20 @@ void AlarmRuleEngine::RunHourlyTick(
       item["alarm_info"] = alarm_info;
       infos.push_back(std::move(item));
     }
-    variables["alarm_infos"] = std::move(infos);
-    Enqueue(MakeBatchCard(kServerMetricCardTemplateId, std::move(variables)));
+    // 全部条目被过滤（如非生产场地）时不能出空卡：server_ids 是过滤前的
+    // 集合，此处必须按过滤后的 infos 判定（同容器指标卡）
+    if (!infos.empty()) {
+      variables["alarm_infos"] = std::move(infos);
+      Enqueue(MakeBatchCard(kServerMetricCardTemplateId, std::move(variables)));
+    }
+  }
+
+  // 静默留痕：被生产开关过滤掉的服务器与丢弃的窗口记录数（空则不打）
+  if (!silent_servers.empty() || dropped_metrics > 0) {
+    LOG(INFO) << "AlarmRuleEngine: hourly tick: " << silent_servers.size()
+              << " server(s) silenced by production filter: "
+              << JoinServerIds(silent_servers) << ", dropped "
+              << dropped_metrics << " metric record(s)";
   }
 }
 
@@ -946,8 +1044,14 @@ void AlarmRuleEngine::WorkerLoop() {
       card = std::move(queue_.front());
       queue_.pop_front();
     }
-    if (!reporter_.SendCardTemplate(card)) {
-      LOG(WARNING) << "AlarmRuleEngine: feishu card alarm send failed";
+    // 出卡留痕：哪张卡、发没发出去（现网靠这一行判断是哪个场地的哪类告警）
+    if (reporter_.SendCardTemplate(card)) {
+      LOG(INFO) << "AlarmRuleEngine: card sent: " << CardName(card.template_id)
+                << " (template_id=" << card.template_id << ")";
+    } else {
+      LOG(WARNING) << "AlarmRuleEngine: card send failed: "
+                   << CardName(card.template_id)
+                   << " (template_id=" << card.template_id << ")";
     }
   }
 }

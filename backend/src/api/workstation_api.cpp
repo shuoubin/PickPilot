@@ -247,6 +247,12 @@ crow::status WorkstationApi::UpdateNecessiHandler(
     if (server_dao_.FindMasterServerForVipInSite(info.site_id, info.vip, "",
                                                  hosting_server)) {
       server_type = hosting_server.type();
+    } else {
+      // 回退 NORMAL 会选错镜像仓库前缀（分拣/码笼镜像不同）：查不到该
+      // VIP 的 Master（如 vip_configs 未配或宿主服务器已删）必须留痕
+      LOG(WARNING) << "UpdateNecessi: no master server for vip " << info.vip
+                   << ", site_id=" << info.site_id
+                   << ", fallback server_type=NORMAL";
     }
   }
   update->set_server_type(server_type);
