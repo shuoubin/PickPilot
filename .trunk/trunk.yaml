@@ -7,12 +7,13 @@ cli:
 plugins:
   sources:
     - id: trunk
-      ref: v1.7.2
+      ref: v1.11.0
       uri: https://github.com/trunk-io/plugins
 # Many linters and tools depend on runtimes - configure them here. (https://docs.trunk.io/runtimes)
 runtimes:
   enabled:
-    - go@1.21.0
+    # go 运行时已移除：plugins v1.11.0 起 shfmt 改为下载预编译二进制，不再需要
+    # 从 golang.org 下载 go 工具链（CI 代理无法访问 golang.org）
     - node@22.16.0
     - python@3.10.8
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
@@ -36,7 +37,7 @@ lint:
     - git-diff-check
     - markdownlint@0.45.0 # 文档检查
     - shellcheck@0.11.0 # 脚本检查
-    - shfmt@3.6.0 # 脚本格式化
+    - shfmt@3.13.1 # 脚本格式化
     - trufflehog@3.90.8 # 密钥泄露检查
     - yamllint@1.37.1 # YAML文件检查
   definitions:
