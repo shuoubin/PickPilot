@@ -49,16 +49,6 @@ export const ServerType = {
 
 export type ServerType = (typeof ServerType)[keyof typeof ServerType];
 
-const TYPE_LABELS: Record<ServerType, string> = {
-  [ServerType.UNSPECIFIED]: "分拣",
-  [ServerType.NORMAL]: "分拣",
-  [ServerType.PALLET]: "码笼",
-};
-
-export function serverTypeLabel(type?: number): string {
-  return TYPE_LABELS[type as ServerType] ?? "分拣";
-}
-
 export interface VipConfig {
   role: VipRole;
   virtual_ip?: string;
