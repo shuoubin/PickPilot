@@ -23,11 +23,13 @@ class SiteDao;
 // 告警规则引擎：评估 MQTT 报告流（paho 回调线程 → OnServerReport），
 // 只记录状态；由墙钟对齐的 tick 线程定时批量建卡并经 AlarmReporter
 // 发送飞书卡片模板告警（发送在独立工作线程执行，避免飞书 HTTP 超时
-// 阻塞任何评估/调度线程）。规则（6 张卡片）：
+// 阻塞任何评估/调度线程）。规则（8 张卡片）：
 //   1. 每 5 分钟 tick（分钟数 %5==0）：容器状态非 RUNNING/HEALTHY 且
 //      连续超过 5 分钟 → 容器下线卡；服务器状态 OFFLINE 且连续超过
 //      5 分钟 → 服务器下线卡（SLEEPING 为正常运维状态，不计异常）。
-//      持续异常期间每个 tick 重复上报；无符合条件的实体不发卡。
+//      下线卡只报状态变化：每段异常仅发一次（进入异常后首个满足
+//      持续条件的 tick），"异常 -> 异常"持续期间不重复；恢复由恢复
+//      提示卡表达。无符合条件的实体不发卡。
 //   2. 每 5 分钟 tick：状态从持续超过 5 分钟的异常恢复（容器回到
 //      RUNNING/HEALTHY；服务器回到 ONLINE/SLEEPING）→ 恢复提示卡，
 //      附异常持续时长。恢复按帧检测缓冲，每段异常只记一次。
@@ -36,8 +38,12 @@ class SiteDao;
 //      与磁盘同时超限时合并为同一 alarm_info（换行分行）。
 //      内存阈值 90%、磁盘阈值 85%，连续 5 次上报超限即达标。
 //   4. 服务器满足下线卡条件（OFFLINE 且持续 >= 5 分钟）后，其名下
-//      容器的所有卡片（下线/恢复/指标）全部静默：整机离线由服务器
-//      下线卡统一表达，避免 agent 停机后冻结的容器状态重复刷容器卡。
+//      容器的所有卡片（下线/恢复/指标/下线汇总）全部静默：整机离线
+//      由服务器下线卡统一表达，避免 agent 停机后冻结的容器状态重复
+//      刷容器卡。
+//   5. 每小时整点 tick：下线汇总卡——快照当前 map 中所有 OFFLINE 的
+//      服务器与异常态的容器（无持续时间门槛；逐次状态变化由 1/2 的
+//      状态变化卡表达，这里补"当前谁还在下线"的全量视图）。
 class AlarmRuleEngine {
  public:
   AlarmRuleEngine(AlarmReporter &reporter, ServerDao &server_dao,
@@ -67,12 +73,26 @@ class AlarmRuleEngine {
   // 进入异常时的首个异常状态（异常态内部迁移不更新）。
   // anomaly_start(_wall) 为异常起点：steady 用于时长计算（抗系统时间
   // 调整），system 用于卡片 alarm_time 展示。
+  // anomaly_card_sent：本段异常的下线卡是否已发出（下线卡只报状态
+  // 变化，每段异常仅一次；进入下一段异常时重置）。
   struct StatusState {
     int status = -1;
     int anomaly_from = -1;
     int anomaly_to = -1;
     std::chrono::steady_clock::time_point anomaly_start{};
     std::chrono::system_clock::time_point anomaly_start_wall{};
+    bool anomaly_card_sent = false;
+
+    // 进入异常：记录起点与迁移对（anomaly_from 取当前 status，首报即
+    // 异常时保持 -1，卡片文案显示 UNKNOWN）；新异常段重置下线卡标记
+    void EnterAnomaly(int to, std::chrono::steady_clock::time_point now_steady,
+                      std::chrono::system_clock::time_point now_wall) {
+      anomaly_from = status;
+      anomaly_to = to;
+      anomaly_start = now_steady;
+      anomaly_start_wall = now_wall;
+      anomaly_card_sent = false;
+    }
   };
 
   // 小时窗口内的指标记录：alarm_time 为该实体最近一次达标帧的墙钟
@@ -99,6 +119,19 @@ class AlarmRuleEngine {
     int prev = -1;
     int next = -1;
     std::chrono::system_clock::time_point anomaly_start_wall{};
+  };
+
+  // 整点下线汇总快照条目（锁内快照，锁外建卡用）
+  struct DownSummaryEntry {
+    std::string entity;   // server_id 或 "server_id/容器名"
+    std::string display;  // 容器名（服务器条目为空）
+    std::chrono::system_clock::time_point anomaly_start_wall{};
+  };
+
+  // 下线汇总卡的展示信息（server_name/site_name 分列）
+  struct ServerDisplayInfo {
+    std::string name;
+    std::string site_name;
   };
 
   void HandleServerStatus(const std::string &server_id,
@@ -128,6 +161,20 @@ class AlarmRuleEngine {
   // 服务器展示信息：查询失败回退 server_id（出卡时才查库，tick 线程）
   std::string ServerName(const std::string &server_id);
   std::string ServerContextBrief(const std::string &server_id);
+  // 下线汇总卡展示信息：查询失败回退 server_id/空 site
+  ServerDisplayInfo ServerDisplay(const std::string &server_id);
+
+  // 锁内过滤上下文快照：hosted 托管集合副本 + 非生产场地静默集合 +
+  // 已满足下线卡条件（OFFLINE 且持续 >= 5 分钟）的服务器集合（其容器
+  // 静默）。调用方须持有 mutex_
+  void SnapshotFilters(
+      std::map<std::string, std::unordered_set<std::string>> &hosted,
+      std::unordered_set<std::string> &silent_servers,
+      std::unordered_set<std::string> &offline_servers);
+  // 批量卡片装配+入队：infos 为空则不发空卡（无符合条件的实体不发卡）
+  void EnqueueBatchCard(std::string_view template_id,
+                        const std::string &infos_key, const std::string &begin,
+                        const std::string &end, crow::json::wvalue::list infos);
 
   void Enqueue(FeishuCardTemplate card);
   void WorkerLoop();
