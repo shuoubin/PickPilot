@@ -17,6 +17,7 @@
 #include "bsoncxx/oid-fwd.hpp"
 #include "bsoncxx/oid.hpp"
 #include "bsoncxx/types.hpp"
+#include "db/site_dao.hpp"
 #include "device_http.pb.h"
 #include "mongocxx/options/index.hpp"
 #include "mongocxx/pool-fwd.hpp"
@@ -90,7 +91,8 @@ bool VerifyEkPub(const std::string &ek_pub, const std::string &ek_pub_sha,
 
 }  // namespace
 
-DeviceDao::DeviceDao(mongocxx::pool &pool) : pool_(pool) {
+DeviceDao::DeviceDao(mongocxx::pool &pool, SiteDao &site_dao)
+    : pool_(pool), site_dao_(site_dao) {
   try {
     auto client = pool_.acquire();
     auto collection = (*client)[kDbNecessi][kClDeviceInfo];
@@ -131,6 +133,9 @@ bool DeviceDao::List(ListDeviceHttpResponse &response,
       ApplyDeviceDocument(doc, device);
       *response.add_devices() = std::move(device);
     }
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    const auto site_names = site_dao_.GetSiteNameMap();
+    FillSiteNamesFromMap(response.mutable_devices(), site_names);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListDevices failed: " << e.what();
@@ -139,7 +144,6 @@ bool DeviceDao::List(ListDeviceHttpResponse &response,
 }
 
 bool DeviceDao::Create(const CreateDeviceHttpRequest &request,
-                       const std::string &site_name,
                        CreateDeviceHttpResponse &response) {
   // 按 device_type 强制字段组合 + ek_pub 核对（见迁移计划 §3.2）
   switch (request.device_type()) {
@@ -197,7 +201,6 @@ bool DeviceDao::Create(const CreateDeviceHttpRequest &request,
       to_insert.append(kvp(kKeyFanucId, request.necessi_fanuc_id()));
     }
     to_insert.append(kvp(kKeySiteId, request.site_id()));
-    to_insert.append(kvp(kKeySiteName, site_name));
     to_insert.append(kvp(kKeyUpdatedAt, GetCurrentTimeString()));
 
     auto result = collection.insert_one(to_insert.view());
@@ -215,7 +218,6 @@ bool DeviceDao::Create(const CreateDeviceHttpRequest &request,
 }
 
 bool DeviceDao::Update(const UpdateDeviceHttpRequest &request,
-                       const std::optional<std::string> &site_name,
                        UpdateDeviceHttpResponse &response) {
   // 先取现有文档：类型切换时需要按新类型校验字段组合，
   // 不存在的设备直接报错（与 Delete 语义一致）
@@ -315,9 +317,6 @@ bool DeviceDao::Update(const UpdateDeviceHttpRequest &request,
     }
     if (request.has_site_id()) {
       update_fields.append(kvp(kKeySiteId, request.site_id()));
-      if (site_name.has_value()) {
-        update_fields.append(kvp(kKeySiteName, *site_name));
-      }
     }
     if (update_fields.view().empty()) {
       return true;
@@ -368,6 +367,13 @@ bool DeviceDao::GetById(const std::string &device_id, DeviceInfo &device) {
       return false;
     }
     ApplyDeviceDocument(doc->view(), device);
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    if (!device.site_id().empty()) {
+      std::string site_name;
+      if (site_dao_.GetName(device.site_id(), site_name)) {
+        device.set_site_name(site_name);
+      }
+    }
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetDeviceById failed: " << e.what();

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <exception>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -158,23 +159,6 @@ bool SiteDao::Update(const UpdateSiteHttpRequest &request,
       response.set_message("场地不存在");
       return false;
     }
-
-    // 场地改名后同步各集合冗余的 site_name，保持展示一致
-    // （server_info 服务器列表 / workstation_info 工位列表 /
-    // user_info 用户列表 / device_info 设备列表均在创建时快照了场地名）
-    if (request.has_site_name()) {
-      const auto cascade_filter = make_document(kvp(kKeySiteId, request.id()));
-      const auto cascade_update = make_document(
-          kvp("$set", make_document(kvp(kKeySiteName, request.site_name()))));
-      db_necessi[kClServerInfo].update_many(cascade_filter.view(),
-                                            cascade_update.view());
-      db_necessi[kClWorkstationInfo].update_many(cascade_filter.view(),
-                                                 cascade_update.view());
-      db_necessi[kClUserInfo].update_many(cascade_filter.view(),
-                                          cascade_update.view());
-      db_necessi[kClDeviceInfo].update_many(cascade_filter.view(),
-                                            cascade_update.view());
-    }
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "UpdateSite failed: " << e.what();
@@ -201,6 +185,13 @@ bool SiteDao::Delete(const DeleteSiteHttpRequest &request,
         make_document(kvp(kKeySiteId, request.id())));
     if (bound_devices > 0) {
       response.set_message("该场地下存在设备，无法删除");
+      return false;
+    }
+
+    const int64_t bound_servers = db_necessi[kClServerInfo].count_documents(
+        make_document(kvp(kKeySiteId, request.id())));
+    if (bound_servers > 0) {
+      response.set_message("该场地下存在服务器，无法删除");
       return false;
     }
 
@@ -238,6 +229,27 @@ bool SiteDao::GetName(const std::string &site_id, std::string &site_name) {
     LOG(ERROR) << "GetSiteName failed: " << e.what();
     return false;
   }
+}
+
+std::map<std::string, std::string> SiteDao::GetSiteNameMap() {
+  std::map<std::string, std::string> site_names;
+  try {
+    auto client = pool_.acquire();
+    auto cl_site_info = (*client)[kDbNecessi][kClSiteInfo];
+    auto cursor = cl_site_info.find({});
+    for (const auto &doc : cursor) {
+      auto id_iter = doc.find(kKeyId);
+      auto name_iter = doc.find(kKeySiteName);
+      if (id_iter != doc.end() && name_iter != doc.end() &&
+          name_iter->type() == bsoncxx::type::k_string) {
+        site_names[id_iter->get_oid().value.to_string()] =
+            std::string(name_iter->get_string().value);
+      }
+    }
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetSiteNameMap failed: " << e.what();
+  }
+  return site_names;
 }
 
 bool SiteDao::GetProduction(const std::string &site_id, bool &is_production) {

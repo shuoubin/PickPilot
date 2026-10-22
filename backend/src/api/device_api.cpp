@@ -1,8 +1,6 @@
 #include "device_api.hpp"
 
-#include <optional>
 #include <string>
-#include <utility>
 
 #include "api/site_access.hpp"
 #include "auth/auth_context.hpp"
@@ -54,7 +52,7 @@ crow::status DeviceApi::CreateDeviceHandler(const AuthContext &auth,
     return crow::status::BAD_REQUEST;
   }
 
-  if (!device_dao_.Create(req, site_name, res)) {
+  if (!device_dao_.Create(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   return crow::status::CREATED;
@@ -84,7 +82,6 @@ crow::status DeviceApi::UpdateDeviceHandler(const AuthContext &auth,
   }
 
   // 改场地时校验新场地存在与访问权（不允许清空场地）
-  std::optional<std::string> site_name;
   if (req.has_site_id()) {
     if (req.site_id().empty()) {
       res.set_message("场地ID不能为空");
@@ -99,10 +96,9 @@ crow::status DeviceApi::UpdateDeviceHandler(const AuthContext &auth,
       res.set_message("场地不存在");
       return crow::status::BAD_REQUEST;
     }
-    site_name = std::move(resolved);
   }
 
-  if (!device_dao_.Update(req, site_name, res)) {
+  if (!device_dao_.Update(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   return crow::status::OK;

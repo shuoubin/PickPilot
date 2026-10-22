@@ -17,6 +17,7 @@
 #include "bsoncxx/document/view_or_value.hpp"
 #include "bsoncxx/oid-fwd.hpp"
 #include "bsoncxx/types-fwd.hpp"
+#include "db/site_dao.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
 #include "server_http.pb.h"
@@ -175,7 +176,8 @@ void ApplyServerDocument(const bsoncxx::document::view &doc, ServerInfo &info) {
 
 }  // namespace
 
-ServerDao::ServerDao(mongocxx::pool &pool) : pool_(pool) {
+ServerDao::ServerDao(mongocxx::pool &pool, SiteDao &site_dao)
+    : pool_(pool), site_dao_(site_dao) {
   try {
     auto client = pool_.acquire();
     auto server_collection = (*client)[kDbNecessi][kClServerInfo];
@@ -205,6 +207,9 @@ bool ServerDao::List(ListServersHttpResponse &response,
       ApplyServerDocument(doc, server);
       *response.add_servers() = std::move(server);
     }
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    const auto site_names = site_dao_.GetSiteNameMap();
+    FillSiteNamesFromMap(response.mutable_servers(), site_names);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListServers failed: " << e.what();
@@ -213,7 +218,6 @@ bool ServerDao::List(ListServersHttpResponse &response,
 }
 
 bool ServerDao::Create(const CreateServerHttpRequest &request,
-                       const std::string &site_name,
                        CreateServerHttpResponse &response) {
   try {
     auto client = pool_.acquire();
@@ -223,7 +227,6 @@ bool ServerDao::Create(const CreateServerHttpRequest &request,
     to_insert.append(kvp(kKeyServerName, request.name()));
     to_insert.append(kvp(kKeyServerIp, request.ip()));
     to_insert.append(kvp(kKeySiteId, request.site_id()));
-    to_insert.append(kvp(kKeySiteName, site_name));
     to_insert.append(
         kvp(kKeyServerType,
             static_cast<int32_t>(request.type() == SERVER_TYPE_PALLET
@@ -276,6 +279,13 @@ bool ServerDao::GetById(const std::string &server_id, ServerInfo &info) {
       return false;
     }
     ApplyServerDocument(doc->view(), info);
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    if (!info.site_id().empty()) {
+      std::string site_name;
+      if (site_dao_.GetName(info.site_id(), site_name)) {
+        info.set_site_name(site_name);
+      }
+    }
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetServer failed: " << e.what();

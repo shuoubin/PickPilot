@@ -108,10 +108,6 @@ bool UserDao::Create(const CreateUserHttpRequest &request,
     to_insert.append(kvp(kKeyUserRole, UserRoleToString(request.role())));
     if (!request.site_id().empty()) {
       to_insert.append(kvp(kKeySiteId, request.site_id()));
-      std::string site_name;
-      if (site_dao_.GetName(request.site_id(), site_name)) {
-        to_insert.append(kvp(kKeySiteName, site_name));
-      }
     }
     to_insert.append(kvp(kKeyCreatedAt, GetCurrentTimeString()));
 
@@ -141,6 +137,13 @@ bool UserDao::GetByUsername(const std::string &username, UserInfo &user,
     }
     ApplyUserDocument(doc->view(), user);
     password_hash = doc->view()[kKeyPasswordHash].get_string().value;
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    if (!user.site_id().empty()) {
+      std::string site_name;
+      if (site_dao_.GetName(user.site_id(), site_name)) {
+        user.set_site_name(site_name);
+      }
+    }
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetUserByUsername failed: " << e.what();
@@ -158,6 +161,13 @@ bool UserDao::GetById(const std::string &user_id, UserInfo &user) {
       return false;
     }
     ApplyUserDocument(doc->view(), user);
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    if (!user.site_id().empty()) {
+      std::string site_name;
+      if (site_dao_.GetName(user.site_id(), site_name)) {
+        user.set_site_name(site_name);
+      }
+    }
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "GetUserById failed: " << e.what();
@@ -175,6 +185,9 @@ bool UserDao::List(ListUsersHttpResponse &response) {
       ApplyUserDocument(doc, user);
       *response.add_users() = std::move(user);
     }
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    const auto site_names = site_dao_.GetSiteNameMap();
+    FillSiteNamesFromMap(response.mutable_users(), site_names);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListUsers failed: " << e.what();
@@ -196,10 +209,6 @@ bool UserDao::Update(const UpdateUserHttpRequest &request,
     }
     if (request.has_site_id()) {
       update_fields.append(kvp(kKeySiteId, request.site_id()));
-      std::string site_name;
-      if (site_dao_.GetName(request.site_id(), site_name)) {
-        update_fields.append(kvp(kKeySiteName, site_name));
-      }
     }
     if (update_fields.view().empty()) {
       return true;
