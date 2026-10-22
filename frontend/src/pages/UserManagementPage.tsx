@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Button,
+  Card,
   Form,
   Input,
   Modal,
@@ -114,18 +115,22 @@ const UserManagementPage: React.FC = () => {
 
   return (
     <>
-      <div style={{ marginBottom: 16 }}>
-        <Button type="primary" onClick={() => setCreateOpen(true)}>
-          新建用户
-        </Button>
-      </div>
-      <Table<UserInfo>
-        rowKey="id"
-        loading={isPending}
-        columns={columns}
-        dataSource={data?.users ?? []}
-        pagination={false}
-      />
+      <Card
+        title="用户管理"
+        extra={
+          <Button type="primary" onClick={() => setCreateOpen(true)}>
+            新建用户
+          </Button>
+        }
+      >
+        <Table<UserInfo>
+          rowKey="id"
+          loading={isPending}
+          columns={columns}
+          dataSource={data?.users ?? []}
+          pagination={false}
+        />
+      </Card>
 
       <Modal
         title="新建用户"

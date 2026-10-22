@@ -1,0 +1,55 @@
+/* 主框架：浅色侧边栏 + 深色顶栏 + 卡片式内容（对齐 device_manager 主页） */
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 20px;
+  overflow: hidden;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.app-brand--collapsed {
+  justify-content: center;
+  padding: 0;
+}
+
+.app-brand__logo {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.app-brand__name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0b1f3a;
+  white-space: nowrap;
+}
+
+.app-brand__desc {
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.5px;
+  color: #8c9bb0;
+  white-space: nowrap;
+}
+
+.app-header.ant-layout-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background: #001529;
+}
+
+.app-header__user.ant-typography {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.app-header__site.ant-typography {
+  color: rgba(255, 255, 255, 0.55);
+}

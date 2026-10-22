@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Button,
+  Card,
   Form,
   Input,
   Modal,
@@ -197,20 +198,24 @@ const SiteManagementPage: React.FC = () => {
 
   return (
     <>
-      {isAdmin ? (
-        <div style={{ marginBottom: 16 }}>
-          <Button type="primary" onClick={openCreate}>
-            新建场地
-          </Button>
-        </div>
-      ) : null}
-      <Table<SiteInfo>
-        rowKey="id"
-        loading={isPending}
-        columns={columns}
-        dataSource={data?.sites ?? []}
-        pagination={false}
-      />
+      <Card
+        title="场地管理"
+        extra={
+          isAdmin ? (
+            <Button type="primary" onClick={openCreate}>
+              新建场地
+            </Button>
+          ) : undefined
+        }
+      >
+        <Table<SiteInfo>
+          rowKey="id"
+          loading={isPending}
+          columns={columns}
+          dataSource={data?.sites ?? []}
+          pagination={false}
+        />
+      </Card>
 
       <SiteFormModal
         title="新建场地"

@@ -9,26 +9,19 @@ import {
   OrderedListOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import {
-  Badge,
-  Button,
-  Layout,
-  Menu,
-  Space,
-  Tag,
-  theme,
-  Typography,
-} from "antd";
+import { Badge, Button, Layout, Menu, Space, Tag, Typography } from "antd";
 import { queryKeys } from "../api/queryKeys";
 import { getServers } from "../api/serverApi";
 import BatchTaskPanel from "./BatchTaskPanel";
 import { useAuth } from "../context/AuthContext";
 import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
 import { roleLabel } from "../types/user";
+import { LOGO_SRC } from "../utils/assets";
 import ServerManagementPage from "../pages/ServerManagementPage";
 import SiteManagementPage from "../pages/SiteManagementPage";
 import UpdateVersionPage from "../pages/UpdateVersionPage";
 import UserManagementPage from "../pages/UserManagementPage";
+import "./AppLayout.css";
 
 const { Header, Sider, Content, Footer } = Layout;
 
@@ -80,9 +73,6 @@ const AppLayout = () => {
   } = useBatchTaskPanel();
   const [current, setCurrent] = useState("servers");
   const [collapsed, setCollapsed] = useState(false);
-  const {
-    token: { colorBgContainer, borderRadiusLG },
-  } = theme.useToken();
 
   // 版本号：与服务器列表共用缓存键，页脚展示
   const { data: serverData } = useQuery({
@@ -120,28 +110,32 @@ const AppLayout = () => {
     <Layout style={{ minHeight: "100vh", minWidth: "800px", width: "100vw" }}>
       <Sider
         style={siderStyle}
+        theme="light"
+        width={220}
         collapsible
         collapsed={collapsed}
         onCollapse={(value) => setCollapsed(value)}
       >
+        <div className={`app-brand${collapsed ? " app-brand--collapsed" : ""}`}>
+          <img className="app-brand__logo" src={LOGO_SRC} alt="Greenseer" />
+          {!collapsed ? (
+            <div>
+              <div className="app-brand__name">Greenseer</div>
+              <div className="app-brand__desc">智能控制平台</div>
+            </div>
+          ) : null}
+        </div>
         <Menu
           onClick={({ key }) => setCurrent(key)}
-          theme="dark"
+          theme="light"
           mode="inline"
           selectedKeys={[current]}
           items={menuItems}
+          style={{ borderInlineEnd: "none" }}
         />
       </Sider>
       <Layout>
-        <Header
-          style={{
-            padding: "0 24px",
-            background: colorBgContainer,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
+        <Header className="app-header">
           <Badge count={activeCount} size="small" offset={[6, -2]}>
             <Button
               type={panelOpen ? "primary" : "default"}
@@ -152,29 +146,21 @@ const AppLayout = () => {
             </Button>
           </Badge>
           <Space>
-            <Typography.Text>{user?.username}</Typography.Text>
+            <Typography.Text className="app-header__user">
+              {user?.username}
+            </Typography.Text>
             {user ? <Tag>{roleLabel(user.role)}</Tag> : null}
             {user?.site_name ? (
-              <Typography.Text type="secondary">
+              <Typography.Text className="app-header__site">
                 场地: {user.site_name}
               </Typography.Text>
             ) : null}
             <Button icon={<LogoutOutlined />} onClick={logout}>
-              退出
+              退出登录
             </Button>
           </Space>
         </Header>
-        <Content
-          style={{
-            margin: "24px 16px",
-            padding: 24,
-            minHeight: 280,
-            background: "rgba(0,0,0,0)",
-            borderRadius: borderRadiusLG,
-          }}
-        >
-          {currentPage}
-        </Content>
+        <Content style={{ margin: 16, minHeight: 280 }}>{currentPage}</Content>
         <Footer style={{ textAlign: "center" }}>
           Greenseer {serverData?.version ? `${serverData.version}` : ""} ©
           2025-2026 Created by Shanghai Yincheng Team

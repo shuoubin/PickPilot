@@ -366,7 +366,17 @@ const ServerManagementPage: React.FC = () => {
 
   return (
     <>
-      <Card styles={{ body: { padding: 0 } }}>
+      <Card
+        title="服务器管理"
+        extra={
+          canWrite ? (
+            <Button type="primary" onClick={() => setDrawerOpen(true)}>
+              添加服务器
+            </Button>
+          ) : undefined
+        }
+        styles={{ body: { padding: 0 } }}
+      >
         <div className="page-action-toolbar-host">
           <BatchActionToolbar
             selectedServerIds={selectedServerIds}
@@ -379,13 +389,6 @@ const ServerManagementPage: React.FC = () => {
             canControlContainers={canControlContainers}
             onClearSelection={clearSelection}
             onSubmitted={handleBatchSubmitted}
-            leading={
-              canWrite ? (
-                <Button type="primary" onClick={() => setDrawerOpen(true)}>
-                  添加服务器
-                </Button>
-              ) : undefined
-            }
           />
         </div>
         <div className="page-action-toolbar-body">
