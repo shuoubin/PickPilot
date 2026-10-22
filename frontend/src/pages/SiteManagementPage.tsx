@@ -108,8 +108,8 @@ const SiteManagementPage: React.FC = () => {
   const updateMutation = useApiMutation({
     mutationFn: updateSite,
     successMessage: "场地已更新",
-    // servers/workstations/devices 的 site_name 为冗余快照，后端已级联同步，
-    // 失效对应缓存让服务器列表/工位列表/设备列表即时刷新
+    // 场地名改动后失效各列表缓存：servers/workstations/devices 的
+    // site_name 由后端从 site_info join 填充，重新拉取即为最新值
     invalidateKeys: [
       queryKeys.sites,
       queryKeys.users,
@@ -175,7 +175,7 @@ const SiteManagementPage: React.FC = () => {
                 </Button>
                 <Popconfirm
                   title="确认删除该场地？"
-                  description="场地下存在用户时无法删除"
+                  description="场地下存在用户/设备/服务器时无法删除"
                   onConfirm={() => deleteMutation.mutate({ id: record.id })}
                 >
                   <Button
