@@ -6,6 +6,7 @@ export const queryKeys = {
   servers: ["servers"] as const,
   users: ["users"] as const,
   workstations: ["workstations"] as const,
+  devices: ["devices"] as const,
   serverVersions: (serverId: string | null) =>
     ["serverVersions", serverId] as const,
   updateVersionData: ["updateVersionData"] as const,

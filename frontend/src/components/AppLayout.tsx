@@ -7,6 +7,7 @@ import {
   EnvironmentOutlined,
   LogoutOutlined,
   OrderedListOutlined,
+  RobotOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { Badge, Button, Layout, Menu, Space, Tag, Typography } from "antd";
@@ -18,6 +19,7 @@ import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
 import { roleLabel } from "../types/user";
 import { LOGO_SRC } from "../utils/assets";
 import ServerManagementPage from "../pages/ServerManagementPage";
+import DeviceManagementPage from "../pages/DeviceManagementPage";
 import SiteManagementPage from "../pages/SiteManagementPage";
 import UpdateVersionPage from "../pages/UpdateVersionPage";
 import UserManagementPage from "../pages/UserManagementPage";
@@ -48,6 +50,12 @@ const MENU_PAGES: MenuPage[] = [
     icon: <CloudSyncOutlined />,
     label: "更新记录",
     page: <UpdateVersionPage />,
+  },
+  {
+    key: "devices",
+    icon: <RobotOutlined />,
+    label: "设备管理",
+    page: <DeviceManagementPage />,
   },
   {
     key: "sites",
