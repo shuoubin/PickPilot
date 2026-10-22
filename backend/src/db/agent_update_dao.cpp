@@ -2,6 +2,7 @@
 
 #include <absl/log/log.h>
 
+#include <bsoncxx/builder/basic/array.hpp>
 #include <bsoncxx/builder/basic/document.hpp>
 #include <chrono>
 #include <exception>
@@ -16,6 +17,7 @@
 #include "mongodb_constants.hpp"
 #include "server_http.pb.h"
 
+using bsoncxx::builder::basic::array;
 using bsoncxx::builder::basic::kvp;
 using bsoncxx::builder::basic::make_document;
 
@@ -83,6 +85,18 @@ bool AgentUpdateDao::List(const QueryAgentUpdateVersionRequest &request,
     }
     if (!request.server_id().empty()) {
       filter.append(kvp(kKeyServerId, request.server_id()));
+    } else if (!request.site_id().empty()) {
+      // 场地过滤：先查该场地全部服务器 id，再 $in（与工位更新记录一致；
+      // server_info._id 为 ObjectId，agent_update_version 存其 hex 字符串）
+      array server_ids;
+      auto cl_server_info = (*client)[kDbNecessi][kClServerInfo];
+      auto server_cursor = cl_server_info.find(
+          make_document(kvp(kKeySiteId, request.site_id())).view());
+      for (const auto &server_doc : server_cursor) {
+        server_ids.append(server_doc[kKeyId].get_oid().value.to_string());
+      }
+      filter.append(
+          kvp(kKeyServerId, make_document(kvp("$in", server_ids.extract()))));
     }
 
     mongocxx::options::find options;

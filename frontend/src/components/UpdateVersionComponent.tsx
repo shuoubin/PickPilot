@@ -307,6 +307,7 @@ interface AgentUpdateDisplay extends AgentUpdateRecord {
 // 数据来自 /api/server/agent/update-versions（云端
 // necessi.agent_update_version，update 成功回复后由后端写入）
 const AgentUpdateVersions: React.FC = () => {
+  const [siteId, setSiteId] = useState<string>();
   const [serverId, setServerId] = useState<string>();
   const [timeRange, setTimeRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -315,21 +316,24 @@ const AgentUpdateVersions: React.FC = () => {
     queryKey: queryKeys.servers,
     queryFn: getServers,
   });
+  const sitesQuery = useQuery({ queryKey: queryKeys.sites, queryFn: getSites });
 
   const filters = useMemo(
     () => ({
+      siteId: siteId ?? "",
       serverId: serverId ?? "",
       startTime: timeRange?.[0] ? timeRange[0].valueOf() : 0,
       endTime: timeRange?.[1] ? timeRange[1].valueOf() : 0,
       pageSize: AGENT_PAGE_SIZE,
       pageOffset: (currentPage - 1) * AGENT_PAGE_SIZE,
     }),
-    [serverId, timeRange, currentPage],
+    [siteId, serverId, timeRange, currentPage],
   );
 
   const { data, isFetching, error, refetch } = useQuery({
     queryKey: [
       ...queryKeys.agentUpdateVersionData,
+      filters.siteId,
       filters.serverId,
       filters.startTime,
       filters.endTime,
@@ -339,6 +343,7 @@ const AgentUpdateVersions: React.FC = () => {
     queryFn: () =>
       queryAgentUpdateVersions({
         server_id: filters.serverId,
+        site_id: filters.siteId,
         start_time: filters.startTime,
         end_time: filters.endTime,
         page_size: filters.pageSize,
@@ -366,14 +371,28 @@ const AgentUpdateVersions: React.FC = () => {
     });
   }, [data, serverById]);
 
-  // 各场地同一套 IP 模板，选项同时展示场地与 IP，避免跨场地选错服务器
+  const siteOptions = useMemo(
+    () =>
+      (sitesQuery.data?.sites ?? []).map((site) => ({
+        label: site.site_name,
+        value: site.id,
+      })),
+    [sitesQuery.data],
+  );
+
+  // 各场地同一套 IP 模板，选项同时展示场地与 IP，避免跨场地选错服务器；
+  // 选中场地后只展示该场地的服务器（与工位面板联动一致）
   const serverOptions = useMemo(
     () =>
-      (serversQuery.data?.servers ?? []).map((server) => ({
-        label: `${server.name}（${server.site_name ?? "-"} / ${server.ip ?? "-"}）`,
-        value: server.id,
-      })),
-    [serversQuery.data],
+      (serversQuery.data?.servers ?? [])
+        .filter(
+          (server) => !filters.siteId || server.site_id === filters.siteId,
+        )
+        .map((server) => ({
+          label: `${server.name}（${server.site_name ?? "-"} / ${server.ip ?? "-"}）`,
+          value: server.id,
+        })),
+    [serversQuery.data, filters.siteId],
   );
 
   const columns: TableColumnsType<AgentUpdateDisplay> = [
@@ -433,6 +452,18 @@ const AgentUpdateVersions: React.FC = () => {
     <div>
       <Flex gap="small" wrap style={{ marginBottom: 16 }}>
         <Select
+          style={{ width: 220 }}
+          placeholder="选择场地"
+          allowClear
+          value={siteId}
+          onChange={(value) => {
+            setSiteId(value);
+            setServerId(undefined);
+            setCurrentPage(1);
+          }}
+          options={siteOptions}
+        />
+        <Select
           style={{ width: 300 }}
           placeholder="选择服务器"
           allowClear
@@ -457,6 +488,7 @@ const AgentUpdateVersions: React.FC = () => {
           icon={<ReloadOutlined />}
           onClick={() => {
             setTimeRange(null);
+            setSiteId(undefined);
             setServerId(undefined);
             setCurrentPage(1);
             void refetch();

@@ -52,6 +52,7 @@ export interface QueryAgentUpdateVersionRequest {
   end_time: number;
   page_size: number;
   page_offset: number;
+  site_id: string;
 }
 
 export interface QueryAgentUpdateVersionResponse {
