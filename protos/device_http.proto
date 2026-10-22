@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package greenseer;
+
+// 设备管理 HTTP schema：请求/响应消息以 HttpRequest/HttpResponse 结尾
+
+enum DeviceType {
+  DEVICE_TYPE_UNSPECIFIED = 0;
+  DEVICE_TYPE_NECESSI_ARM = 1;  // 机械臂
+  DEVICE_TYPE_SERVER = 2;       // 服务器
+}
+
+message DeviceInfo {
+  string id = 1;           // 数据库主键，独立生成
+  string device_name = 2;  // 唯一
+  DeviceType device_type = 3;
+  string ek_pub_sha = 4;  // sha256(ek.pub)，服务器设备反查键（机械臂为空）
+  string ek_pub = 5;  // 服务器设备的 ek.pub，base64(SPKI DER)（机械臂为空）
+  string necessi_fanuc_id = 6;  // 机械臂设备的 Controller ID（服务器为空）
+  string site_id = 7;           // 设备所属场地 id
+  string site_name = 8;  // 场地名冗余（展示免 join，随场地改名级联）
+  optional string updated_at = 9;
+}
+
+// GET /api/devices
+message ListDeviceHttpResponse {
+  repeated DeviceInfo devices = 1;
+}
+
+// POST /api/device
+message CreateDeviceHttpRequest {
+  string device_name = 1;
+  DeviceType device_type = 2;
+  string ek_pub = 3;  // 服务器设备必填，人工录入（base64 的 SPKI DER）
+  string ek_pub_sha = 4;  // 服务器设备必填，录入核对值，服务器按 ek.pub
+                          // 的 DER 字节自行推导比对
+  string necessi_fanuc_id = 5;  // 机械臂必填
+  string site_id = 6;
+}
+
+message CreateDeviceHttpResponse {
+  string id = 1;
+  string message = 2;
+}
+
+// POST /api/device/update
+message UpdateDeviceHttpRequest {
+  string id = 1;  // 定位键
+  optional string device_name = 2;
+  optional DeviceType device_type = 3;
+  optional string ek_pub = 4;  // 修改 ek_pub 时需一并带 ek_pub_sha 作核对
+  optional string ek_pub_sha = 5;
+  optional string necessi_fanuc_id = 6;
+  optional string site_id = 7;
+}
+
+message UpdateDeviceHttpResponse {
+  string message = 1;
+}
+
+// POST /api/device/delete
+message DeleteDeviceHttpRequest {
+  string id = 1;
+}
+
+message DeleteDeviceHttpResponse {
+  string message = 1;
+}

@@ -10,6 +10,7 @@ add_executable(RobotManager
     src/db/user_dao.cpp
     src/db/server_dao.cpp
     src/db/workstation_dao.cpp
+    src/db/device_dao.cpp
     src/db/update_version_dao.cpp
     src/db/agent_update_dao.cpp
     src/db/batch_job_dao.cpp
@@ -29,6 +30,7 @@ add_executable(RobotManager
     src/api/container_api.cpp
     src/api/batch_api.cpp
     src/api/report_ws_api.cpp
+    src/util/crypto.cpp
 )
 
 # paho-mqtt-cpp 依赖 paho-mqtt C 异步库，as-needed 链接需显式带上

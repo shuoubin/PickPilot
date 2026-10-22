@@ -161,7 +161,7 @@ bool SiteDao::Update(const UpdateSiteHttpRequest &request,
 
     // 场地改名后同步各集合冗余的 site_name，保持展示一致
     // （server_info 服务器列表 / workstation_info 工位列表 /
-    // user_info 用户列表均在创建时快照了场地名）
+    // user_info 用户列表 / device_info 设备列表均在创建时快照了场地名）
     if (request.has_site_name()) {
       const auto cascade_filter = make_document(kvp(kKeySiteId, request.id()));
       const auto cascade_update = make_document(
@@ -172,6 +172,8 @@ bool SiteDao::Update(const UpdateSiteHttpRequest &request,
                                                  cascade_update.view());
       db_necessi[kClUserInfo].update_many(cascade_filter.view(),
                                           cascade_update.view());
+      db_necessi[kClDeviceInfo].update_many(cascade_filter.view(),
+                                            cascade_update.view());
     }
     return true;
   } catch (const std::exception &e) {
@@ -192,6 +194,13 @@ bool SiteDao::Delete(const DeleteSiteHttpRequest &request,
         make_document(kvp(kKeySiteId, request.id())));
     if (bound_users > 0) {
       response.set_message("该场地下存在用户，无法删除");
+      return false;
+    }
+
+    const int64_t bound_devices = db_necessi[kClDeviceInfo].count_documents(
+        make_document(kvp(kKeySiteId, request.id())));
+    if (bound_devices > 0) {
+      response.set_message("该场地下存在设备，无法删除");
       return false;
     }
 

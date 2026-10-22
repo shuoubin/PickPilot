@@ -9,6 +9,7 @@ constexpr std::string_view kClUserInfo = "user_info";
 constexpr std::string_view kClSiteInfo = "site_info";
 constexpr std::string_view kClServerInfo = "server_info";
 constexpr std::string_view kClWorkstationInfo = "workstation_info";
+constexpr std::string_view kClDeviceInfo = "device_info";
 constexpr std::string_view kClUpdateVersion = "update_version";
 constexpr std::string_view kClAgentUpdateVersion = "agent_update_version";
 constexpr std::string_view kClBatchJob = "batch_job";

@@ -56,6 +56,7 @@
 #include <utility>
 #include <vector>
 
+#include "device_http.pb.h"
 #include "server_http.pb.h"
 #include "server_mqtt.pb.h"
 #include "server_util.pb.h"
