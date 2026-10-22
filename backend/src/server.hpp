@@ -3,6 +3,7 @@
 #include "alarm/alarm_rules.hpp"
 #include "api/batch_api.hpp"
 #include "api/container_api.hpp"
+#include "api/device_api.hpp"
 #include "api/report_ws_api.hpp"
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
@@ -11,6 +12,7 @@
 #include "batch/batch_job_executor.hpp"
 #include "db/agent_update_dao.hpp"
 #include "db/batch_job_dao.hpp"
+#include "db/device_dao.hpp"
 #include "db/server_dao.hpp"
 #include "db/site_dao.hpp"
 #include "db/update_version_dao.hpp"
@@ -40,6 +42,7 @@ class Server {
   UserDao user_dao_;
   ServerDao server_dao_;
   WorkstationDao workstation_dao_;
+  DeviceDao device_dao_;
   UpdateVersionDao update_version_dao_;
   AgentUpdateDao agent_update_dao_;
   BatchJobDao batch_job_dao_;
@@ -60,6 +63,7 @@ class Server {
   ContainerApi container_api_;
   BatchApi batch_api_;
   ReportWsApi report_ws_api_;
+  DeviceApi device_api_;
   AlarmReporter alarm_reporter_;
   AlarmRuleEngine alarm_rule_engine_;
 };

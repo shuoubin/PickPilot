@@ -31,6 +31,7 @@ Server::Server(const std::string &mongodb_uri, int port,
       user_dao_(db_pool_, site_dao_),
       server_dao_(db_pool_),
       workstation_dao_(db_pool_),
+      device_dao_(db_pool_),
       update_version_dao_(db_pool_),
       agent_update_dao_(db_pool_),
       batch_job_dao_(db_pool_),
@@ -49,6 +50,7 @@ Server::Server(const std::string &mongodb_uri, int port,
       batch_api_(*app_, responder_, batch_job_dao_, workstation_dao_,
                  server_dao_, batch_job_executor_),
       report_ws_api_(*app_, responder_, workstation_dao_),
+      device_api_(*app_, responder_, device_dao_, site_dao_),
       alarm_reporter_(absl::GetFlag(FLAGS_feishu_webhook_url),
                       absl::GetFlag(FLAGS_feishu_secret)),
       alarm_rule_engine_(alarm_reporter_, server_dao_, workstation_dao_,
@@ -82,6 +84,7 @@ void Server::Start() {
   container_api_.Register();
   batch_api_.Register();
   report_ws_api_.Register();
+  device_api_.Register();
 
   app_->concurrency(kConcurrency).run();
 }
