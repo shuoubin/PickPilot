@@ -75,8 +75,9 @@ const ServerManagementPage: React.FC = () => {
   );
   const [settingsServer, setSettingsServer] = useState<LiveServer | null>(null);
   const [settingsForm] = Form.useForm();
-  // 主表分页受控：筛选变化时重置回第 1 页
+  // 主表分页受控：筛选变化时重置回第 1 页；页大小切换同样重置页码
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   // 批量选择（两级）：主表服务器勾选 + 展开行内工位勾选。
   // state 在页面持有 → 折叠/翻页/筛选均不丢选择
   const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
@@ -405,8 +406,13 @@ const ServerManagementPage: React.FC = () => {
             }}
             pagination={{
               current: currentPage,
-              pageSize: 10,
-              onChange: setCurrentPage,
+              pageSize,
+              showSizeChanger: true,
+              onChange: (page) => setCurrentPage(page),
+              onShowSizeChange: (_current, size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              },
             }}
             onChange={(_pagination, _filters, _sorter, extra) => {
               if (extra.action === "filter") {
