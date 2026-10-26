@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package greenseer;
+
+// 设备认证 · 登记查询 schema：请求/响应消息以 HttpRequest/HttpResponse 结尾
+// 调用方是设备本身（服务器 agent/ekauth_cli、机械臂），尚无用户凭证，
+// 全部为无认证 GET；响应最小化，不泄露 device_name/site 等内部信息。
+
+// GET /api/device-auth/server?ek_pub_sha=<sha256(SPKI DER)，64 位十六进制>
+message LookupServerDeviceHttpResponse {
+  bool registered = 1;  // 该 ek_pub_sha 是否已录入
+  string ek_pub = 2;    // 录入的 ek.pub：base64 的未压缩 P-256 SPKI DER
+                        // （未录入时为空）
+}
+
+// GET /api/device-auth/arm?controller_id=<FANUC Controller ID>
+message LookupArmDeviceHttpResponse {
+  bool registered = 1;  // 该 controller_id 是否已录入
+}

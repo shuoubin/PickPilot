@@ -31,6 +31,7 @@ add_executable(RobotManager
     src/api/batch_api.cpp
     src/api/report_ws_api.cpp
     src/api/device_api.cpp
+    src/api/device_auth_api.cpp
     src/util/crypto.cpp
 )
 

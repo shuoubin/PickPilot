@@ -4,6 +4,7 @@
 #include "api/batch_api.hpp"
 #include "api/container_api.hpp"
 #include "api/device_api.hpp"
+#include "api/device_auth_api.hpp"
 #include "api/report_ws_api.hpp"
 #include "api/server_api.hpp"
 #include "api/site_api.hpp"
@@ -64,6 +65,7 @@ class Server {
   BatchApi batch_api_;
   ReportWsApi report_ws_api_;
   DeviceApi device_api_;
+  DeviceAuthApi device_auth_api_;
   AlarmReporter alarm_reporter_;
   AlarmRuleEngine alarm_rule_engine_;
 };

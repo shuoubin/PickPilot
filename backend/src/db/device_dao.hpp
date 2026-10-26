@@ -26,6 +26,11 @@ class DeviceDao {
               DeleteDeviceHttpResponse &response);
   // 按 id 查设备（api 层做场地权限校验用）
   bool GetById(const std::string &device_id, DeviceInfo &device);
+  // 按 ek_pub_sha 反查服务器设备，命中返回录入的 ek_pub（设备认证查询用，
+  // 点查构造时建的唯一稀疏索引）
+  bool GetByEkPubSha(const std::string &ek_pub_sha, std::string &ek_pub);
+  // 按 controller_id 判断机械臂是否已录入（设备认证查询用，同上点查）
+  bool ExistsByControllerId(const std::string &controller_id);
 
  private:
   mongocxx::pool &pool_;

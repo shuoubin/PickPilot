@@ -339,6 +339,43 @@ bool DeviceDao::Update(const UpdateDeviceHttpRequest &request,
   }
 }
 
+bool DeviceDao::GetByEkPubSha(const std::string &ek_pub_sha,
+                              std::string &ek_pub) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClDeviceInfo];
+    const auto doc =
+        collection.find_one(make_document(kvp(kKeyEkPubSha, ek_pub_sha)));
+    if (!doc) {
+      return false;
+    }
+    auto iter = doc->view().find(kKeyEkPub);
+    if (iter == doc->view().end()) {
+      // 服务器设备录入契约保证 ek_pub 非空，缺失为脏数据，按未录入兜底
+      LOG(ERROR) << "GetByEkPubSha: device doc missing ek_pub field";
+      return false;
+    }
+    ek_pub = iter->get_string().value;
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetByEkPubSha failed: " << e.what();
+    return false;
+  }
+}
+
+bool DeviceDao::ExistsByControllerId(const std::string &controller_id) {
+  try {
+    auto client = pool_.acquire();
+    auto collection = (*client)[kDbNecessi][kClDeviceInfo];
+    const auto doc =
+        collection.find_one(make_document(kvp(kKeyFanucId, controller_id)));
+    return doc.has_value();
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "ExistsByControllerId failed: " << e.what();
+    return false;
+  }
+}
+
 bool DeviceDao::Delete(const DeleteDeviceHttpRequest &request,
                        DeleteDeviceHttpResponse &response) {
   try {
