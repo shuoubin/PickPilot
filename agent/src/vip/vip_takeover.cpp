@@ -20,7 +20,7 @@ VipTakeover::VipTakeover(AgentConfig config, mongocxx::pool &db_pool)
 bool VipTakeover::Check(const std::vector<std::string> &active_vips,
                         bool host_sleeping) {
   // 宿主睡眠时整周期跳过，last_known_vips_ 保持不变：唤醒后状态目录已被清空，
-  // 重新持有 VIP 时仍会触发接管（与 HandleServerWake 的启动为幂等重复）
+  // 重新持有 VIP 时仍会触发接管并启动工位容器
   if (host_sleeping) {
     return false;
   }

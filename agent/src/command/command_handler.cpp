@@ -603,24 +603,9 @@ void CommandHandler::HandleServerWake(const ServerMqttRequest & /*request*/,
   auto *result = response.mutable_server_wake();
   std::string error_message;
 
-  // 先重启 keepalived，VIP 重新获取后再启动工位容器
   if (!config_.keepalived_container_name.empty()) {
     if (!RestartContainerByName(config_.keepalived_container_name)) {
       error_message += "重启keepalived失败; ";
-    }
-  }
-
-  const auto containers =
-      ListNecessiContainers(config_.necessi_container_prefix);
-  if (!containers.has_value()) {
-    result->set_status_code(crow::status::INTERNAL_SERVER_ERROR);
-    result->set_message("枚举容器失败");
-    return;
-  }
-
-  for (const auto &name : CollectNecessiNames(*containers, IsStoppedLike)) {
-    if (!StartContainerByName(name)) {
-      error_message += "重启容器失败：" + name + "；";
     }
   }
 
