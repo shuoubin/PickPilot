@@ -52,6 +52,7 @@ constexpr std::string_view kKeyWorkstationSiteName = "site_name";
 constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
 constexpr std::string_view kKeyWorkstationDeleted = "deleted";
+constexpr std::string_view kKeyWorkstationLastVersion = "last_version";
 
 constexpr std::string_view kKeyParamMgrNodeName = "node_name";
 constexpr std::string_view kKeyParamMgrParamKey = "param_key";
@@ -329,6 +330,54 @@ bool WorkstationDao::ListWorkstationsByVip(const std::string &vip,
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListWorkstationsByVip failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::GetLastVersion(const std::string &workstation_id,
+                                    std::string &last_version) {
+  last_version.clear();
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    mongocxx::options::find opts;
+    opts.projection(make_document(kvp(kKeyWorkstationLastVersion, 1)));
+
+    const auto doc = cl_workstation_info.find_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(workstation_id))).view(), opts);
+    if (!doc) {
+      return false;
+    }
+    const auto view = doc->view();
+    auto iter = view.find(kKeyWorkstationLastVersion);
+    if (iter != view.end() && iter->type() == bsoncxx::type::k_string) {
+      last_version = std::string(iter->get_string().value);
+    }
+    return true;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "GetLastVersion failed: " << e.what();
+    return false;
+  }
+}
+
+bool WorkstationDao::UpdateLastVersion(const std::string &workstation_id,
+                                       const std::string &last_version) {
+  if (workstation_id.empty() || last_version.empty()) {
+    return false;
+  }
+  try {
+    auto client = pool_.acquire();
+    auto cl_workstation_info = (*client)[kDbNecessi][kClWorkstationInfo];
+
+    const auto result = cl_workstation_info.update_one(
+        make_document(kvp(kKeyId, bsoncxx::oid(workstation_id))).view(),
+        make_document(kvp("$set", make_document(kvp(kKeyWorkstationLastVersion,
+                                                    last_version))))
+            .view());
+    return result && result->matched_count() > 0;
+  } catch (const std::exception &e) {
+    LOG(ERROR) << "UpdateLastVersion failed: " << e.what();
     return false;
   }
 }

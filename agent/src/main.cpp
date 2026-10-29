@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
   // 预热 CPU 采样，保证第一次 resource 上报就有有效值
   greenseer::SystemUsageCollector::CollectCpuUsage();
 
-  // VIP 接管：status_timer 每周期对账，新出现的 VIP 拉起其工位停止态容器。
+  // VIP 接管：status_timer 每周期对账，新出现的 VIP 部署其工位 necessi 容器。
   // 在 timers 之前构造，析构晚于 timers（status lambda 按引用捕获它）
   greenseer::VipTakeover vip_takeover(config, pool);
 

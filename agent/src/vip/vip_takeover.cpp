@@ -5,19 +5,17 @@
 #include <exception>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "agent_config.hpp"
-#include "docker/container_util.hpp"
 #include "mongocxx/pool-fwd.hpp"
-#include "necessi_container_name.hpp"
+#include "necessi/necessi_deploy.hpp"
 
 namespace greenseer {
 
-VipTakeover::VipTakeover(const AgentConfig &config, mongocxx::pool &db_pool)
-    : site_id_(config.site_id),
-      necessi_container_prefix_(config.necessi_container_prefix),
-      workstation_dao_(db_pool) {}
+VipTakeover::VipTakeover(AgentConfig config, mongocxx::pool &db_pool)
+    : config_(std::move(config)), workstation_dao_(db_pool) {}
 
 bool VipTakeover::Check(const std::vector<std::string> &active_vips,
                         bool host_sleeping) {
@@ -28,44 +26,52 @@ bool VipTakeover::Check(const std::vector<std::string> &active_vips,
   }
 
   try {
-    const auto containers = ListNecessiContainers(necessi_container_prefix_);
-    if (!containers.has_value()) {
-      // 枚举失败跳过本 tick 且不更新 last_known：下周期重试，避免
-      // 瞬态 docker 故障烧掉一次性触发
-      LOG(WARNING) << "VIP takeover: failed to list Docker containers, "
-                      "skipping tick";
-      return false;
-    }
-
-    bool started_any = false;
+    bool deployed_any = false;
     for (const auto &vip : active_vips) {
       if (last_known_vips_.count(vip) != 0) {
         continue;
       }
 
-      std::vector<std::string> workstation_names;
-      if (!workstation_dao_.ListWorkstationsByVip(vip, site_id_,
-                                                  workstation_names)) {
+      std::vector<std::string> workstation_ids;
+      if (!workstation_dao_.ListWorkstationIdsByVip(vip, config_.site_id,
+                                                    workstation_ids)) {
         LOG(ERROR) << "VIP takeover: failed to resolve workstations for "
                    << vip;
         continue;  // 不标记 known：下周期重试
       }
 
-      for (const auto &workstation_name : workstation_names) {
-        for (const auto &container : *containers) {
-          if (IsNecessiContainerForWorkstation(container.name,
-                                               necessi_container_prefix_,
-                                               workstation_name) &&
-              IsStoppedLike(container.status)) {
-            if (StartContainerByName(container.name)) {
-              LOG(INFO) << "VIP takeover: started " << container.name << " for "
-                        << vip;
-              started_any = true;
-            } else {
-              LOG(ERROR) << "VIP takeover: failed to start " << container.name
-                         << " for " << vip;
-            }
-          }
+      for (const auto &workstation_id : workstation_ids) {
+        std::string deploy_version;
+        if (!workstation_dao_.GetLastVersion(workstation_id, deploy_version)) {
+          LOG(ERROR) << "VIP takeover: failed to read last_version for "
+                     << workstation_id << " (vip " << vip << ")";
+          continue;
+        }
+        if (deploy_version.empty()) {
+          LOG(INFO) << "VIP takeover: skip deploy for workstation "
+                    << workstation_id << " (no last_version, vip " << vip
+                    << ")";
+          continue;
+        }
+        const auto outcome =
+            DeployWorkstationNecessi(config_, workstation_dao_, workstation_id,
+                                     deploy_version, config_.server_type);
+        switch (outcome.status) {
+          case NecessiDeployOutcome::Status::kOk:
+            LOG(INFO) << "VIP takeover: deployed necessi for workstation "
+                      << workstation_id << " (vip " << vip << ")";
+            deployed_any = true;
+            break;
+          case NecessiDeployOutcome::Status::kAlreadyRunning:
+            LOG(INFO) << "VIP takeover: workstation " << workstation_id
+                      << " already running (vip " << vip << ")";
+            deployed_any = true;
+            break;
+          case NecessiDeployOutcome::Status::kFailed:
+            LOG(ERROR) << "VIP takeover: deploy failed for workstation "
+                       << workstation_id << " (vip " << vip
+                       << "): " << outcome.message;
+            break;
         }
       }
       last_known_vips_.insert(vip);
@@ -81,7 +87,7 @@ bool VipTakeover::Check(const std::vector<std::string> &active_vips,
         ++it;
       }
     }
-    return started_any;
+    return deployed_any;
   } catch (const std::exception &e) {
     // TimerThread 回调不允许抛异常（逃逸会 std::terminate），兜底捕获
     LOG(ERROR) << "VIP takeover check failed: " << e.what();

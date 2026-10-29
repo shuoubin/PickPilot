@@ -96,6 +96,8 @@ message WorkstationHttpInfo {
   string vip = 5;
   repeated string envs = 6;
   optional string description = 7;
+  // 最后一次人工部署成功的 necessi 版本（agent 写入，经 sync 上云）
+  optional string last_version = 8;
 }
 
 message ListWorkstationsHttpResponse {

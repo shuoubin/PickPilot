@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "server_util.pb.h"
+
 namespace greenseer {
 
 // agent 运行时配置：main() 从 absl flags 构建一次，注入各模块。
@@ -20,6 +22,8 @@ struct AgentConfig {
   std::string keepalived_container_name;
   std::string keepalived_config_path;
   std::string necessi_container_prefix;
+  // 本机服务器类型（决定 necessi 镜像仓库前缀；默认分拣）
+  ServerType server_type = SERVER_TYPE_NORMAL;
   // agent 自更新的容器名前缀（groom 匹配范围与自身容器名解析均用它；
   // 测试/隔离部署可覆盖，默认与部署契约一致）
   std::string agent_container_prefix;

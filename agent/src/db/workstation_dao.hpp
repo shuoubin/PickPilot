@@ -60,6 +60,12 @@ class WorkstationDao {
   bool ListWorkstationIdsByVip(const std::string &vip,
                                const std::string &site_id,
                                std::vector<std::string> &ids);
+  // 人工部署/更新成功后写入 last_version（agent-mongodb-sync 同步上云）
+  bool UpdateLastVersion(const std::string &workstation_id,
+                         const std::string &last_version);
+  // 读取 last_version；工位存在但字段缺失时返回 true 且 last_version 为空
+  bool GetLastVersion(const std::string &workstation_id,
+                      std::string &last_version);
 
  private:
   mongocxx::pool &pool_;

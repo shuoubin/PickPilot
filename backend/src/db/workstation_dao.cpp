@@ -32,6 +32,7 @@ constexpr std::string_view kKeyWorkstationEnvs = "envs";
 constexpr std::string_view kKeyWorkstationDescription = "description";
 constexpr std::string_view kKeyWorkstationDeleted = "deleted";
 constexpr std::string_view kKeyWorkstationId = "workstation_id";
+constexpr std::string_view kKeyWorkstationLastVersion = "last_version";
 
 }  // namespace
 
@@ -87,6 +88,10 @@ bool WorkstationDao::List(ListWorkstationsHttpResponse &response,
       iter = doc.find(kKeyWorkstationDescription);
       if (iter != doc.end() && iter->type() == bsoncxx::type::k_string) {
         workstation->set_description(iter->get_string().value);
+      }
+      iter = doc.find(kKeyWorkstationLastVersion);
+      if (iter != doc.end() && iter->type() == bsoncxx::type::k_string) {
+        workstation->set_last_version(iter->get_string().value);
       }
     }
     return true;

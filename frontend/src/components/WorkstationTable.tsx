@@ -76,9 +76,10 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
       key: "image_version",
       render: (_, record) => {
         const container = containerByWorkstation.get(record.name);
-        return container
-          ? extractVersionFromContainerName(container.name) || "-"
-          : "-";
+        if (container) {
+          return extractVersionFromContainerName(container.name) || "-";
+        }
+        return record.last_version || "-";
       },
     },
     {

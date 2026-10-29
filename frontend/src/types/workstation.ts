@@ -9,6 +9,8 @@ export interface WorkstationInfo {
   vip: string;
   envs?: string[];
   description?: string;
+  /** 最后一次人工部署成功的 necessi 版本 */
+  last_version?: string;
 }
 
 export interface GetWorkstationsResponse {
