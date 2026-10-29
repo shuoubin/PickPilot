@@ -23,6 +23,7 @@ import {
   DiskUsageCell,
   MemoryUsageCell,
 } from "../components/ServerLiveCells";
+import IdHintCell from "../components/IdHintCell";
 import WorkstationContainersTable from "../components/WorkstationContainersTable";
 import { useAuth } from "../context/AuthContext";
 import { useBatchTaskPanel } from "../context/BatchTaskPanelContext";
@@ -243,7 +244,7 @@ const ServerManagementPage: React.FC = () => {
         filterMode: "tree",
         onFilter: (value, record) => record.server.name === value,
         render: (_, record) => (
-          <>
+          <IdHintCell field="server_id" value={record.server.id}>
             {record.server.name}
             {record.server.type === ServerType.PALLET ? (
               <Badge
@@ -257,7 +258,7 @@ const ServerManagementPage: React.FC = () => {
               style={{ marginLeft: 8, backgroundColor: "#1677ff" }}
               showZero
             />
-          </>
+          </IdHintCell>
         ),
       },
       {
@@ -277,6 +278,11 @@ const ServerManagementPage: React.FC = () => {
         filterSearch: true,
         filterMode: "tree",
         onFilter: (value, record) => record.server.site_name === value,
+        render: (_, record) => (
+          <IdHintCell field="site_id" value={record.server.site_id}>
+            {orDash(record.server.site_name)}
+          </IdHintCell>
+        ),
       },
       {
         title: "VIP",

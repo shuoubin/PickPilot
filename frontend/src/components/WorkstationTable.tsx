@@ -14,6 +14,7 @@ import {
   extractVersionFromContainerName,
   indexContainersByWorkstation,
 } from "../utils/necessiContainerName";
+import IdHintCell from "./IdHintCell";
 import UsageProgress, { PercentBar } from "./UsageProgress";
 
 /** 资源用量可用：容器存在、运行态且采集成功（内存 limit>0）；
@@ -59,14 +60,27 @@ const WorkstationTable: React.FC<WorkstationTableProps> = ({
   );
 
   const columns: TableColumnsType<WorkstationInfo> = [
-    { title: "名称", dataIndex: "name", key: "name" },
+    {
+      title: "名称",
+      dataIndex: "name",
+      key: "name",
+      render: (name: string, record) => (
+        <IdHintCell field="workstation_id" value={record.workstation_id}>
+          {name}
+        </IdHintCell>
+      ),
+    },
     ...(showSiteAndVip
       ? [
           {
             title: "场地名称",
             dataIndex: "site_name",
             key: "site_name",
-            render: orDash,
+            render: (siteName: string | undefined, record: WorkstationInfo) => (
+              <IdHintCell field="site_id" value={record.site_id}>
+                {orDash(siteName)}
+              </IdHintCell>
+            ),
           },
           { title: "VIP", dataIndex: "vip", key: "vip", render: orDash },
         ]
