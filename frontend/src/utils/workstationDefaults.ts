@@ -1,10 +1,12 @@
-import type { BottomScanPos } from "../types/workstation";
 import type { CreateWorkstationRequest, Param } from "../types/workstation";
-import { getIpv4LastOctet } from "./vipValidation";
+import {
+  getIpv4LastOctet,
+  isAllowedVipLastOctet,
+  VIP_FORMAT_INVALID_MESSAGE,
+  VIP_LAST_OCTET_RULE_MESSAGE,
+} from "./vipValidation";
 
 export const DEFAULT_MONGO_DB_NAME = "necessi";
-export const DEFAULT_MONGO_DB_URL =
-  "mongodb://10.0.0.10:27017,10.0.0.11:27017,10.0.0.12:27017/?replicaSet=rs0";
 
 export interface WorkstationDeriveInput {
   name?: string;
@@ -14,7 +16,6 @@ export interface WorkstationDeriveInput {
   server_id: string;
   production_code: string;
   workstation_number: number;
-  bottom_scan_pos: BottomScanPos;
   mongo_db_url: string;
   description?: string;
   config_json?: string;
@@ -24,9 +25,6 @@ export interface DerivedWorkstationFields {
   name: string;
   vip: string;
   ros_domain_id: number;
-  backend_port: number;
-  auth_service_port: number;
-  mongo_db_name: string;
   envs: string[];
   params: Param[];
 }
@@ -95,25 +93,16 @@ export function deriveWorkstationName(
 export function deriveWorkstationFields(
   input: Pick<
     WorkstationDeriveInput,
-    | "name"
-    | "server_name"
-    | "production_code"
-    | "workstation_number"
-    | "bottom_scan_pos"
-    | "mongo_db_url"
+    "server_name" | "production_code" | "workstation_number"
   >,
 ): DerivedWorkstationFields {
   const n = input.workstation_number;
   const slot = workstationSlot(n);
   const groupOffset = ((n - 1) % 4) * 5;
 
-  const name =
-    input.name?.trim() || deriveWorkstationName(input.server_name, n);
+  const name = deriveWorkstationName(input.server_name, n);
   const vip = deriveVip(input.production_code, n);
   const ros_domain_id = 200 + n;
-  const backend_port = 18000 + slot * 10;
-  const auth_service_port = 5000 + slot;
-  const mongo_db_name = DEFAULT_MONGO_DB_NAME;
 
   const plcPort = 9901 + slot * 10;
   const controlPort = 9902 + slot * 10;
@@ -122,22 +111,9 @@ export function deriveWorkstationFields(
   const robotIp = `${input.production_code}.${81 + ((n - 1) % 4)}`;
   const plcIp = `${input.production_code}.99`;
 
-  const envs = [
-    `ROS_DOMAIN_ID=${ros_domain_id}`,
-    `BACKEND_PORT=${backend_port}`,
-    `MONGO_DB_NAME=${mongo_db_name}`,
-    `AUTH_SERVICE_PORT=${auth_service_port}`,
-    `BOTTOM_SCAN_POS=${input.bottom_scan_pos}`,
-    `MONGO_DB_URL=${input.mongo_db_url}`,
-  ];
+  const envs = [`ROS_DOMAIN_ID=${ros_domain_id}`];
 
   const params: Param[] = [
-    {
-      node_name: "watchdog_node",
-      key: "backend_port",
-      value: String(backend_port),
-      type: 2,
-    },
     {
       node_name: "plc_node",
       key: "plc_server_port",
@@ -180,27 +156,145 @@ export function deriveWorkstationFields(
     name,
     vip,
     ros_domain_id,
-    backend_port,
-    auth_service_port,
-    mongo_db_name,
     envs,
     params,
   };
 }
 
+/** 参数在预览/覆盖中的唯一标识 */
+export function paramIdentity(nodeName: string, key: string): string {
+  return `${nodeName}:${key}`;
+}
+
+export interface WorkstationDeriveOverrides {
+  vip?: string;
+  ros_domain_id?: number;
+  paramValues?: Record<string, string>;
+}
+
+export const PARAM_TYPE_LABELS: Record<number, string> = {
+  0: "字符串",
+  1: "浮点数",
+  2: "整数",
+  3: "字符串数组",
+  4: "数值数组",
+  5: "布尔值",
+};
+
+export function validateWorkstationName(name: string): string | null {
+  const value = name.trim();
+  if (!value) {
+    return "工位名称不能为空";
+  }
+  if (/[^\x20-\x7E]/.test(value)) {
+    return "工位名称不能包含非ASCII字符";
+  }
+  return null;
+}
+
+export function validateRosDomainId(value: string): string | null {
+  const trimmed = value.trim();
+  const parsed = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || parsed < 0 || parsed > 232) {
+    return "请输入0-232的整数";
+  }
+  return null;
+}
+
+export function validateWorkstationVip(
+  vip: string,
+  heldVips: string[],
+): string | null {
+  const value = vip.trim();
+  if (!value) {
+    return "VIP不能为空";
+  }
+  if (getIpv4LastOctet(value) === null) {
+    return VIP_FORMAT_INVALID_MESSAGE;
+  }
+  if (!isAllowedVipLastOctet(value)) {
+    return VIP_LAST_OCTET_RULE_MESSAGE;
+  }
+  if (!heldVips.includes(value)) {
+    return "VIP未被该服务器持有";
+  }
+  return null;
+}
+
+export function validateParamValue(
+  type: number,
+  rawValue: string,
+): string | null {
+  const value = rawValue.trim();
+  switch (type) {
+    case 0:
+      return value ? null : "值不能为空";
+    case 1:
+      return value !== "" && Number.isFinite(Number(value))
+        ? null
+        : "请输入有效数字";
+    case 2:
+      return /^-?\d+$/.test(value) ? null : "请输入整数";
+    case 3:
+    case 4: {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        return "请输入合法的JSON数组";
+      }
+      if (!Array.isArray(parsed)) {
+        return "请输入合法的JSON数组";
+      }
+      if (type === 3) {
+        return parsed.every((item) => typeof item === "string")
+          ? null
+          : "数组元素必须为字符串";
+      }
+      return parsed.every(
+        (item) => typeof item === "number" && Number.isFinite(item),
+      )
+        ? null
+        : "数组元素必须为数字";
+    }
+    case 5:
+      return value === "true" || value === "false"
+        ? null
+        : "请输入 true 或 false";
+    default:
+      return value ? null : "值不能为空";
+  }
+}
+
 export function buildCreateWorkstationRequest(
   input: WorkstationDeriveInput,
+  overrides?: WorkstationDeriveOverrides,
 ): CreateWorkstationRequest {
   const derived = deriveWorkstationFields(input);
+  const name = input.name?.trim() || derived.name;
+  const vip = overrides?.vip?.trim() || derived.vip;
+  const rosDomainId = overrides?.ros_domain_id ?? derived.ros_domain_id;
+  const envs = derived.envs.map((env) =>
+    env.startsWith("ROS_DOMAIN_ID=") ? `ROS_DOMAIN_ID=${rosDomainId}` : env,
+  );
+  envs.push(`MONGO_DB_URL=${input.mongo_db_url}`);
+  envs.push(`MONGO_DB_NAME=${DEFAULT_MONGO_DB_NAME}`);
+  const params = derived.params.map((param) => {
+    const overrideValue =
+      overrides?.paramValues?.[paramIdentity(param.node_name, param.key)];
+    return overrideValue === undefined
+      ? param
+      : { ...param, value: overrideValue };
+  });
   // production_code / workstation_number 仅用于前端推导 envs/params，不下发不存储
   const req: CreateWorkstationRequest = {
-    name: derived.name,
+    name,
     site_id: input.site_id,
     site_name: input.site_name,
-    vip: derived.vip,
+    vip,
     server_id: input.server_id,
-    envs: derived.envs,
-    params: derived.params,
+    envs,
+    params,
   };
   if (input.description) {
     req.description = input.description;

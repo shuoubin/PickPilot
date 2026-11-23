@@ -1,33 +1,39 @@
-import React, { useEffect, useMemo, useRef } from "react";
-import { UploadOutlined } from "@ant-design/icons";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ThunderboltOutlined, UploadOutlined } from "@ant-design/icons";
 import {
   Alert,
+  App,
   Button,
   Col,
-  Descriptions,
   Drawer,
   Form,
   Input,
   Row,
   Select,
   Table,
+  Typography,
   Upload,
-  App,
 } from "antd";
+import type { TableColumnsType } from "antd";
 import { queryKeys } from "../api/queryKeys";
 import { createWorkstation } from "../api/workstationApi";
 import { useApiMutation } from "../hooks/useApiMutation";
 import { useSiteOptions } from "../hooks/useSiteOptions";
 import SiteSelect from "./SiteSelect";
 import type { ServerInfo } from "../types/server";
-import type { BottomScanPos } from "../types/workstation";
+import type { Param } from "../types/workstation";
 import { resolveServerWorkstationVips } from "../utils/serverVip";
 import {
-  DEFAULT_MONGO_DB_URL,
   buildCreateWorkstationRequest,
   deriveVip,
   deriveWorkstationFields,
+  deriveWorkstationName,
   getProductionCodeOptions,
+  paramIdentity,
+  validateParamValue,
+  validateRosDomainId,
+  validateWorkstationName,
+  validateWorkstationVip,
 } from "../utils/workstationDefaults";
 
 interface NewWorkstationFormValues {
@@ -36,7 +42,6 @@ interface NewWorkstationFormValues {
   production_code: string;
   workstation_number: number;
   mongo_db_url: string;
-  bottom_scan_pos: BottomScanPos;
   description?: string;
   config_json?: string;
 }
@@ -52,6 +57,52 @@ const WORKSTATION_NUMBER_OPTIONS = [1, 2, 3, 4].map((n) => ({
   label: String(n),
 }));
 
+type PreviewFieldKey = "vip" | "ros_domain_id";
+
+interface PreviewFieldRow {
+  id: PreviewFieldKey;
+  label: string;
+  value: string;
+}
+
+interface PreviewParamRow extends Param {
+  id: string;
+}
+
+interface PreviewEdits {
+  vip?: string;
+  ros_domain_id?: string;
+  params: Record<string, string>;
+}
+
+const EMPTY_PREVIEW_EDITS: PreviewEdits = { params: {} };
+
+interface EditableValueCellProps {
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+}
+
+const EditableValueCell: React.FC<EditableValueCellProps> = ({
+  value,
+  error,
+  onChange,
+}) => (
+  <div>
+    <Input
+      size="small"
+      value={value}
+      status={error ? "error" : undefined}
+      onChange={(event) => onChange(event.target.value)}
+    />
+    {error ? (
+      <div style={{ color: "#ff4d4f", fontSize: 12, marginTop: 4 }}>
+        {error}
+      </div>
+    ) : null}
+  </div>
+);
+
 // 工位号可用性：1/2 → .10、3/4 → .11（deriveVip 推导），仅当推导出的 VIP
 // 被服务器实际持有时该工位号可选，避免创建出无人托管的孤儿工位
 const getAvailableWorkstationNumbers = (
@@ -66,11 +117,6 @@ const getAvailableWorkstationNumbers = (
     (number) => heldVipSet.has(deriveVip(productionCode, number)),
   );
 };
-
-const BOTTOM_SCAN_OPTIONS = [
-  { value: "HEAD", label: "前端 (HEAD)" },
-  { value: "TAIL", label: "末端 (TAIL)" },
-];
 
 const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
   server,
@@ -99,12 +145,9 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
       | undefined) ?? {};
 
   const {
-    name: workstationName,
     site_id: siteId,
     production_code: productionCode,
     workstation_number: workstationNumber,
-    bottom_scan_pos: bottomScanPos,
-    mongo_db_url: mongoDbUrl,
   } = formValues;
 
   // 打开瞬间初始化表单：初始值依赖服务器当前状态，只在打开动作发生的
@@ -113,15 +156,18 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
   useEffect(() => {
     if (open && !prevOpenRef.current) {
       const productionCode = productionCodeOptions[0]?.productionCode;
+      const workstationNumber = getAvailableWorkstationNumbers(
+        productionCode,
+        heldWorkstationVips,
+      )[0];
       form.setFieldsValue({
         site_id: server.site_id,
         production_code: productionCode,
-        workstation_number: getAvailableWorkstationNumbers(
-          productionCode,
-          heldWorkstationVips,
-        )[0],
-        mongo_db_url: DEFAULT_MONGO_DB_URL,
-        bottom_scan_pos: "TAIL",
+        workstation_number: workstationNumber,
+        name:
+          workstationNumber === undefined
+            ? undefined
+            : deriveWorkstationName(server.name, workstationNumber),
       });
     }
     prevOpenRef.current = open;
@@ -153,30 +199,93 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
   }, [productionCode, heldWorkstationVips]);
 
   const derived = useMemo(() => {
-    if (
-      !productionCode ||
-      !workstationNumber ||
-      !bottomScanPos ||
-      !mongoDbUrl
-    ) {
+    if (!productionCode || !workstationNumber) {
       return null;
     }
     return deriveWorkstationFields({
-      name: workstationName,
       server_name: server.name,
       production_code: productionCode,
       workstation_number: workstationNumber,
-      bottom_scan_pos: bottomScanPos,
-      mongo_db_url: mongoDbUrl,
     });
-  }, [
-    workstationName,
-    server.name,
-    productionCode,
-    workstationNumber,
-    bottomScanPos,
-    mongoDbUrl,
-  ]);
+  }, [server.name, productionCode, workstationNumber]);
+
+  const [previewEdits, setPreviewEdits] =
+    useState<PreviewEdits>(EMPTY_PREVIEW_EDITS);
+
+  useEffect(() => {
+    setPreviewEdits(EMPTY_PREVIEW_EDITS);
+  }, [derived]);
+
+  const preview = useMemo(() => {
+    if (!derived) {
+      return null;
+    }
+    const fields = {
+      vip: previewEdits.vip ?? derived.vip,
+      ros_domain_id:
+        previewEdits.ros_domain_id ?? String(derived.ros_domain_id),
+    };
+    const params: PreviewParamRow[] = derived.params.map((param) => {
+      const id = paramIdentity(param.node_name, param.key);
+      return {
+        ...param,
+        id,
+        value: previewEdits.params[id] ?? param.value,
+      };
+    });
+    return { fields, params };
+  }, [derived, previewEdits]);
+
+  const previewErrors = useMemo(() => {
+    const fieldErrors: Partial<Record<PreviewFieldKey, string>> = {};
+    const paramErrors: Record<string, string> = {};
+    if (preview) {
+      const vipError = validateWorkstationVip(
+        preview.fields.vip,
+        heldWorkstationVips,
+      );
+      if (vipError) {
+        fieldErrors.vip = vipError;
+      }
+      const rosError = validateRosDomainId(preview.fields.ros_domain_id);
+      if (rosError) {
+        fieldErrors.ros_domain_id = rosError;
+      }
+      for (const param of preview.params) {
+        const error = validateParamValue(param.type, param.value);
+        if (error) {
+          paramErrors[param.id] = error;
+        }
+      }
+    }
+    return { fieldErrors, paramErrors };
+  }, [preview, heldWorkstationVips]);
+
+  const previewFieldRows = useMemo<PreviewFieldRow[]>(
+    () =>
+      preview
+        ? [
+            { id: "vip", label: "VIP", value: preview.fields.vip },
+            {
+              id: "ros_domain_id",
+              label: "ROS_DOMAIN_ID",
+              value: preview.fields.ros_domain_id,
+            },
+          ]
+        : [],
+    [preview],
+  );
+
+  const updateFieldEdit = (key: PreviewFieldKey, value: string) => {
+    setPreviewEdits((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateParamEdit = (id: string, value: string) => {
+    setPreviewEdits((prev) => ({
+      ...prev,
+      params: { ...prev.params, [id]: value },
+    }));
+  };
 
   const mutation = useApiMutation({
     mutationFn: createWorkstation,
@@ -184,6 +293,7 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
     invalidateKeys: queryKeys.workstations,
     onSuccess: () => {
       form.resetFields();
+      setPreviewEdits(EMPTY_PREVIEW_EDITS);
       onClose();
     },
   });
@@ -195,35 +305,77 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
         message.error("请选择场地");
         return;
       }
-      // 兜底校验：推导 VIP 必须被服务器实际持有，防止绕过选项过滤
-      // 创建出无人托管的孤儿工位
-      const derivedVip = deriveVip(
-        values.production_code,
-        values.workstation_number,
-      );
-      if (!heldWorkstationVips.includes(derivedVip)) {
-        message.error(`工位 VIP ${derivedVip} 未被该服务器持有，无法创建`);
+      if (!preview) {
+        message.error("请先补全推导所需的表单信息");
+        return;
+      }
+      if (
+        Object.keys(previewErrors.fieldErrors).length > 0 ||
+        Object.keys(previewErrors.paramErrors).length > 0
+      ) {
+        message.error("推导参数中存在无效值，请修正后再提交");
         return;
       }
       mutation.mutate(
-        buildCreateWorkstationRequest({
-          name: values.name,
-          site_id: values.site_id,
-          site_name: selectedSiteName,
-          server_name: server.name,
-          server_id: server.id,
-          production_code: values.production_code,
-          workstation_number: values.workstation_number,
-          bottom_scan_pos: values.bottom_scan_pos,
-          mongo_db_url: values.mongo_db_url,
-          description: values.description,
-          config_json: values.config_json,
-        }),
+        buildCreateWorkstationRequest(
+          {
+            name: values.name,
+            site_id: values.site_id,
+            site_name: selectedSiteName,
+            server_name: server.name,
+            server_id: server.id,
+            production_code: values.production_code,
+            workstation_number: values.workstation_number,
+            mongo_db_url: values.mongo_db_url,
+            description: values.description,
+            config_json: values.config_json,
+          },
+          {
+            vip: preview.fields.vip,
+            ros_domain_id: Number(preview.fields.ros_domain_id),
+            paramValues: Object.fromEntries(
+              preview.params.map((param) => [param.id, param.value]),
+            ),
+          },
+        ),
       );
     } catch {
       // 校验失败时 antd 已在表单内联展示错误
     }
   };
+
+  const previewFieldColumns: TableColumnsType<PreviewFieldRow> = [
+    { title: "field", dataIndex: "label", width: 140 },
+    {
+      title: "value",
+      dataIndex: "value",
+      render: (_: unknown, row: PreviewFieldRow) => (
+        <EditableValueCell
+          value={row.value}
+          error={previewErrors.fieldErrors[row.id]}
+          onChange={(value) => updateFieldEdit(row.id, value)}
+        />
+      ),
+    },
+  ];
+
+  const previewParamColumns: TableColumnsType<PreviewParamRow> = [
+    { title: "node", dataIndex: "node_name", width: 140 },
+    { title: "key", dataIndex: "key" },
+    {
+      title: "value",
+      dataIndex: "value",
+      width: 220,
+      render: (_: unknown, row: PreviewParamRow) => (
+        <EditableValueCell
+          value={row.value}
+          error={previewErrors.paramErrors[row.id]}
+          onChange={(value) => updateParamEdit(row.id, value)}
+        />
+      ),
+    },
+    { title: "type", dataIndex: "type", width: 60 },
+  ];
 
   return (
     <Drawer
@@ -282,13 +434,17 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
                 }))}
                 onChange={(productionCode: string) => {
                   // 切换网段后可用工位号随之变化，重置为新网段下第一个可用工位号
-                  form.setFieldValue(
-                    "workstation_number",
-                    getAvailableWorkstationNumbers(
-                      productionCode,
-                      heldWorkstationVips,
-                    )[0],
-                  );
+                  const nextNumber = getAvailableWorkstationNumbers(
+                    productionCode,
+                    heldWorkstationVips,
+                  )[0];
+                  form.setFieldsValue({
+                    workstation_number: nextNumber,
+                    name:
+                      nextNumber === undefined
+                        ? undefined
+                        : deriveWorkstationName(server.name, nextNumber),
+                  });
                 }}
               />
             </Form.Item>
@@ -304,21 +460,32 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
               <Select
                 placeholder="请选择工位号"
                 options={workstationNumberOptions}
+                onChange={(nextNumber: number) =>
+                  form.setFieldValue(
+                    "name",
+                    deriveWorkstationName(server.name, nextNumber),
+                  )
+                }
               />
             </Form.Item>
           </Col>
           <Col span={12}>
             <Form.Item
-              name="bottom_scan_pos"
-              label="底扫位置"
-              rules={[{ required: true, message: "请选择底扫位置" }]}
+              name="name"
+              label="工位名称"
+              rules={[
+                {
+                  required: true,
+                  validator: (_, value: string | undefined) => {
+                    const error = validateWorkstationName(value ?? "");
+                    return error
+                      ? Promise.reject(new Error(error))
+                      : Promise.resolve();
+                  },
+                },
+              ]}
             >
-              <Select options={BOTTOM_SCAN_OPTIONS} />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item name="name" label="工位名称">
-              <Input placeholder="留空自动推导" />
+              <Input />
             </Form.Item>
           </Col>
         </Row>
@@ -333,44 +500,48 @@ const WorkstationDrawer: React.FC<WorkstationDrawerProps> = ({
           <Input placeholder="可选，工位描述" />
         </Form.Item>
 
-        {derived ? (
+        {preview ? (
           <>
-            <Descriptions
-              title="自动推导预览"
-              size="small"
-              column={2}
-              bordered
-              style={{ marginBottom: 16 }}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                marginBottom: 8,
+              }}
             >
-              <Descriptions.Item label="工位名称">
-                {derived.name}
-              </Descriptions.Item>
-              <Descriptions.Item label="VIP">{derived.vip}</Descriptions.Item>
-              <Descriptions.Item label="ROS_DOMAIN_ID">
-                {derived.ros_domain_id}
-              </Descriptions.Item>
-              <Descriptions.Item label="BACKEND_PORT">
-                {derived.backend_port}
-              </Descriptions.Item>
-              <Descriptions.Item label="AUTH_SERVICE_PORT">
-                {derived.auth_service_port}
-              </Descriptions.Item>
-              <Descriptions.Item label="MONGO_DB_NAME">
-                {derived.mongo_db_name}
-              </Descriptions.Item>
-            </Descriptions>
-            <Table
+              <Typography.Text strong>参数编辑</Typography.Text>
+              <Button
+                size="small"
+                icon={<ThunderboltOutlined />}
+                onClick={() => {
+                  setPreviewEdits(EMPTY_PREVIEW_EDITS);
+                  if (workstationNumber) {
+                    form.setFieldValue(
+                      "name",
+                      deriveWorkstationName(server.name, workstationNumber),
+                    );
+                  }
+                }}
+              >
+                自动推导
+              </Button>
+            </div>
+            <Table<PreviewFieldRow>
               size="small"
               pagination={false}
-              rowKey={(row) => `${row.node_name}:${row.key}`}
+              rowKey="id"
               style={{ marginBottom: 16 }}
-              columns={[
-                { title: "node", dataIndex: "node_name", width: 140 },
-                { title: "key", dataIndex: "key" },
-                { title: "value", dataIndex: "value", width: 160 },
-                { title: "type", dataIndex: "type", width: 60 },
-              ]}
-              dataSource={derived.params}
+              columns={previewFieldColumns}
+              dataSource={previewFieldRows}
+            />
+            <Table<PreviewParamRow>
+              size="small"
+              pagination={false}
+              rowKey="id"
+              style={{ marginBottom: 16 }}
+              columns={previewParamColumns}
+              dataSource={preview.params}
             />
           </>
         ) : null}

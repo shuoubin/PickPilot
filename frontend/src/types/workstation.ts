@@ -1,6 +1,3 @@
-/** 底扫位置：HEAD=前端，TAIL=末端 */
-export type BottomScanPos = "HEAD" | "TAIL";
-
 export interface WorkstationInfo {
   workstation_id: string;
   name: string;
