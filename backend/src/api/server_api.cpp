@@ -128,7 +128,7 @@ crow::status ServerApi::CreateServerHandler(const AuthContext & /*auth*/,
     return crow::status::BAD_REQUEST;
   }
 
-  if (!server_dao_.Create(req, site_name, res)) {
+  if (!server_dao_.Create(req, res)) {
     return crow::status::BAD_REQUEST;
   }
   return crow::status::CREATED;

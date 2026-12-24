@@ -3,13 +3,14 @@
 #include <string>
 #include <vector>
 
+#include "site_dao.hpp"
 #include "workstation_http.pb.h"
 
 namespace greenseer {
 
 // workstation_info 集合的只读查询（云端库，agent 写站点本地库 +
 // agent-mongodb-sync 同步上云；本地软删除 tombstone deleted=true
-// 同步后由本 DAO 过滤）
+// 同步后由本 DAO 过滤）；site_dao 用于读取时 join 填充 site_name
 class WorkstationDao {
  public:
   // 工位路由信息（删除/更新下发 MQTT 命令需要 site_id 定位并做权限校验）
@@ -19,7 +20,7 @@ class WorkstationDao {
     std::string vip;
   };
 
-  explicit WorkstationDao(mongocxx::pool &pool);
+  WorkstationDao(mongocxx::pool &pool, SiteDao &site_dao);
 
   bool List(ListWorkstationsHttpResponse &response,
             std::optional<std::string_view> site_id = std::nullopt);
@@ -33,5 +34,6 @@ class WorkstationDao {
 
  private:
   mongocxx::pool &pool_;
+  SiteDao &site_dao_;
 };
 }  // namespace greenseer

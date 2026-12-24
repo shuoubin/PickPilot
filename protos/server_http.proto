@@ -154,6 +154,7 @@ message QueryAgentUpdateVersionRequest {
   int64 end_time = 3;
   uint32 page_size = 4;
   uint32 page_offset = 5;
+  string site_id = 6;  // 与 server_id 互斥：server_id 优先，site_id 按场地过滤
 }
 
 message QueryAgentUpdateVersionResponse {

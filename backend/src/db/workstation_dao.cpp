@@ -13,6 +13,7 @@
 #include "bsoncxx/oid-fwd.hpp"
 #include "bsoncxx/oid.hpp"
 #include "bsoncxx/types-fwd.hpp"
+#include "db/site_dao.hpp"
 #include "mongocxx/pool-fwd.hpp"
 #include "mongodb_constants.hpp"
 #include "workstation_http.pb.h"
@@ -36,7 +37,8 @@ constexpr std::string_view kKeyWorkstationLastVersion = "last_version";
 
 }  // namespace
 
-WorkstationDao::WorkstationDao(mongocxx::pool &pool) : pool_(pool) {}
+WorkstationDao::WorkstationDao(mongocxx::pool &pool, SiteDao &site_dao)
+    : pool_(pool), site_dao_(site_dao) {}
 
 bool WorkstationDao::List(ListWorkstationsHttpResponse &response,
                           std::optional<std::string_view> site_id) {
@@ -94,6 +96,9 @@ bool WorkstationDao::List(ListWorkstationsHttpResponse &response,
         workstation->set_last_version(iter->get_string().value);
       }
     }
+    // site_name 从 site_info join 填充（旧快照仅在查不到时兜底）
+    const auto site_names = site_dao_.GetSiteNameMap();
+    FillSiteNamesFromMap(response.mutable_workstations(), site_names);
     return true;
   } catch (const std::exception &e) {
     LOG(ERROR) << "ListWorkstations failed: " << e.what();
