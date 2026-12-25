@@ -23,7 +23,6 @@ namespace greenseer {
 
 namespace {
 
-constexpr std::string_view kNecessiHostPath = "/data/necessi";
 constexpr std::string_view kNecessiContainerPath = "/workspaces/necessi";
 constexpr int32_t kNecessiMemoryMb = 10240;
 constexpr int32_t kNecessiShmSizeMb = 1024;
@@ -103,19 +102,19 @@ NecessiDeployOutcome DeployWorkstationNecessi(const AgentConfig &config,
   create_request.set_image(std::string(NecessiImagePrefix(server_type)) + ":" +
                            resolved_version);
   create_request.set_network(NETWORK_MODE_HOST);
-  create_request.set_gpus("all");
+  create_request.set_gpus(config.necessi_gpus);
   create_request.set_restart(std::string(kNecessiRestartPolicy));
   create_request.set_memory(kNecessiMemoryMb);
   create_request.set_shm_size(kNecessiShmSizeMb);
   create_request.add_volumes(
-      std::string(kNecessiHostPath) + "/data/" + workstation_name + ":" +
+      config.necessi_host_path + "/data/" + workstation_name + ":" +
       std::string(kNecessiContainerPath) + "/data/" + workstation_id);
   create_request.add_volumes(
-      std::string(kNecessiHostPath) + "/logs/" + workstation_name + ":" +
+      config.necessi_host_path + "/logs/" + workstation_name + ":" +
       std::string(kNecessiContainerPath) + "/logs/" + workstation_id);
-  create_request.add_volumes(std::string(kNecessiHostPath) + "/models/:" +
+  create_request.add_volumes(config.necessi_host_path + "/models/:" +
                              std::string(kNecessiContainerPath) + "/models");
-  create_request.add_volumes(std::string(kNecessiHostPath) + "/configs/:" +
+  create_request.add_volumes(config.necessi_host_path + "/configs/:" +
                              std::string(kNecessiContainerPath) + "/configs");
   for (const auto &env : envs) {
     create_request.add_env(env);

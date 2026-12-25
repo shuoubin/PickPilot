@@ -22,6 +22,10 @@ struct AgentConfig {
   std::string keepalived_container_name;
   std::string keepalived_config_path;
   std::string necessi_container_prefix;
+  // necessi 工位容器的宿主挂载路径前缀（本地调试可指向可挂载目录）
+  std::string necessi_host_path = "/data/necessi";
+  // necessi 工位容器的 GPU 请求（all/N；留空则不申请 GPU，便于无 GPU 环境调试）
+  std::string necessi_gpus = "all";
   // 本机服务器类型（决定 necessi 镜像仓库前缀；默认分拣）
   ServerType server_type = SERVER_TYPE_NORMAL;
   // agent 自更新的容器名前缀（groom 匹配范围与自身容器名解析均用它；

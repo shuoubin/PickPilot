@@ -66,6 +66,10 @@ ABSL_FLAG(std::string, keepalived_config_path,
           "Keepalived config file path inside agent container");
 ABSL_FLAG(std::string, necessi_container_prefix, "necessi_",
           "Prefix for necessi workload containers");
+ABSL_FLAG(std::string, necessi_host_path, "/data/necessi",
+          "Host path prefix mounted into necessi containers");
+ABSL_FLAG(std::string, necessi_gpus, "all",
+          "GPU request for necessi containers (all/N, empty disables)");
 ABSL_FLAG(std::string, agent_container_prefix, "agent-node",
           "Prefix for agent self container names");
 ABSL_FLAG(std::string, necessi_data_path, "/data/necessi/data",
@@ -178,6 +182,8 @@ int main(int argc, char **argv) {
   config.keepalived_config_path = absl::GetFlag(FLAGS_keepalived_config_path);
   config.necessi_container_prefix =
       absl::GetFlag(FLAGS_necessi_container_prefix);
+  config.necessi_host_path = absl::GetFlag(FLAGS_necessi_host_path);
+  config.necessi_gpus = absl::GetFlag(FLAGS_necessi_gpus);
   config.agent_container_prefix = absl::GetFlag(FLAGS_agent_container_prefix);
   config.host_sleeping_marker_path = sleeping_marker;
   config.status_report_interval_seconds =

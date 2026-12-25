@@ -103,6 +103,27 @@ std::string UrlFormat(const std::string &url, const UrlParams &url_params) {
   return result;
 }
 
+// Docker 的错误响应不保证是 JSON：例如 Docker Desktop 的 mounts denied
+// 会返回 text/plain。非 JSON 时退回原文，避免解析失败抛异常导致进程退出。
+std::string ExtractDockerErrorMessage(const std::string &response) {
+  if (response.empty()) {
+    return {};
+  }
+  try {
+    const crow::json::rvalue data = crow::json::load(response);
+    if (!data) {
+      return response;
+    }
+    if (data.has("message") &&
+        data["message"].t() == crow::json::type::String) {
+      return std::string(data["message"].s());
+    }
+    return response;
+  } catch (const std::exception &) {
+    return response;
+  }
+}
+
 constexpr std::string_view kDockerContainerStateCreated = "created";
 constexpr std::string_view kDockerContainerStateRestarting = "restarting";
 constexpr std::string_view kDockerContainerStateRunning = "running";
@@ -271,7 +292,7 @@ void DockerClient::ListContainerState(ContainerListResult &result) {
       result.containers.push_back(std::move(container));
     }
   } else {
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -308,7 +329,7 @@ void DockerClient::InspectContainer(const std::string &name,
       }
     }
   } else {
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -323,8 +344,7 @@ void DockerClient::InspectContainerConfig(const std::string &name,
   if (http_status_code == crow::status::OK) {
     result.config_json = std::move(response);
   } else {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -405,8 +425,7 @@ void DockerClient::UpdateRestartPolicy(const std::string &name,
       PerformRequest(endpoint, "POST", body.dump(), &response);
   result.code = http_status_code;
   if (http_status_code != crow::status::OK) {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -419,8 +438,7 @@ void DockerClient::StartContainer(const std::string &name,
   result.code = http_status_code;
   if (http_status_code != crow::status::NO_CONTENT &&
       http_status_code != crow::status::NOT_MODIFIED) {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -433,8 +451,7 @@ void DockerClient::StopContainer(const std::string &name,
   result.code = http_status_code;
   if (http_status_code != crow::status::NO_CONTENT &&
       http_status_code != crow::status::NOT_MODIFIED) {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -447,8 +464,7 @@ void DockerClient::RestartContainer(const std::string &name,
   const int http_status_code = PerformRequest(endpoint, "POST", "", &response);
   result.code = http_status_code;
   if (http_status_code != crow::status::NO_CONTENT) {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -468,8 +484,7 @@ void DockerClient::CreateContainer(const std::string &name,
     const crow::json::rvalue data = crow::json::load(response);
     result.container_id = data["Id"].s();
   } else {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
@@ -483,8 +498,7 @@ void DockerClient::RemoveContainer(const std::string &name,
       PerformRequest(endpoint, "DELETE", "", &response);
   result.code = http_status_code;
   if (http_status_code != crow::status::NO_CONTENT) {
-    const crow::json::rvalue data = crow::json::load(response);
-    result.message = data["message"].s();
+    result.message = ExtractDockerErrorMessage(response);
   }
 }
 
